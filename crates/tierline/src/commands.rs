@@ -14,14 +14,14 @@ use crate::output;
 use crate::tree::output_within;
 
 /// The version of the `--json` shapes; a breaking change to one of them raises it.
-const SCHEMA_VERSION: u32 = 1;
+pub(crate) const SCHEMA_VERSION: u32 = 1;
 
-/// One line of `check --json`.
+/// One line of `check --json` or `proof --json`.
 #[derive(Serialize)]
-struct Versioned<'a> {
-    schema_version: u32,
+pub(crate) struct Versioned<'a> {
+    pub schema_version: u32,
     #[serde(flatten)]
-    finding: &'a Finding,
+    pub finding: &'a Finding,
 }
 
 /// A run that cannot do its work: a message and the exit code.

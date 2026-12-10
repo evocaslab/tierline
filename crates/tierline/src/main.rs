@@ -4,6 +4,7 @@ mod checkout;
 mod commands;
 mod limited;
 mod output;
+mod report;
 mod tree;
 
 use std::path::PathBuf;
@@ -34,6 +35,10 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Prove the flow is followed: six conditions, each ok, fail or unknown; exit 1 unless all are ok.
+    Proof(report::ProofArgs),
+    /// How often the repo releases and, with a ship log, how fast branches land.
+    Stats(report::StatsArgs),
     /// Print one page for a coding agent: commands, flags, exit codes and the JSON shapes.
     AgentHelp,
     /// Used by `time`: start a session, then become the command.
@@ -68,6 +73,8 @@ enum Command {
 fn main() -> ExitCode {
     let done = match Cli::parse().command {
         Command::Check(args) => commands::check(&args),
+        Command::Proof(args) => report::proof(&args),
+        Command::Stats(args) => report::stats(&args),
         Command::AgentHelp => Ok(commands::agent_help()),
         Command::Budget { tier, dir, json } => commands::budget(&tier, &dir, json),
         Command::Time { tier, dir, command } => commands::time(&tier, &dir, &command),
