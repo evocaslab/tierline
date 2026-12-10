@@ -6,7 +6,31 @@
 </picture>
 
 A command-line check of a repository's development flow: tiers from the commit to the periodic run, their time
-budgets and the gate wiring. Not released yet.
+budgets and the gate wiring.
+
+## Install
+
+Each [release](https://github.com/evocaslab/tierline/releases) carries wheels that hold the compiled binary, an sdist,
+`SHA256SUMS` and build-provenance attestations. The PyPI package name is `evocaslab-tierline`; it is not on PyPI yet,
+so until then download the wheel of your platform from the release and install it:
+
+```bash
+uv tool install ./evocaslab_tierline-0.1.0-*.whl
+```
+
+As a prek or pre-commit hook, with the version pinned (once the package is on PyPI):
+
+```yaml
+repos:
+  - repo: local
+    hooks:
+      - id: dev-flow
+        name: dev-flow
+        language: python
+        entry: tierline check
+        additional_dependencies: ["evocaslab-tierline==0.1.0"]
+        pass_filenames: false
+```
 
 ## Use
 
