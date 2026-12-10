@@ -4,7 +4,9 @@ A release is a `v*` tag on a commit of `main`. `.github/workflows/release.yml` t
 and the sdist, writes `SHA256SUMS` and the build-provenance attestations, publishes `evocaslab-tierline` to PyPI and
 the two crates to crates.io, and creates the GitHub release, with no manual approval step. No token is stored (trusted
 publishing), except the one first-release token below. A re-run of the workflow is safe: a version already on
-crates.io or PyPI is skipped and the GitHub release is updated in place.
+crates.io or PyPI is skipped and the GitHub release is updated in place. One exception: if only
+`evocaslab-tierline-core` got onto crates.io, a re-run within 7 days cannot publish `evocaslab-tierline` (the
+publish-age cooldown in `.cargo/config.toml`); release the next patch instead.
 
 Nothing publishes from a branch or from `main`: the workflow starts only when a `v*` tag is pushed.
 

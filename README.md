@@ -31,7 +31,7 @@ repos:
         name: dev-flow
         language: python
         entry: tierline check
-        additional_dependencies: ["evocaslab-tierline==0.1.2"]
+        additional_dependencies: ["evocaslab-tierline==0.1.3"]
         pass_filenames: false
 ```
 

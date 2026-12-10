@@ -169,8 +169,8 @@ jobs:
           skip-existing: true
 
   publish-crates:
-    # tierline-core first, then tierline. A version already on crates.io is skipped, so a re-run after a later failure
-    # works. PyPI does not wait for this job.
+    # cargo orders tierline-core before tierline. A version already on crates.io is skipped, so a re-run after a later
+    # failure works (see docs/RELEASING.md for the one exception). PyPI does not wait for this job.
     needs: attest
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -209,15 +209,20 @@ jobs:
       - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
         if: steps.token.outputs.use_secret == 'false'
         id: auth
-      - name: Publish evocaslab-tierline-core
-        if: steps.todo.outputs.evocaslab-tierline-core == 'publish'
-        run: cargo publish --locked -p evocaslab-tierline-core
+      # One cargo call for both crates: the 7-day cooldown of .cargo/config.toml refuses a tierline-core that an
+      # earlier call has just published.
+      - name: Publish the crates
+        if: >-
+          steps.todo.outputs.evocaslab-tierline-core == 'publish' ||
+          steps.todo.outputs.evocaslab-tierline == 'publish'
+        run: |
+          packages=()
+          if [[ "$CORE" == publish ]]; then packages+=(-p evocaslab-tierline-core); fi
+          if [[ "$BIN" == publish ]]; then packages+=(-p evocaslab-tierline); fi
+          cargo publish --locked "${packages[@]}"
         env:
-          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token || secrets.CARGO_REGISTRY_TOKEN }}
-      - name: Publish evocaslab-tierline (cargo waits until tierline-core is in the index)
-        if: steps.todo.outputs.evocaslab-tierline == 'publish'
-        run: cargo publish --locked -p evocaslab-tierline
-        env:
+          CORE: ${{ steps.todo.outputs.evocaslab-tierline-core }}
+          BIN: ${{ steps.todo.outputs.evocaslab-tierline }}
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token || secrets.CARGO_REGISTRY_TOKEN }}
 
   github-release:
