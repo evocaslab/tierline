@@ -1,0 +1,125 @@
+# The development flow tierline checks
+
+One flow for a small team: short branches off a trunk that is always releasable, checks in tiers, one build promoted by
+tag. This page is the method; [gate-tiers.md](gate-tiers.md) says what belongs in each tier. The last column of every
+table here names what the tool enforces; "not enforced" means it is on you.
+
+```text
+item -> short branch -> T0 commit -> T1 push -> T2 landing gate -> main (always releasable)
+main -> T3 after merge (full end-to-end) -> one build, stamped -> release gate on that build -> tag -> deploy
+T4 periodic on main -> files work items; a red one blocks a release, not a landing
+```
+
+## Rules
+
+| Rule | Why | Enforced by |
+| --- | --- | --- |
+| Work on a branch, merge to the trunk within a day or two | small batches conflict less and are easier to review | not enforced |
+| Gate the branch merged with the trunk, not the branch alone | two green branches can be red together | not enforced |
+| The trunk is always releasable; unfinished work sits behind a flag | a release never waits for a clean-up | not enforced |
+| Build once; promote the same build; roll back by deploying the previous tag | what was tested is what runs | `check` asks a deployed repository for `deploy-*` tags and release and smoke recipes |
+| A failed check is fixed at its cause, never skipped | a skipped check stops meaning anything | `check` (`wiring`) refuses a hook or CI job that runs the check with `--warn` or `SKIP` |
+| Every tier exists or says "none" | a tier that is silently missing protects nothing | `check` (`tiers`) |
+| The flow is followed, not only declared | configuration that is not installed does nothing | `proof` |
+
+A separate staging environment is worth its upkeep only when the production-like run cannot be had otherwise: data
+migrations that cannot be rehearsed on a copy, integrations with no test mode, or users who must accept a change before
+it goes live. Not enforced.
+
+## Time budgets
+
+| Tier | Default limit | Change it with |
+| --- | --- | --- |
+| commit (T0) | 15 s | `[budgets] commit` (only tighter) or `[[override]]` |
+| landing (T2) | 180 s | `[budgets] landing` or `[[override]]` |
+| release | 1800 s | `[budgets] release` or `[[override]]` |
+| nightly (T4) | 7200 s | `[budgets] nightly` or `[[override]]` |
+
+`budget` prints the limit that applies. `time --tier TIER -- CMD` runs a command, warns over the limit and stops it,
+with everything it started, past twice the limit (exit 124). `proof` (`time`) judges recorded commit and landing runs of
+the last 7 days: the median must be within the limit and the 90th percentile within twice the limit. `time` does not
+record runs itself; the caller's wrapper does.
+
+## `dev-flow.toml`
+
+At the repository root. A file that is wrong is refused with one line; the built-in values are never used instead.
+
+```toml
+kind = "web-app"          # desktop-app, library, tool, bot, client-app, static-site, web-app or notes
+tool = "0.1.2"            # the pinned tierline version of the hook and the CI job
+
+[tiers]                   # T0 to T4: one line of text each, for people
+T0 = "git commit"
+T2 = "just q-check"
+
+[budgets]                 # seconds; only tighter than the defaults
+commit = 10
+
+[[override]]              # a looser limit needs a reason
+tier = "landing"
+limit = 300
+reason = "the integration tests need a database container"
+```
+
+The keys `prepare`, `offline` and `[placement.<action>]` are accepted and shape-checked, and no command reads them.
+`check` (`agents`) asks `AGENTS.md` and this file to name the same kind and `AGENTS.md` to link the flow.
+
+## Proving the flow
+
+`tierline proof` answers six questions from the checkout and the records you pass. Each is `ok`, `fail` or `unknown`,
+and `unknown` is not a pass.
+
+| Condition | `ok` means |
+| --- | --- |
+| `t0` | commit-stage hooks are configured and the pre-commit hook is installed in this clone and executable |
+| `t2` | `just q-check` exists |
+| `t4` | every daily workflow named "nightly" has a green scheduled run no older than 36 hours (`--nightly-runs`) |
+| `release` | `just release` runs the gate before anything else, or there is no release recipe and no release tag |
+| `model` | `AGENTS.md` links a `dev-flow.md` page and `docs/architecture/dev-flow/atlas.yaml` exists |
+| `time` | commit and landing each have 5 or more runs in 7 days, within budget (`--runs`) |
+
+The tool reads no network. Save the nightly's runs first and pass the file:
+
+```bash
+gh run list --workflow nightly --event schedule --status completed --json conclusion,createdAt,workflowName > nightly.json
+```
+
+`--runs` takes JSON lines, one per timed run: `ts` (ISO 8601), `tier` (`commit` or `landing`), `run_s` (seconds) and
+optionally `repo`; a row that names another repository is not counted.
+
+## Measuring speed
+
+`tierline stats` counts release (`v*`) and deploy (`deploy-*`) tags per week. With `--log` it also reads a ship log:
+JSON lines, one per attempt to land a branch.
+
+| Field | Meaning |
+| --- | --- |
+| `ts` | required; the attempt's end, ISO 8601 |
+| `repo` | required; the repository's name |
+| `branch` | the branch; attempts of one branch are one piece of work until it ships |
+| `shipped` | `true` when this attempt landed it |
+| `total_s` | seconds of the attempt |
+| `lander_s` | seconds it waited for the landing lane |
+| `gate_s` | seconds of the gate run |
+| `failed_stage` | where it stopped; `merge`, `land` and `held` count as congestion, the rest as the branch's own |
+| `gated_twice` | `true` when one attempt ran the gate twice |
+| `tree` | the git tree that landed, to find the branch's last commit |
+
+It reports attempts, failures, median and 90th percentile minutes to land, lane minutes, waiting, and the minutes from
+the last commit to the landing. The history of other repositories is not read, so those last columns are `n/a` for them.
+These are local measures of delivery speed, not the DORA metrics, though they answer related questions.
+
+## Sources
+
+The flow and its limits are a house method built on published practice; the numbers in the tables are defaults chosen
+for a small team, not research results. Pages read 2026-12-06:
+
+- DORA: [trunk-based development](https://dora.dev/capabilities/trunk-based-development/),
+  [working in small batches](https://dora.dev/capabilities/working-in-small-batches/),
+  [continuous delivery](https://dora.dev/capabilities/continuous-delivery/),
+  [software delivery metrics](https://dora.dev/guides/dora-metrics/).
+- [Trunk Based Development](https://trunkbaseddevelopment.com/): short-lived branches and feature flags.
+- Martin Fowler: [Deployment Pipeline](https://martinfowler.com/bliki/DeploymentPipeline.html),
+  [Feature Toggles](https://martinfowler.com/articles/feature-toggles.html).
+- [Canarying releases](https://sre.google/workbook/canarying-releases/), Google SRE Workbook.
+- [Dev/prod parity](https://12factor.net/dev-prod-parity), The Twelve-Factor App.

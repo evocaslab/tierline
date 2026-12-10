@@ -14,6 +14,8 @@ the commands are in the [README](../README.md).
 | US-2 | fail a CI job when the gate wiring is broken | CI job | built |
 | US-3 | stop a gate command that runs far over its time budget | git hook | built |
 | US-4 | keep backlog item files out of a repository that tracks them elsewhere | maintainer | built |
+| US-5 | see whether the flow is really followed, not only declared | developer | built |
+| US-6 | see how fast work lands and ships | maintainer | built |
 
 ## US-1: see where the repository does not run its declared flow
 
@@ -83,4 +85,38 @@ accept:
     test: backlog_files_fail_when_listed_or_staged
 proof:
   cmd: tierline backlog-files --staged
+```
+
+## US-5: see whether the flow is really followed, not only declared
+
+```yaml
+schema: 1
+id: US-5
+actor: developer
+goal: see whether the flow is really followed, not only declared
+why: so that a hook that was never installed or a red nightly does not pass for a gate
+status: built
+accept:
+  - gwt: "Given hooks installed, a gate, a green nightly and timed runs within budget, when `tierline proof` runs with the record files, then every condition is ok and the exit code is 0."
+    test: a_repo_that_follows_the_flow_is_proven
+  - gwt: "Given the pre-commit hook is not installed, when `tierline proof` runs, then `t0` fails and the exit code is 1."
+    test: t0_needs_an_installed_hook_that_runs_the_config
+proof:
+  cmd: tierline proof
+```
+
+## US-6: see how fast work lands and ships
+
+```yaml
+schema: 1
+id: US-6
+actor: maintainer
+goal: see how fast work lands and ships
+why: so that a slower gate or landing is seen in numbers
+status: built
+accept:
+  - gwt: "Given release tags and a ship log, when `tierline stats --log FILE` runs, then it reports tags per week and attempts, failures and minutes to land per repository."
+    test: stats_reads_tags_and_a_ship_log
+proof:
+  cmd: tierline stats
 ```

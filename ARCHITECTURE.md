@@ -3,8 +3,8 @@
 Reviewed against the code on 2026-12-10.
 
 `tierline` is a command-line program. A developer or a CI job runs it in a repository to check the development flow:
-the tiers, their time budgets and the gate wiring. It works offline; `check`, `budget` and `backlog-files` write nothing
-to the repository, and `time` runs the command it is given.
+the tiers, their time budgets and the gate wiring. It works offline; `check`, `budget`, `backlog-files`, `proof` and
+`stats` write nothing to the repository, and `time` runs the command it is given.
 
 ## Context
 
@@ -32,9 +32,12 @@ One process: the `tierline` binary. No service, database or stored state.
 ## Codemap
 
 - `crates/tierline-core/`: the rules over a `Checkout` trait; no IO, no process calls.
-  - `check/`: one module per rule of `tierline check`; `check/repo.rs` loads what the rules share.
+  - `check/`: one module per rule of `tierline check`; `check/repo.rs` loads what the rules share; `check/proof.rs`
+    holds the conditions of `tierline proof`.
   - `flow.rs` reads and validates `dev-flow.toml`; `budget.rs` gives the time limits; `backlog.rs` picks item files.
-- `crates/tierline/`: the binary. `commands.rs` (arguments), `checkout.rs` (reads the repository, runs `git`, `just`
+  - `stats.rs` turns tags, a ship log and git history into the speed report; `time.rs` reads dates and timestamps.
+- `crates/tierline/`: the binary. `report.rs` (`proof` and `stats`: reads the installed hook, the record files and
+  the clock), `commands.rs` (arguments), `checkout.rs` (reads the repository, runs `git`, `just`
   and the atlas binary), `limited.rs` (a timed run in a session of its own), `tree.rs` (the processes below a child, tool
   time limits), `output.rs`.
 - `crates/tierline/tests/`: a fixture repository that passes every rule; each test breaks one thing.
