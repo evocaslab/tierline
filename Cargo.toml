@@ -13,12 +13,10 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/evocaslab/tierline"
 keywords = ["gate", "ci", "tiers", "dev-flow", "cli"]
 categories = ["command-line-utilities", "development-tools"]
-# Released as a PyPI wheel (crates/tierline/pyproject.toml), not to crates.io.
-publish = false
 
 [workspace.dependencies]
 clap = { version = "4.6", features = ["derive"] }
-tierline_core = { package = "evocaslab-tierline-core", path = "crates/tierline-core" }
+tierline_core = { package = "evocaslab-tierline-core", path = "crates/tierline-core", version = "0.1.0" }
 regex = "1.13"
 rustix = { version = "1.1", features = ["process"] }
 serde = { version = "1.0", features = ["derive"] }

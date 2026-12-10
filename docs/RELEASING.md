@@ -2,7 +2,8 @@
 
 A release is a `v*` tag on a commit of `main`. `.github/workflows/release.yml` then runs the checks, builds the wheels
 and the sdist, writes `SHA256SUMS` and the build-provenance attestations, publishes `evocaslab-tierline` to PyPI and
-creates the GitHub release. No token is stored (PyPI trusted publishing). A re-run of the workflow is safe.
+the two crates to crates.io, and creates the GitHub release. No token is stored (trusted publishing). A re-run of the
+workflow is safe for PyPI and the release; crates.io refuses a version it already has.
 
 Nothing in this repo publishes by itself: the workflow starts only when a tag is pushed. Releasing is the maintainer's
 step.
@@ -20,10 +21,31 @@ step.
 | Workflow name | `release.yml` |
 | Environment name | `pypi` |
 
+## One-time setup for crates.io
+
+crates.io accepts a trusted publisher only for a crate that exists, so the first version is published by hand from the
+tag, with a token that may publish new crates:
+
+```bash
+git checkout v0.1.0
+cargo login
+cargo publish --workspace --locked
+cargo logout
+git checkout main
+```
+
+Then, for both `evocaslab-tierline` and `evocaslab-tierline-core` (crate page, Settings, Trusted Publishing): owner
+`evocaslab`, repository `tierline`, workflow `release.yml`, environment `crates-io`; revoke the token; and switch the
+workflow job on:
+
+```bash
+gh variable set CRATES_IO_TRUSTED --body true -R evocaslab/tierline
+```
+
 ## Each release
 
-1. On a branch, bump `[workspace.package] version` in `Cargo.toml`, run `cargo update --workspace --offline`, add the
-   `## [X.Y.Z]` section to `CHANGELOG.md`, and land it.
+1. On a branch, bump `[workspace.package] version` and the `tierline_core` version in `Cargo.toml`, run
+   `cargo update --workspace --offline`, add the `## [X.Y.Z]` section to `CHANGELOG.md`, and land it.
 2. On the landed `main`:
 
    ```bash

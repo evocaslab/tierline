@@ -1,6 +1,6 @@
-# Release: a pushed `v*` tag builds the wheels and sdist, publishes the package to PyPI and creates the GitHub release
-# with the artifacts, SHA256SUMS and build-provenance attestations. The crates are not published to crates.io.
-# Nothing here stores a token: PyPI uses trusted publishing (OIDC). One-time setup and the tag command:
+# Release: a pushed `v*` tag builds the wheels and sdist, publishes the package to PyPI and the crates to crates.io,
+# and creates the GitHub release with the artifacts, SHA256SUMS and build-provenance attestations.
+# Nothing here stores a token: both registries use trusted publishing (OIDC). One-time setup and the tag command:
 # docs/RELEASING.md. Re-running the workflow is safe: published files are skipped, the release is updated in place.
 # Every job runs on a GitHub-hosted runner. Actions are pinned by commit SHA (the tag in the comment); each job gets
 # only the permissions it uses.
@@ -164,6 +164,29 @@ jobs:
           packages-dir: dist
           # A re-run after a later failure finds the files already there.
           skip-existing: true
+
+  publish-crates:
+    # crates.io trusted publishing can be set up only for crates that already exist, so the first version is published
+    # by hand; the repository variable CRATES_IO_TRUSTED=true switches this job on afterwards.
+    needs: attest
+    if: vars.CRATES_IO_TRUSTED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: crates-io
+    permissions:
+      contents: read
+      id-token: write # OIDC token for crates.io trusted publishing
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+        id: auth
+      # Publishes the workspace crates in dependency order.
+      - run: cargo publish --workspace --locked
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
 
   github-release:
     needs: [attest, publish-pypi]
