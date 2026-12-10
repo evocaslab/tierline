@@ -642,6 +642,102 @@
         }
       }
     },
+    "mark-idle": {
+      "light": {
+        "truecolor": {
+          "hex": "#3A5A72",
+          "fg": "38;2;58;90;114",
+          "bg": "48;2;58;90;114"
+        },
+        "xterm256": {
+          "index": 24,
+          "hex": "#005F87",
+          "fg": "38;5;24",
+          "bg": "48;5;24"
+        },
+        "ansi16": {
+          "index": 12,
+          "name": "bright-blue",
+          "hex": "#5C5CFF",
+          "fg": "94"
+        },
+        "contrast": {
+          "dark": 2.29,
+          "light": 7.28
+        }
+      },
+      "dark": {
+        "truecolor": {
+          "hex": "#4A6C86",
+          "fg": "38;2;74;108;134",
+          "bg": "48;2;74;108;134"
+        },
+        "xterm256": {
+          "index": 24,
+          "hex": "#005F87",
+          "fg": "38;5;24",
+          "bg": "48;5;24"
+        },
+        "ansi16": {
+          "index": 12,
+          "name": "bright-blue",
+          "hex": "#5C5CFF",
+          "fg": "94"
+        },
+        "contrast": {
+          "dark": 3.0,
+          "light": 5.55
+        }
+      }
+    },
+    "mark-fail": {
+      "light": {
+        "truecolor": {
+          "hex": "#FF6B6B",
+          "fg": "38;2;255;107;107",
+          "bg": "48;2;255;107;107"
+        },
+        "xterm256": {
+          "index": 203,
+          "hex": "#FF5F5F",
+          "fg": "38;5;203",
+          "bg": "48;5;203"
+        },
+        "ansi16": {
+          "index": 9,
+          "name": "bright-red",
+          "hex": "#FF0000",
+          "fg": "91"
+        },
+        "contrast": {
+          "dark": 6.01,
+          "light": 2.78
+        }
+      },
+      "dark": {
+        "truecolor": {
+          "hex": "#FF6B6B",
+          "fg": "38;2;255;107;107",
+          "bg": "48;2;255;107;107"
+        },
+        "xterm256": {
+          "index": 203,
+          "hex": "#FF5F5F",
+          "fg": "38;5;203",
+          "bg": "48;5;203"
+        },
+        "ansi16": {
+          "index": 9,
+          "name": "bright-red",
+          "hex": "#FF0000",
+          "fg": "91"
+        },
+        "contrast": {
+          "dark": 6.01,
+          "light": 2.78
+        }
+      }
+    },
     "focus": {
       "light": {
         "truecolor": {

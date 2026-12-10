@@ -1,10 +1,21 @@
 {
   "generator": "brandforge",
+  "version": "0.2.0",
   "files": [
     {
       "path": "generated/REUSE.snippet.toml",
-      "bytes": 567,
-      "sha256": "99ecc06c22cd436eb0036bab40bfae7d617eaf52356e9d52ae7bca12386dc742"
+      "bytes": 620,
+      "sha256": "4632bd64295ed71c7f9689bb3e17f488812dfca42face16c5f007e410688e52c"
+    },
+    {
+      "path": "generated/animated-dark.svg",
+      "bytes": 2713,
+      "sha256": "6790c7101ecfff7a6ab6ea4150830186ff331c783b5650a322d14485dbc2465f"
+    },
+    {
+      "path": "generated/animated.svg",
+      "bytes": 2713,
+      "sha256": "62afd2d44fd51a9dbd603c4d8719a31f16ee9752d2edba3978df0637f857c1a9"
     },
     {
       "path": "generated/banner-dark.svg",
@@ -17,6 +28,11 @@
       "sha256": "437dd29b4a2150b205cc6678113fc6b44a42bc7666fe4164b4ea8e137f907c22"
     },
     {
+      "path": "generated/brandforge-animate.js",
+      "bytes": 1239,
+      "sha256": "cd324d0dfa42831855a9d9ea4dd1e92c1ae649a070f98596e3453bdb6e271a2a"
+    },
+    {
       "path": "generated/extension/extension-icons.json",
       "bytes": 270,
       "sha256": "88b67becabd32d11aa5a1c71ffb7ccc6004a01589c80bdce9b38bc9023d099eb"
@@ -27,14 +43,59 @@
       "sha256": "e9dc3fa3e22defd40c0db9c0342856f0c09723464469dbe4279daa1cc99d7567"
     },
     {
+      "path": "generated/loading-dark.svg",
+      "bytes": 2233,
+      "sha256": "6137e0a0e54de5b89cb9a8a9744e467ad70810ac45e5cd365cd8d4a76492784b"
+    },
+    {
+      "path": "generated/loading.svg",
+      "bytes": 2233,
+      "sha256": "ce7084fa82dde20777ebec5056923b6fac878017072afe38a296a7195dd6d0d7"
+    },
+    {
       "path": "generated/lockup-dark.svg",
-      "bytes": 724,
-      "sha256": "e55969b809dc28eed3cb99748a11fa73142a3c9bbe182180414862a4ff6ded05"
+      "bytes": 10053,
+      "sha256": "e659cedd8237008c2306efd50bc7f77fb23c3e8e68001163898336cdd015a181"
+    },
+    {
+      "path": "generated/lockup.svg",
+      "bytes": 10053,
+      "sha256": "f15b2a4a3b3787c1e643b261e07ebfc9ed0f6dd5680360308d43edeb9739c96c"
     },
     {
       "path": "generated/mark-dark.svg",
       "bytes": 577,
       "sha256": "49a479d801b3edaafa5f7fed44c7254500662636f7bb1b93df974d397b481a01"
+    },
+    {
+      "path": "generated/opening-dark.svg",
+      "bytes": 1985,
+      "sha256": "ec7ec16169532162fc6f696c9769f58d0866fcb90127097505e0ad41a5aa181c"
+    },
+    {
+      "path": "generated/opening.svg",
+      "bytes": 1985,
+      "sha256": "ad3e3afccba48cd2a802d462f1ac7abf348efcb539a336bdb4427fc78e712c3e"
+    },
+    {
+      "path": "generated/progress-failed-dark.svg",
+      "bytes": 2385,
+      "sha256": "cb7c3ded24496d0ac8ce13931435e1f8471fe545ff6ced9bc3bcc5627ccc47a9"
+    },
+    {
+      "path": "generated/progress-failed.svg",
+      "bytes": 2385,
+      "sha256": "4bab01bafee6c5cc9f321e9e1dfd91605627a2a6e6a25573a4b15de5cf11dd75"
+    },
+    {
+      "path": "generated/progress-passed-dark.svg",
+      "bytes": 2432,
+      "sha256": "36f19d5797ec3cbcdf3b4a7a072e9b9da50c9646848695704be1b66f67e72df4"
+    },
+    {
+      "path": "generated/progress-passed.svg",
+      "bytes": 2432,
+      "sha256": "531540cfcc2055a7f47f29a6437d71cbb9d4ec11fd4741e010a3e11a98ef2f42"
     },
     {
       "path": "generated/readme-header.md",
@@ -48,18 +109,18 @@
     },
     {
       "path": "generated/terminal.json",
-      "bytes": 15068,
-      "sha256": "5a8f4e1138e47c643c45f958900fcd7c49ad88b516ff9ea81578324f9c775936"
+      "bytes": 17159,
+      "sha256": "d2634d6c0a3906465efc81382dc4d79c77e2da81d1544519acf4fc94d7711659"
     },
     {
       "path": "generated/tokens.css",
-      "bytes": 2937,
-      "sha256": "0c436f8c43236269e72bc2b0a22cfa374dc2fe94981cf3a288ea9333f15b4552"
+      "bytes": 3181,
+      "sha256": "b2e8b47e56bbec124e56fde6bef951696de6c6b08c25522cbc2728923a85d831"
     },
     {
       "path": "generated/tokens.json",
-      "bytes": 10349,
-      "sha256": "bf1ce6a914aeeca88811f9c1975173e1a98e878741fe1177f9b5980c8c25b675"
+      "bytes": 11646,
+      "sha256": "c7b7000930ba07c4d16ec60f6af5c5e21a0625415ce20ecf3a3206e238872f28"
     }
   ],
   "rasters": [

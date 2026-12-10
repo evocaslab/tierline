@@ -32,6 +32,8 @@
   --color-tier-first: #4E9C8C;
   --color-tier-second: #7FE0C2;
   --color-tier-third: #FFC857;
+  --color-mark-idle: #3A5A72;
+  --color-mark-fail: #FF6B6B;
   --color-focus: #14151E;
   --font-display: Inter, system-ui, "Segoe UI", Roboto, "Noto Sans", "DejaVu Sans", sans-serif;
   --font-body: Inter, system-ui, "Segoe UI", Roboto, "Noto Sans", "DejaVu Sans", sans-serif;
@@ -53,6 +55,8 @@
     --color-tier-first: #4E9C8C;
     --color-tier-second: #7FE0C2;
     --color-tier-third: #FFC857;
+    --color-mark-idle: #4A6C86;
+    --color-mark-fail: #FF6B6B;
     --color-focus: #EDEFF8;
   }
 }
@@ -72,6 +76,8 @@
   --color-tier-first: #4E9C8C;
   --color-tier-second: #7FE0C2;
   --color-tier-third: #FFC857;
+  --color-mark-idle: #4A6C86;
+  --color-mark-fail: #FF6B6B;
   --color-focus: #EDEFF8;
 }
 
@@ -90,5 +96,7 @@
   --color-tier-first: #4E9C8C;
   --color-tier-second: #7FE0C2;
   --color-tier-third: #FFC857;
+  --color-mark-idle: #3A5A72;
+  --color-mark-fail: #FF6B6B;
   --color-focus: #14151E;
 }
