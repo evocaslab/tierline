@@ -4,6 +4,7 @@ mod agents;
 mod changelog;
 mod ci;
 mod diagram;
+pub mod proof;
 mod release;
 mod repo;
 mod tiers;
