@@ -2,9 +2,13 @@
 
 Released versions. What is not released yet is in `docs/changelog/`, one file per landed branch.
 
+## [0.1.3] - 2026-12-10
+
+- The first release with both crates on crates.io.
+
 ## [0.1.2] - 2026-12-10
 
-- The first release published to crates.io as well as PyPI, both from CI.
+- Published to PyPI; on crates.io only `evocaslab-tierline-core`.
 
 ## [0.1.1] - 2026-12-10
 

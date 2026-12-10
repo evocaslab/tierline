@@ -5,7 +5,7 @@ members = ["crates/*"]
 resolver = "3"
 
 [workspace.package]
-version = "0.1.2"
+version = "0.1.3"
 edition = "2024"
 # Equals the pinned toolchain's minor (rust-toolchain.toml).
 rust-version = "1.100"
@@ -16,7 +16,7 @@ categories = ["command-line-utilities", "development-tools"]
 
 [workspace.dependencies]
 clap = { version = "4.6", features = ["derive"] }
-tierline_core = { package = "evocaslab-tierline-core", path = "crates/tierline-core", version = "0.1.2" }
+tierline_core = { package = "evocaslab-tierline-core", path = "crates/tierline-core", version = "0.1.3" }
 regex = "1.13"
 rustix = { version = "1.1", features = ["process"] }
 serde = { version = "1.0", features = ["derive"] }
