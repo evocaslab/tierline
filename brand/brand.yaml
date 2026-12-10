@@ -15,8 +15,8 @@ mission:
 vision:
   en: No check a team relies on is silently missing, slow or switched off.
 
-# One saturated primary (indigo) with a contrast-tested pair in light and dark; neutrals shared with the sibling
-# tools so they look related.
+# A teal primary with a contrast-tested pair in light and dark; neutrals shared with the sibling tools so they look
+# related. The mark has its own roles: its tile stays navy in both themes (slightly lighter on dark).
 roles:
   paper:          {light: "#F6F7FB", dark: "#111219", meaning: {en: Page background}}
   surface:        {light: "#FFFFFF", dark: "#1A1C26", meaning: {en: "Cards, inputs"}}
@@ -24,9 +24,13 @@ roles:
   ink:            {light: "#14151F", dark: "#ECEEF8", meaning: {en: Body text}}
   muted:          {light: "#545868", dark: "#A9AEC4", meaning: {en: Secondary text}}
   border-strong:  {light: "#7B7F92", dark: "#878CA3", meaning: {en: Input and control borders}}
-  primary:        {light: "#3A3F9E", dark: "#A9ADF5", meaning: {en: "The one accent: the mark's tile, buttons"}}
-  on-primary:     {light: "#FEFEFE", dark: "#10123A", meaning: {en: Text and the tier bars on the accent}}
-  primary-text:   {light: "#2E3285", dark: "#C4C7FA", meaning: {en: Links and accent labels}}
+  primary:        {light: "#1F6F5F", dark: "#7FE0C2", meaning: {en: "The one accent: buttons"}}
+  on-primary:     {light: "#FEFEFE", dark: "#0B2530", meaning: {en: Text on the accent}}
+  primary-text:   {light: "#17584B", dark: "#A4EAD4", meaning: {en: Links and accent labels}}
+  mark-tile:      {light: "#14324A", dark: "#1B4160", meaning: {en: The mark's tile}}
+  tier-first:     {light: "#4E9C8C", dark: "#4E9C8C", meaning: {en: First chevron of the mark}}
+  tier-second:    {light: "#7FE0C2", dark: "#7FE0C2", meaning: {en: Second chevron of the mark}}
+  tier-third:     {light: "#FFC857", dark: "#FFC857", meaning: {en: Third chevron of the mark}}
   focus:          {light: "#14151E", dark: "#EDEFF8", meaning: {en: Keyboard focus ring}}
 
 pairs:
@@ -43,6 +47,9 @@ pairs:
   - {fg: focus, bg: paper, kind: ui, level: aa, use: Focus ring on the page}
   - {fg: focus, bg: surface, kind: ui, level: aa, use: Focus ring on a card}
   - {fg: primary, bg: paper, kind: ui, level: aa, use: Accent fill on the page}
+  - {fg: tier-first, bg: mark-tile, kind: ui, level: aa, use: First chevron on the tile}
+  - {fg: tier-second, bg: mark-tile, kind: ui, level: aa, use: Second chevron on the tile}
+  - {fg: tier-third, bg: mark-tile, kind: ui, level: aa, use: Third chevron on the tile}
 
 cvd:
   groups: [[primary, ink]]
