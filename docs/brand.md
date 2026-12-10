@@ -35,6 +35,21 @@ amber; strokes of 7 units on a 64 unit grid (9 in the small mark). Files: `logo-
 - Minimum size: mark 16 px, lockup 120 px wide.
 - Do not stretch, recolour, outline, add shadows or put the mark on a busy photo; on dark use the generated dark files.
 
+## Motion
+
+Declared in `brand/brand.yaml`, from the masters in `brand/masters/`; `build` writes `generated/<id>.svg` and
+`<id>-dark.svg`.
+
+| Id | Use | Motion off shows |
+| --- | --- | --- |
+| `opening` | opening the tool, once | the mark |
+| `loading` | loading, repeats | the mark |
+| `animated` | README and demo, repeats: tiers light in turn, then one check | the mark and name |
+| `progress-passed` | checks passed (a real result only) | the check |
+| `progress-failed` | a check failed (a real result only) | the cross |
+
+The progress animations play on a fixed timeline: they do not follow the progress of a run.
+
 ## Colour
 
 Flat fills, no gradients. Contrast is checked for every declared pair at AA.
@@ -43,6 +58,8 @@ Flat fills, no gradients. Contrast is checked for every declared pair at AA.
 | --- | --- | --- | --- |
 | mark-tile | `#14324A` | `#1B4160` | the mark's tile |
 | tier-first, tier-second, tier-third | `#4E9C8C`, `#7FE0C2`, `#FFC857` | same | the chevrons |
+| mark-idle | `#3A5A72` | `#4A6C86` | a tier not yet run, progress animations only |
+| mark-fail | `#FF6B6B` | same | the cross, `progress-failed` only |
 | primary | `#1F6F5F` | `#7FE0C2` | buttons |
 | on-primary | `#FEFEFE` | `#0B2530` | text on the accent |
 | primary-text | `#17584B` | `#A4EAD4` | links, accent labels |

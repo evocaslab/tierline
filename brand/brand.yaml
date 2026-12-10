@@ -31,6 +31,8 @@ roles:
   tier-first:     {light: "#4E9C8C", dark: "#4E9C8C", meaning: {en: First chevron of the mark}}
   tier-second:    {light: "#7FE0C2", dark: "#7FE0C2", meaning: {en: Second chevron of the mark}}
   tier-third:     {light: "#FFC857", dark: "#FFC857", meaning: {en: Third chevron of the mark}}
+  mark-idle:      {light: "#3A5A72", dark: "#4A6C86", meaning: {en: A tier whose check has not run (progress animations)}}
+  mark-fail:      {light: "#FF6B6B", dark: "#FF6B6B", meaning: {en: The cross of a failed check (progress animation)}}
   focus:          {light: "#14151E", dark: "#EDEFF8", meaning: {en: Keyboard focus ring}}
 
 pairs:
@@ -78,6 +80,97 @@ assets:
   - {id: small-mark, form: small-mark, path: favicon.svg, mono: false, label: {en: Small mark (16 to 32 px)}}
   - {id: mono-mark, form: mono, path: logo-mark-mono.svg, label: {en: One colour}}
   - {id: lockup, form: lockup, path: logo-full.svg, mono: false, label: {en: Lockup}}
+
+  # Motion. Under reduced motion each one shows its master (the plain mark), except progress: the check or the cross.
+  - id: opening
+    form: animated
+    path: masters/motion.svg
+    label: {en: Opening}
+    note: {en: "Opening the tool, once."}
+    animation:
+      duration: 2.8
+      parts:
+        - {target: "#tier0", preset: slide, from_offset: [-22, 0], start: 0.1, duration: 0.55, ease: "cubic-bezier(.3,1.5,.6,1)"}
+        - {target: "#tier0", preset: fade, start: 0.1, duration: 0.4}
+        - {target: "#tier1", preset: slide, from_offset: [-22, 0], start: 0.33, duration: 0.55, ease: "cubic-bezier(.3,1.5,.6,1)"}
+        - {target: "#tier1", preset: fade, start: 0.33, duration: 0.4}
+        - {target: "#tier2", preset: slide, from_offset: [-22, 0], start: 0.55, duration: 0.55, ease: "cubic-bezier(.3,1.5,.6,1)"}
+        - {target: "#tier2", preset: fade, start: 0.55, duration: 0.4}
+  - id: loading
+    form: animated
+    path: masters/motion.svg
+    label: {en: Loading}
+    note: {en: "Loading, repeats."}
+    animation:
+      duration: 1.2
+      loop: true
+      parts:
+        - {target: "#tier0", preset: fade, opacity: 0.35, back: true, start: 0, duration: 0.48}
+        - {target: "#tier0", preset: slide, to_offset: [5, 0], back: true, start: 0, duration: 0.48}
+        - {target: "#tier1", preset: fade, opacity: 0.35, back: true, start: 0.18, duration: 0.48}
+        - {target: "#tier1", preset: slide, to_offset: [5, 0], back: true, start: 0.18, duration: 0.48}
+        - {target: "#tier2", preset: fade, opacity: 0.35, back: true, start: 0.36, duration: 0.48}
+        - {target: "#tier2", preset: slide, to_offset: [5, 0], back: true, start: 0.36, duration: 0.48}
+  - id: animated
+    form: lockup
+    path: masters/run.svg
+    mono: false
+    label: {en: Run}
+    note: {en: "README and demo: tiers light in turn, then one check."}
+    animation:
+      duration: 2.8
+      loop: true
+      parts:
+        - {target: "#tier0", preset: fade, opacity: 0.2, start: 0.1, duration: 0.25}
+        - {target: "#tier1", preset: fade, opacity: 0.2, start: 0.4, duration: 0.25}
+        - {target: "#tier2", preset: fade, opacity: 0.2, start: 0.7, duration: 0.25}
+        - {target: "#tier0", preset: fade-out, start: 1.35, duration: 0.2}
+        - {target: "#tier1", preset: fade-out, start: 1.35, duration: 0.2}
+        - {target: "#tier2", preset: fade-out, start: 1.35, duration: 0.2}
+        - {target: "#check", preset: fade, start: 1.55, duration: 0.25}
+        - {target: "#check", preset: fade-out, start: 2.55, duration: 0.25}
+  - id: progress-passed
+    form: animated
+    path: masters/motion.svg
+    label: {en: Checks passed}
+    note: {en: "Only for a real result: checks passed."}
+    animation:
+      duration: 3.2
+      loop: true
+      still: 2.8
+      parts:
+        - {target: "#tier0", preset: colour, from_colour: "#3A5A72", start: 0.58, duration: 0.19}
+        - {target: "#tier1", preset: colour, from_colour: "#3A5A72", start: 1.22, duration: 0.19}
+        - {target: "#tier2", preset: colour, from_colour: "#3A5A72", start: 1.86, duration: 0.19}
+        - {target: "#tier0", preset: fade-out, start: 2.18, duration: 0.19}
+        - {target: "#tier1", preset: fade-out, start: 2.18, duration: 0.19}
+        - {target: "#tier2", preset: fade-out, start: 2.18, duration: 0.19}
+        - {target: "#check", preset: fade, start: 2.4, duration: 0.2}
+        - {target: "#check", preset: fade-out, start: 2.95, duration: 0.15}
+        - {target: "#tier0", preset: fade, start: 3.01, duration: 0.19}
+        - {target: "#tier1", preset: fade, start: 3.01, duration: 0.19}
+        - {target: "#tier2", preset: fade, start: 3.01, duration: 0.19}
+  - id: progress-failed
+    form: animated
+    path: masters/motion.svg
+    label: {en: A check failed}
+    note: {en: "Only for a real result: a check failed."}
+    animation:
+      duration: 3.2
+      loop: true
+      still: 2.8
+      parts:
+        - {target: "#tier0", preset: colour, from_colour: "#3A5A72", start: 0.58, duration: 0.19}
+        - {target: "#tier1", preset: colour, from_colour: "#3A5A72", start: 1.22, duration: 0.19}
+        - {target: "#tier2", preset: colour, from_colour: "#3A5A72", to_colour: "#3A5A72"}
+        - {target: "#tier0", preset: fade-out, start: 2.18, duration: 0.19}
+        - {target: "#tier1", preset: fade-out, start: 2.18, duration: 0.19}
+        - {target: "#tier2", preset: fade-out, start: 2.18, duration: 0.19}
+        - {target: "#cross", preset: fade, start: 2.4, duration: 0.2}
+        - {target: "#cross", preset: fade-out, start: 2.95, duration: 0.15}
+        - {target: "#tier0", preset: fade, start: 3.01, duration: 0.19}
+        - {target: "#tier1", preset: fade, start: 3.01, duration: 0.19}
+        - {target: "#tier2", preset: fade, start: 3.01, duration: 0.19}
 
 budgets:
   svg_bytes: 4096
