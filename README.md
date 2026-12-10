@@ -10,15 +10,16 @@ budgets and the gate wiring.
 
 ## Install
 
-Each [release](https://github.com/evocaslab/tierline/releases) carries wheels that hold the compiled binary, an sdist,
-`SHA256SUMS` and build-provenance attestations. The PyPI package name is `evocaslab-tierline`; it is not on PyPI yet,
-so until then download the wheel of your platform from the release and install it:
+The [PyPI package](https://pypi.org/project/evocaslab-tierline/) `evocaslab-tierline` holds the compiled binary:
 
 ```bash
-uv tool install ./evocaslab_tierline-0.1.1-*.whl
+uv tool install evocaslab-tierline
 ```
 
-As a prek or pre-commit hook, with the version pinned (once the package is on PyPI):
+Each [release](https://github.com/evocaslab/tierline/releases) also carries the wheels, the sdist, `SHA256SUMS` and
+build-provenance attestations.
+
+As a prek or pre-commit hook, with the version pinned:
 
 ```yaml
 repos:
