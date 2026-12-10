@@ -1,0 +1,6 @@
+id: t2
+kind: component
+name: "T2 landing gate"
+tags: [tier]
+lane: Land
+description: "just q-check and just q-integrity on the merged tree, before the merge into main."

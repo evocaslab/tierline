@@ -1,0 +1,31 @@
+tierline: check a repository's development flow offline (gate tiers, time budgets, wiring).
+
+Commands
+  tierline check [DIR] [--json] [--warn] [--base REF] [--kind K] [--registry-kind K]
+                 [--required NAME]... [--required-file FILE]
+      One line per broken rule. --warn reports and exits 0. --base also asks for a changelog entry.
+  tierline budget TIER [--dir DIR] [--json]
+      The time limit of a tier in seconds. TIER: commit (T0), landing (T2), release or nightly.
+  tierline time --tier TIER [--dir DIR] -- COMMAND...
+      Run COMMAND, warn over the limit, stop it and all it started past twice the limit.
+  tierline backlog-files [--staged] [FILE]...
+      Fail on backlog item files (docs/backlog/B-*.md).
+
+Exit codes
+  0  ok
+  1  a rule is broken, a refused file, or a budget the repository may not set
+  2  wrong usage, or a folder, tool or file that cannot be read
+  time passes on the command's own exit code (128 + signal when it is killed); 124 when it was stopped over the
+  limit, 127 when it cannot be started.
+
+JSON (--json on check and budget; time and backlog-files have none)
+  check: one object per rule and line:
+         {"schema_version":1,"rule":"tiers","state":"ok","message":"..."}
+         state is ok, fail or unknown; unknown is not a pass.
+  budget: {"schema_version":1,"tier":"landing","seconds":180.0,"source":"..."}
+  A breaking change to a shape raises schema_version.
+
+Environment
+  TIERLINE_ATLAS_BIN names the atlas binary; empty means none.
+
+check, budget and backlog-files write nothing. Everything works offline.

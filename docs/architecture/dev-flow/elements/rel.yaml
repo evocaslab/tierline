@@ -1,0 +1,6 @@
+id: rel
+kind: component
+name: "Release"
+tags: [tier, final]
+lane: Release
+description: "A v* tag (just release-cut) runs release.yml: wheels, attestations, PyPI, GitHub release."

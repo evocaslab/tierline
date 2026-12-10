@@ -1,0 +1,362 @@
+//! Read and validate a repo's `dev-flow.toml`.
+//!
+//! A file that is there but wrong is refused with a one-line message: a caller never falls back to the built-in
+//! values because of it.
+
+use std::collections::BTreeMap;
+
+use toml::{Table, Value};
+
+/// The file name at the repo root.
+pub const FILE: &str = "dev-flow.toml";
+/// The repo kinds, in the order messages list them.
+pub const KINDS: [&str; 8] = [
+    "desktop-app",
+    "library",
+    "tool",
+    "bot",
+    "client-app",
+    "static-site",
+    "web-app",
+    "notes",
+];
+/// The names of the `[budgets]` keys.
+pub const BUDGETS: [&str; 4] = ["commit", "landing", "release", "nightly"];
+
+const TIERS: [&str; 5] = ["T0", "T1", "T2", "T3", "T4"];
+const KEYS: [&str; 8] = [
+    "kind",
+    "tool",
+    "tiers",
+    "budgets",
+    "override",
+    "prepare",
+    "offline",
+    "placement",
+];
+const OVERRIDE_KEYS: [&str; 3] = ["tier", "limit", "reason"];
+const PLACEMENT_KEYS: [&str; 3] = ["needs-merged-tree", "scope", "cacheable-by"];
+const SCOPES: [&str; 2] = ["changed-files", "all"];
+const CACHEABLE_BY: [&str; 2] = ["tree", "none"];
+
+/// Why a `dev-flow.toml` is refused.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum FlowError {
+    /// The text is not TOML (or the file cannot be read).
+    #[error("dev-flow.toml cannot be read: {0}")]
+    Unreadable(String),
+    /// The text is TOML but not a valid `dev-flow.toml`.
+    #[error("dev-flow.toml: {0}")]
+    Invalid(String),
+}
+
+/// A valid `dev-flow.toml`. Budgets and overrides are seconds by budget name.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct FlowFile {
+    /// The repo kind.
+    pub kind: String,
+    /// The pinned version of this tool, `""` when none.
+    pub tool: String,
+    /// The `[budgets]` table.
+    pub budgets: BTreeMap<String, f64>,
+    /// The `[[override]]` limits.
+    pub overrides: BTreeMap<String, f64>,
+}
+
+fn invalid<T>(why: impl Into<String>) -> Result<T, FlowError> {
+    Err(FlowError::Invalid(flatten(&why.into())))
+}
+
+fn flatten(why: &str) -> String {
+    why.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn table<'a>(value: &'a Value, name: &str, keys: &[&str]) -> Result<&'a Table, FlowError> {
+    let Value::Table(found) = value else {
+        return invalid(format!("{name} must be a table"));
+    };
+    only(found, name, keys)?;
+    Ok(found)
+}
+
+fn only(found: &Table, name: &str, keys: &[&str]) -> Result<(), FlowError> {
+    let mut unknown: Vec<&str> = found
+        .keys()
+        .map(String::as_str)
+        .filter(|key| !keys.contains(key))
+        .collect();
+    unknown.sort_unstable();
+    if unknown.is_empty() {
+        Ok(())
+    } else {
+        invalid(format!("{name} has unknown keys: {}", unknown.join(", ")))
+    }
+}
+
+fn seconds(value: Option<&Value>, name: &str) -> Result<f64, FlowError> {
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "a number of seconds is far below 2^52"
+    )]
+    let number = match value {
+        Some(Value::Integer(n)) => Some(*n as f64),
+        Some(Value::Float(n)) => Some(*n),
+        _ => None,
+    };
+    match number {
+        Some(n) if n.is_finite() && n > 0.0 => Ok(n),
+        _ => invalid(format!("{name} must be a positive number of seconds")),
+    }
+}
+
+fn text(value: &Value, name: &str) -> Result<(), FlowError> {
+    match value {
+        Value::String(s) if !s.trim().is_empty() => Ok(()),
+        _ => invalid(format!("{name} must be a non-empty string")),
+    }
+}
+
+fn overrides(value: &Value) -> Result<BTreeMap<String, f64>, FlowError> {
+    let Value::Array(rows) = value else {
+        return invalid("override must be an array of tables ([[override]])");
+    };
+    let mut found = BTreeMap::new();
+    for (index, item) in (1_usize..).zip(rows) {
+        let name = format!("override {index}");
+        let row = table(item, &name, &OVERRIDE_KEYS)?;
+        let Some(tier) = row
+            .get("tier")
+            .and_then(Value::as_str)
+            .filter(|tier| BUDGETS.contains(tier))
+        else {
+            return invalid(format!(
+                "{name}: tier must be one of {}",
+                BUDGETS.join(", ")
+            ));
+        };
+        if row
+            .get("reason")
+            .and_then(Value::as_str)
+            .is_none_or(|r| r.trim().is_empty())
+        {
+            return invalid(format!("{name} ({tier}): refused, it has no reason"));
+        }
+        if found.contains_key(tier) {
+            return invalid(format!("{name}: a second override of {tier}"));
+        }
+        let limit = seconds(row.get("limit"), &format!("{name} ({tier}): limit"))?;
+        found.insert(tier.to_owned(), limit);
+    }
+    Ok(found)
+}
+
+fn placement(value: &Value) -> Result<(), FlowError> {
+    let Value::Table(actions) = value else {
+        return invalid("placement must be a table of actions");
+    };
+    for (action, raw) in actions {
+        if action.trim().is_empty() {
+            return invalid("placement: an action name must not be blank");
+        }
+        let name = format!("placement.{action}");
+        let row = table(raw, &name, &PLACEMENT_KEYS)?;
+        if row.get("needs-merged-tree").is_some_and(|v| !v.is_bool()) {
+            return invalid(format!("{name}: needs-merged-tree must be true or false"));
+        }
+        for (key, allowed) in [("scope", SCOPES), ("cacheable-by", CACHEABLE_BY)] {
+            if row
+                .get(key)
+                .is_some_and(|v| v.as_str().is_none_or(|s| !allowed.contains(&s)))
+            {
+                return invalid(format!(
+                    "{name}: {key} must be one of {}",
+                    allowed.join(", ")
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Parse and validate the file's content.
+///
+/// # Errors
+///
+/// [`FlowError`] with a one-line reason for anything the format refuses.
+pub fn parse(content: &str) -> Result<FlowFile, FlowError> {
+    let data: Table = content
+        .parse()
+        .map_err(|error: toml::de::Error| FlowError::Unreadable(flatten(&error.to_string())))?;
+    only(&data, "the file", &KEYS)?;
+    let Some(kind) = data
+        .get("kind")
+        .and_then(Value::as_str)
+        .filter(|k| KINDS.contains(k))
+    else {
+        return invalid(format!("kind must be one of {}", KINDS.join(", ")));
+    };
+    let tool = match data.get("tool") {
+        None => String::new(),
+        Some(Value::String(v)) if is_version(v) => v.clone(),
+        Some(_) => return invalid(r#"tool must be a version "X.Y.Z""#),
+    };
+    let empty = Value::Table(Table::new());
+    let tiers = table(data.get("tiers").unwrap_or(&empty), "tiers", &TIERS)?;
+    let budget_table = table(data.get("budgets").unwrap_or(&empty), "budgets", &BUDGETS)?;
+    if data.get("offline").is_some_and(|v| !v.is_bool()) {
+        return invalid("offline must be true or false");
+    }
+    for (name, value) in tiers {
+        text(value, &format!("tiers.{name}"))?;
+    }
+    let mut budgets = BTreeMap::new();
+    for (name, value) in budget_table {
+        budgets.insert(
+            name.clone(),
+            seconds(Some(value), &format!("budgets.{name}"))?,
+        );
+    }
+    let overrides = data
+        .get("override")
+        .map(overrides)
+        .transpose()?
+        .unwrap_or_default();
+    if let Some(prepare) = data.get("prepare") {
+        let Value::Array(rows) = prepare else {
+            return invalid("prepare must be a list of command lines");
+        };
+        for (index, row) in (1_usize..).zip(rows) {
+            text(row, &format!("prepare {index}"))?;
+        }
+    }
+    if let Some(value) = data.get("placement") {
+        placement(value)?;
+    }
+    Ok(FlowFile {
+        kind: kind.to_owned(),
+        tool,
+        budgets,
+        overrides,
+    })
+}
+
+fn is_version(text: &str) -> bool {
+    let parts: Vec<&str> = text.split('.').collect();
+    parts.len() == 3
+        && parts
+            .iter()
+            .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn why(content: &str) -> String {
+        parse(content).map_or_else(|error| error.to_string(), |_| String::new())
+    }
+
+    #[test]
+    fn a_full_file_is_read() {
+        let file = parse(
+            "kind = \"web-app\"\ntool = \"1.2.3\"\noffline = true\nprepare = [\"just x\"]\n\
+             [tiers]\nT0 = \"git commit\"\n[budgets]\ncommit = 10\n\
+             [[override]]\ntier = \"landing\"\nlimit = 300\nreason = \"slow tests\"\n\
+             [placement.lint]\nscope = \"all\"\nneeds-merged-tree = true\ncacheable-by = \"tree\"\n",
+        )
+        .unwrap();
+        assert_eq!(file.kind, "web-app");
+        assert_eq!(file.tool, "1.2.3");
+        assert_eq!(file.budgets.get("commit"), Some(&10.0));
+        assert_eq!(file.overrides.get("landing"), Some(&300.0));
+    }
+
+    #[test]
+    fn each_wrong_shape_is_refused_with_its_line() {
+        let kind = "kind = \"tool\"\n";
+        let cases = [
+            ("a = 1\nb = 2", "the file has unknown keys: a, b"),
+            ("", "kind must be one of desktop-app, library"),
+            ("kind = \"app\"", "kind must be one of"),
+        ];
+        for (content, expected) in cases {
+            assert!(
+                why(content).contains(expected),
+                "{content}: {}",
+                why(content)
+            );
+        }
+        let cases = [
+            ("tool = \"1.0\"", "tool must be a version \"X.Y.Z\""),
+            ("tiers = 1", "tiers must be a table"),
+            ("[tiers]\nT9 = \"x\"", "tiers has unknown keys: T9"),
+            ("[budgets]\nx = 1", "budgets has unknown keys: x"),
+            ("offline = 1", "offline must be true or false"),
+            ("[tiers]\nT0 = \" \"", "tiers.T0 must be a non-empty string"),
+            (
+                "[budgets]\ncommit = true",
+                "budgets.commit must be a positive number of seconds",
+            ),
+            (
+                "[budgets]\ncommit = inf",
+                "budgets.commit must be a positive number",
+            ),
+            ("override = 1", "override must be an array of tables"),
+            ("override = [1]", "override 1 must be a table"),
+            ("[[override]]\nx = 1", "override 1 has unknown keys: x"),
+            (
+                "[[override]]\ntier = \"T0\"",
+                "override 1: tier must be one of commit",
+            ),
+            (
+                "[[override]]\ntier = \"commit\"\nlimit = 1",
+                "override 1 (commit): refused, it has no reason",
+            ),
+            (
+                "[[override]]\ntier = \"commit\"\nreason = \"r\"",
+                "override 1 (commit): limit must be a positive number",
+            ),
+            (
+                "[[override]]\ntier=\"commit\"\nlimit=1\nreason=\"r\"\n[[override]]\ntier=\"commit\"\nlimit=2\nreason=\"r\"",
+                "override 2: a second override of commit",
+            ),
+            ("prepare = \"x\"", "prepare must be a list of command lines"),
+            ("prepare = [\"\"]", "prepare 1 must be a non-empty string"),
+            ("placement = 1", "placement must be a table of actions"),
+            (
+                "[placement.\" \"]",
+                "placement: an action name must not be blank",
+            ),
+            (
+                "[placement.lint]\nspeed = 1",
+                "placement.lint has unknown keys: speed",
+            ),
+            (
+                "[placement.lint]\nscope = \"some\"",
+                "placement.lint: scope must be one of changed-files, all",
+            ),
+            (
+                "[placement.lint]\nneeds-merged-tree = \"yes\"",
+                "needs-merged-tree must be true or false",
+            ),
+            (
+                "[placement.lint]\ncacheable-by = 1",
+                "cacheable-by must be one of tree, none",
+            ),
+        ];
+        for (content, expected) in cases {
+            let got = why(&format!("{kind}{content}"));
+            assert!(
+                got.starts_with("dev-flow.toml: ") && got.contains(expected),
+                "{content}: {got}"
+            );
+        }
+    }
+
+    #[test]
+    fn broken_toml_is_unreadable_on_one_line() {
+        let got = why("kind =");
+        assert!(got.starts_with("dev-flow.toml cannot be read: "), "{got}");
+        assert!(!got.contains('\n'));
+    }
+}

@@ -1,0 +1,6 @@
+id: t4
+kind: component
+name: "T4 periodic"
+tags: [tier]
+lane: Periodic
+description: "No scheduled workflow; Dependabot weekly."

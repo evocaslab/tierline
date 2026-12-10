@@ -1,0 +1,15 @@
+# This repo's development flow: its kind, the command of each tier and the time budgets in seconds.
+kind = "tool"
+offline = false
+
+[tiers]
+T0 = "git commit"
+T1 = "just q-gate-bg"
+T2 = "just q-check"
+T3 = "none"
+T4 = "none"
+
+[budgets]
+commit = 15
+landing = 180
+release = 1800

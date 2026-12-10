@@ -1,0 +1,32 @@
+# The PyPI package `evocaslab-tierline`: maturin packages the compiled `tierline` binary as a per-platform wheel
+# (`bindings = "bin"`: no Python code, no PyO3). Build from the repo root:
+#   uvx maturin build --release --manifest-path crates/tierline/Cargo.toml
+# The version is read from Cargo.toml (`[workspace.package] version`), never typed here. The root pyproject.toml is
+# repo tooling only and does not know this file (the uv workspace members are `packages/*`).
+# Release flow and registry setup: docs/RELEASING.md.
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[project]
+name = "evocaslab-tierline"
+description = "tierline: check a repo's development-flow tiers, budgets and gate wiring"
+readme = "../../README.md"
+requires-python = ">=3.9"
+license = { text = "MIT OR Apache-2.0" }
+keywords = ["gate", "ci", "tiers", "dev-flow", "cli"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Programming Language :: Rust",
+    "Topic :: Software Development :: Quality Assurance",
+]
+dynamic = ["version"]
+
+[project.urls]
+Repository = "https://github.com/evocaslab/tierline"
+Issues = "https://github.com/evocaslab/tierline/issues"
+
+[tool.maturin]
+bindings = "bin"
+strip = true

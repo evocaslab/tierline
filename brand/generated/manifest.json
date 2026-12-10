@@ -1,0 +1,90 @@
+{
+  "generator": "brandforge",
+  "files": [
+    {
+      "path": "generated/REUSE.snippet.toml",
+      "bytes": 567,
+      "sha256": "99ecc06c22cd436eb0036bab40bfae7d617eaf52356e9d52ae7bca12386dc742"
+    },
+    {
+      "path": "generated/favicon.svg",
+      "bytes": 410,
+      "sha256": "041082476f54b443a20c5d1238224f3f30f253a46c42e0825b2f487277ced76e"
+    },
+    {
+      "path": "generated/lockup-dark.svg",
+      "bytes": 570,
+      "sha256": "e7804013f74684f3436d6a0699e03c3ab125c1a8a48700f64655a77c4caed97a"
+    },
+    {
+      "path": "generated/mark-dark.svg",
+      "bytes": 497,
+      "sha256": "a12cc4190a6aec715b6ecd62a70c87f56ffee70ac4b03ce5badefc0c07cca01f"
+    },
+    {
+      "path": "generated/small-mark-dark.svg",
+      "bytes": 290,
+      "sha256": "cc177ab633e34f37a227013a2e55106fac9435f6616df12bba4df9723642f64d"
+    },
+    {
+      "path": "generated/tokens.css",
+      "bytes": 2433,
+      "sha256": "1aa41940d495a36c3cb490aeff1caa771016a708d72251d879d6fe872f91ccf4"
+    },
+    {
+      "path": "generated/tokens.json",
+      "bytes": 8025,
+      "sha256": "ef5ad34d33009fe874f6a0ca7dfbe4dded1562a95d3f665e73207386671d523a"
+    }
+  ],
+  "rasters": [
+    {
+      "path": "generated/png/favicon-16.png",
+      "width": 16,
+      "height": 16
+    },
+    {
+      "path": "generated/png/favicon-32.png",
+      "width": 32,
+      "height": 32
+    },
+    {
+      "path": "generated/png/favicon-48.png",
+      "width": 48,
+      "height": 48
+    },
+    {
+      "path": "generated/png/apple-touch-icon.png",
+      "width": 180,
+      "height": 180
+    },
+    {
+      "path": "generated/png/icon-192.png",
+      "width": 192,
+      "height": 192
+    },
+    {
+      "path": "generated/png/icon-512.png",
+      "width": 512,
+      "height": 512
+    },
+    {
+      "path": "generated/png/avatar-400.png",
+      "width": 400,
+      "height": 400
+    },
+    {
+      "path": "generated/png/avatar-1024.png",
+      "width": 1024,
+      "height": 1024
+    },
+    {
+      "path": "generated/favicon.ico",
+      "embeds": [
+        "generated/png/favicon-16.png",
+        "generated/png/favicon-32.png",
+        "generated/png/favicon-48.png"
+      ]
+    }
+  ]
+}

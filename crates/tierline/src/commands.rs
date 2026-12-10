@@ -1,0 +1,208 @@
+//! One function per subcommand.
+
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use clap::Args;
+use serde::Serialize;
+use tierline_core::budget::{self, KILL_FACTOR};
+use tierline_core::check::{Finding, Options, State, check as run_rules, required_from_rules};
+
+use crate::checkout::{Disk, flow_file, tool_timeout};
+use crate::limited;
+use crate::output;
+use crate::tree::output_within;
+
+/// The version of the `--json` shapes; a breaking change to one of them raises it.
+const SCHEMA_VERSION: u32 = 1;
+
+/// One line of `check --json`.
+#[derive(Serialize)]
+struct Versioned<'a> {
+    schema_version: u32,
+    #[serde(flatten)]
+    finding: &'a Finding,
+}
+
+/// A run that cannot do its work: a message and the exit code.
+#[derive(Debug)]
+pub(crate) struct Failure {
+    pub message: String,
+    pub code: u8,
+}
+
+impl Failure {
+    /// Wrong input: exit 2.
+    pub(crate) fn usage(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            code: 2,
+        }
+    }
+}
+
+#[derive(Debug, Args)]
+pub(crate) struct CheckArgs {
+    /// The checkout to check.
+    #[arg(default_value = ".")]
+    dir: PathBuf,
+    /// Print failures as warnings and exit 0.
+    #[arg(long)]
+    warn: bool,
+    /// The repo kind, instead of what the repo says.
+    #[arg(long, default_value = "")]
+    kind: String,
+    /// A registry's kind mark, for the release rules of a repo that names no kind.
+    #[arg(long, default_value = "")]
+    registry_kind: String,
+    /// A ref: judge the changelog entry of the changes since it.
+    #[arg(long, default_value = "")]
+    base: String,
+    /// A required check of the default branch (repeatable).
+    #[arg(long)]
+    required: Vec<String>,
+    /// A saved answer of GitHub's `repos/<owner>/<repo>/rules/branches/<branch>`, for the required checks.
+    #[arg(long, conflicts_with = "required")]
+    required_file: Option<PathBuf>,
+    /// One JSON object per finding.
+    #[arg(long)]
+    json: bool,
+}
+
+pub(crate) fn check(args: &CheckArgs) -> Result<ExitCode, Failure> {
+    let root = args
+        .dir
+        .canonicalize()
+        .ok()
+        .filter(|dir| dir.is_dir())
+        .ok_or_else(|| Failure::usage(format!("{} is not a folder", args.dir.display())))?;
+    let required = match &args.required_file {
+        Some(path) => {
+            let at = path.display();
+            let text = std::fs::read_to_string(path)
+                .map_err(|error| Failure::usage(format!("{at}: {error}")))?;
+            let names =
+                required_from_rules(&text).map_err(|why| Failure::usage(format!("{at}: {why}")))?;
+            Some(names)
+        }
+        None => (!args.required.is_empty()).then(|| args.required.clone()),
+    };
+    let options = Options {
+        kind: args.kind.clone(),
+        registry_kind: args.registry_kind.clone(),
+        base: args.base.clone(),
+        required,
+    };
+    let findings = run_rules(&Disk { root }, &options);
+    let failed: Vec<&Finding> = findings.iter().filter(|f| f.state == State::Fail).collect();
+    if args.json {
+        for finding in &findings {
+            let versioned = Versioned {
+                schema_version: SCHEMA_VERSION,
+                finding,
+            };
+            let line = serde_json::to_string(&versioned)
+                .map_err(|error| Failure::usage(error.to_string()))?;
+            output::line(&line);
+        }
+    } else {
+        let prefix = match (args.warn, std::env::var("GITHUB_ACTIONS").as_deref()) {
+            (false, _) => "",
+            (true, Ok("true")) => "::warning::",
+            (true, _) => "warning: ",
+        };
+        for finding in &failed {
+            output::line(&format!("{prefix}{}", finding.line()));
+        }
+        for finding in findings.iter().filter(|f| f.state == State::Unknown) {
+            output::error(&format!("unknown {}", finding.line()));
+        }
+    }
+    Ok(ExitCode::from(u8::from(!failed.is_empty() && !args.warn)))
+}
+
+/// The limit of a tier for the repo at `dir`, with its budget name and source.
+fn limit_of(tier: &str, dir: &Path) -> Result<(&'static str, f64, budget::Source), Failure> {
+    let name = budget::name_of(tier).map_err(|error| Failure::usage(error.to_string()))?;
+    if !dir.is_dir() {
+        return Err(Failure::usage(format!("{} is not a folder", dir.display())));
+    }
+    let refused = |message: String| Failure { message, code: 1 };
+    let file = flow_file(dir).map_err(|error| refused(error.to_string()))?;
+    let (seconds, source) =
+        budget::limit(name, file.as_ref()).map_err(|error| refused(error.to_string()))?;
+    Ok((name, seconds, source))
+}
+
+pub(crate) fn budget(tier: &str, dir: &Path, json: bool) -> Result<ExitCode, Failure> {
+    let (name, seconds, source) = limit_of(tier, dir)?;
+    if json {
+        let object = serde_json::json!({
+            "schema_version": SCHEMA_VERSION,
+            "tier": name,
+            "seconds": seconds,
+            "source": source.name(),
+        });
+        output::line(&object.to_string());
+    } else {
+        output::line(&seconds.to_string());
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+/// `agent-help`: the page an agent reads instead of the help of every subcommand.
+pub(crate) fn agent_help() -> ExitCode {
+    output::line(include_str!("agent_help.txt").trim_end());
+    ExitCode::SUCCESS
+}
+
+pub(crate) fn time(tier: &str, dir: &Path, command: &[String]) -> Result<ExitCode, Failure> {
+    let (name, limit, source) = limit_of(tier, dir)?;
+    let done = limited::run(command, limit * KILL_FACTOR)?;
+    let took = done.took.as_secs_f64();
+    if done.stopped {
+        output::error(&format!(
+            "stopped: over twice the {name} time limit of {limit} s ({took:.0} s counted); limit: {}; next: make \
+             the slowest step faster; a limit this run cannot meet is raised with [[override]] and its reason",
+            source.name()
+        ));
+    } else if took > limit {
+        output::error(&format!(
+            "warning: over the {name} time limit of {limit} s ({took:.1} s)"
+        ));
+    }
+    Ok(ExitCode::from(done.code))
+}
+
+pub(crate) fn backlog_files(mut files: Vec<String>, staged: bool) -> Result<ExitCode, Failure> {
+    if staged {
+        // The hook runs inside git: keep its GIT_* variables, they say which index is being committed.
+        let mut git = std::process::Command::new("git");
+        git.args(["diff", "--cached", "--name-only", "--diff-filter=ACMR"]);
+        let done = output_within(&mut git, tool_timeout())
+            .map_err(|error| Failure::usage(format!("git cannot run: {error}")))?;
+        if !done.status.success() {
+            let why = String::from_utf8_lossy(&done.stderr);
+            return Err(Failure::usage(format!(
+                "git diff --cached failed: {}",
+                why.trim()
+            )));
+        }
+        files.extend(
+            String::from_utf8_lossy(&done.stdout)
+                .lines()
+                .map(str::to_owned),
+        );
+    }
+    let found = tierline_core::backlog::item_files(&files);
+    if found.is_empty() {
+        return Ok(ExitCode::SUCCESS);
+    }
+    for path in &found {
+        output::line(&format!(
+            "no-backlog-files: {path}: items of this repo live in the backlog hub, not in files"
+        ));
+    }
+    output::line("File each item in the backlog, then drop the file: git rm --cached <file>");
+    Ok(ExitCode::FAILURE)
+}

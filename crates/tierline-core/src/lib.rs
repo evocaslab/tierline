@@ -1,0 +1,14 @@
+//! `tierline-core`: the pure domain of `tierline`.
+//!
+//! No IO, no process calls: the rules read a repo through the [`check::Checkout`] trait, which the binary
+//! implements with the file system, `git` and `just`.
+
+pub mod backlog;
+pub mod budget;
+pub mod check;
+pub mod flow;
+mod pattern;
+mod yaml;
+
+/// The name of the published package, as hooks and CI jobs pin it.
+pub const PACKAGE: &str = "evocaslab-tierline";

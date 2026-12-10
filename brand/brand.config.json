@@ -1,0 +1,10 @@
+{
+  "$comment": "The one place for the tool's name and brand strings. To rename: change `product` here, then the <text> in logo-full.svg and the name lines in brand.yaml.",
+  "product": {
+    "id": "tierline",
+    "name": { "en": "tierline" },
+    "wordmark": { "en": "tierline" },
+    "descriptor": { "en": "dev flow checker" },
+    "tagline": { "en": "Every gate tier wired, timed and checked." }
+  }
+}

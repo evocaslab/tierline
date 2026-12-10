@@ -1,0 +1,6 @@
+id: item
+kind: component
+name: "Work item"
+tags: [initial]
+lane: Plan
+description: "One task, worked in its own worktree branch off origin/main."

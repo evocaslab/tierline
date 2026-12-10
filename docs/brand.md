@@ -1,0 +1,59 @@
+# Brand book: tierline
+
+Source of truth for colours, fonts and assets: `brand/brand.yaml`; the name lives in `brand/brand.config.json`. Files
+in `brand/generated/` come from `brandforge build` and are never edited by hand (`brandforge check . --strict`).
+
+**Tagline.** Every gate tier wired, timed and checked.
+
+**Mission.** A repository states its development flow, and one offline command checks that the repository really runs
+it.
+
+**Vision.** No check a team relies on is silently missing, slow or switched off.
+
+## Audience
+
+Developers and AI agents who maintain the gates of a repository: git hooks, landing checks, release and nightly jobs.
+Not for: end users of the software the repository builds.
+
+## Voice
+
+Plain, exact, short sentences. Name the rule, the tier and the file; say what to change.
+
+| Do | Do not |
+| --- | --- |
+| "T2 names `just q-check`, but no such recipe exists." | "Something looks wrong with your pipeline!" |
+| Say `unknown` when a check could not run | Count an unchecked rule as a pass |
+| Use the file's own words: tier, budget, recipe, hook | Invent synonyms for them |
+
+## Mark
+
+A rounded tile in indigo with three bars of growing length: the tiers, each wider than the one before. Strokes of 12
+units on a 120 unit grid. Files: `logo-mark.svg` (full colour), `logo-mark-mono.svg` (one colour, `currentColor`),
+`logo-full.svg` (lockup with the wordmark in Inter bold, lower case), `favicon.svg`.
+
+- Clear space: one bar spacing (about 24 units) on every side.
+- Minimum size: mark 16 px, lockup 120 px wide.
+- Do not stretch, recolour, outline, add shadows or put the mark on a busy photo; on dark use the generated dark files.
+
+## Colour
+
+Flat fills, no gradients. Contrast is checked for every declared pair at AA.
+
+| Role | Light | Dark | Use |
+| --- | --- | --- | --- |
+| primary | `#3A3F9E` | `#A9ADF5` | the tile, buttons |
+| on-primary | `#FEFEFE` | `#10123A` | text and bars on the accent |
+| primary-text | `#2E3285` | `#C4C7FA` | links, accent labels |
+| ink | `#14151F` | `#ECEEF8` | body text |
+| muted | `#545868` | `#A9AEC4` | secondary text |
+| paper | `#F6F7FB` | `#111219` | page background |
+| surface | `#FFFFFF` | `#1A1C26` | cards, inputs |
+
+Type: Inter (OFL-1.1), self-hosted.
+
+## What the brand must not suggest
+
+- Not a CI service or a task runner: `tierline` checks the wiring; the repository's own tools do the work.
+- Not a quality score: a rule passes, fails or is unknown.
+- Not a ranking of repositories or people, despite the bars.
+- Not a green "all fine" stamp: a failed or unknown check is never shown in the brand colour alone.

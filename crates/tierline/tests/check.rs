@@ -1,0 +1,545 @@
+//! `tierline check`: one broken fixture per rule, with the line it prints.
+
+#![cfg(unix)]
+
+mod common;
+
+use std::time::{Duration, Instant};
+
+use common::{AGENTS, CI_PATH, CONFIG_PATH, Fixture, MODEL_PATH, lines};
+
+const LATER: &str = "2030-02-01T10:00:00Z";
+
+#[test]
+fn the_good_repo_passes_every_rule() {
+    let repo = Fixture::good();
+    repo.passes();
+    let done = repo.run(&[
+        "check",
+        "--json",
+        "--base",
+        "HEAD",
+        "--required",
+        "dev-flow",
+    ]);
+    let found = lines(&done.stdout);
+    let rules = [
+        "agents",
+        "tiers",
+        "release",
+        "changelog",
+        "diagram",
+        "ci",
+        "no-vendored",
+        "wiring",
+    ];
+    assert_eq!(found.len(), rules.len(), "{found:#?}");
+    for (line, rule) in found.iter().zip(rules) {
+        assert!(
+            line.starts_with(&format!(
+                r#"{{"schema_version":1,"rule":"{rule}","state":"ok","#
+            )),
+            "{line}"
+        );
+    }
+}
+
+#[test]
+fn agents_needs_a_kind_and_the_link() {
+    let repo = Fixture::good();
+    repo.write("dev-flow.toml", "kind = \"app\"\n");
+    repo.fails_with("dev-flow agents: dev-flow.toml: kind must be one of ");
+    repo.write("dev-flow.toml", "kind =\n");
+    repo.fails_with("dev-flow agents: dev-flow.toml cannot be read: ");
+    repo.write(
+        "dev-flow.toml",
+        "kind = \"web-app\"\n[placement.lint]\nspeed = 1\n",
+    );
+    repo.fails_with("dev-flow agents: dev-flow.toml: placement.lint has unknown keys: speed");
+
+    std::fs::remove_file(repo.root().join("dev-flow.toml")).unwrap();
+    repo.replace("AGENTS.md", "dev-flow: web-app", "");
+    repo.fails_with(
+        "dev-flow agents: AGENTS.md does not name the repo kind (a line `dev-flow: <kind>`)",
+    );
+    repo.write("AGENTS.md", &AGENTS.replace("web-app", "app"));
+    repo.fails_with("dev-flow agents: unknown kind `app` (one of desktop-app, ");
+    repo.write("AGENTS.md", &AGENTS.replace("(docs/dev-flow.md)", "(x)"));
+    repo.fails_with("dev-flow agents: AGENTS.md does not link a dev-flow.md page");
+    std::fs::remove_file(repo.root().join("AGENTS.md")).unwrap();
+    repo.fails_with("dev-flow agents: no AGENTS.md");
+}
+
+#[test]
+fn each_tier_names_something_that_exists() {
+    let repo = Fixture::good();
+    repo.replace("AGENTS.md", "`just smoke`", "`just verify`");
+    repo.fails_with(
+        "dev-flow tiers: T3 maps to no recipe, hook or workflow that exists (it names `just verify`)",
+    );
+    repo.write("AGENTS.md", &AGENTS.replace("`just smoke`", "none"));
+    repo.passes();
+    repo.write("AGENTS.md", &AGENTS.replace("`just q-check`", "none"));
+    repo.fails_with("dev-flow tiers: T2 maps to no recipe, hook or workflow that exists");
+    repo.write(
+        "AGENTS.md",
+        &AGENTS.replace("T4 nightly: `nightly.yml`.", ""),
+    );
+    repo.fails_with("dev-flow tiers: T4: AGENTS.md has no T4 line");
+}
+
+#[test]
+fn the_commit_tier_needs_a_commit_hook() {
+    let repo = Fixture::good();
+    repo.replace(
+        CONFIG_PATH,
+        "repos:\n",
+        "default_stages: [manual]\nrepos:\n",
+    );
+    repo.fails_with("dev-flow tiers: T0: no commit-stage hook in .pre-commit-config.yaml");
+}
+
+#[test]
+fn e2e_is_not_in_the_landing_tier() {
+    let repo = Fixture::good();
+    repo.replace(
+        "justfile",
+        "prek run --all-files",
+        "prek run --all-files\n    npx playwright test",
+    );
+    repo.fails_with(
+        "dev-flow tiers: heavy e2e is in the landing tier: recipe `q-check` (move it to T3)",
+    );
+
+    let repo = Fixture::good();
+    repo.replace(CONFIG_PATH, "        files: ^web/\n", "");
+    repo.fails_with("heavy e2e is in the landing tier: hook `e2e-changed`");
+}
+
+#[test]
+fn a_deployed_repo_releases_smokes_and_tags() {
+    let repo = Fixture::good();
+    repo.replace("justfile", "release version:", "ship version:");
+    repo.fails_with("dev-flow release: a web-app has no release recipe (`just release`)");
+
+    let repo = Fixture::good();
+    repo.replace("justfile", "smoke:", "probe:");
+    repo.fails_with("dev-flow release: a web-app has no smoke recipe (`just smoke`)");
+
+    let repo = Fixture::good();
+    repo.git(&["tag", "-d", "deploy-1"]);
+    repo.fails_with("dev-flow release: a web-app has no deploy-* tag");
+}
+
+#[test]
+fn a_tagged_repo_has_a_release_that_tags() {
+    let repo = Fixture::good();
+    repo.write("dev-flow.toml", "kind = \"library\"\ntool = \"0.1.0\"\n");
+    repo.git(&["tag", "-d", "deploy-1"]);
+    repo.passes();
+    repo.replace(
+        "justfile",
+        "git tag -a deploy-{{ version }} -m x",
+        "echo {{ version }}",
+    );
+    repo.fails_with("dev-flow release: a library has no release recipe that tags vX.Y.Z");
+    repo.write("scripts/release.sh", "git tag -a \"v$1\" -m \"$1\"\n");
+    repo.replace(
+        "justfile",
+        "echo {{ version }}",
+        "scripts/release.sh {{ version }}",
+    );
+    repo.passes();
+}
+
+#[test]
+fn the_changelog_rule_and_entry() {
+    let repo = Fixture::good();
+    repo.replace(
+        "AGENTS.md",
+        "User-visible changes get a `changes/` fragment.",
+        "",
+    );
+    repo.fails_with("dev-flow changelog: AGENTS.md has no changelog rule");
+
+    let repo = Fixture::good();
+    repo.write("src/main.py", "x\n");
+    repo.write("src/main.test.ts", "x\n");
+    repo.commit("change", LATER);
+    let base = ["check", "--base", "HEAD~1", "--required", "dev-flow"];
+    let done = repo.run(&base);
+    let found = lines(&done.stdout);
+    assert!(
+        found.iter().any(|line| line.starts_with(
+            "dev-flow changelog: a user-visible change (src/main.py) has no changelog entry"
+        )),
+        "{found:#?}"
+    );
+    repo.commit("changelog: prints one", LATER);
+    let found = lines(
+        &repo
+            .run(&["check", "--base", "HEAD~2", "--required", "dev-flow"])
+            .stdout,
+    );
+    assert!(
+        !found.iter().any(|line| line.contains("changelog")),
+        "{found:#?}"
+    );
+}
+
+#[test]
+fn a_fragment_is_a_changelog_entry() {
+    let repo = Fixture::good();
+    repo.write("src/main.py", "x\n");
+    repo.write("changes/1.md", "added\n");
+    repo.commit("change", LATER);
+    let found = lines(
+        &repo
+            .run(&["check", "--base", "HEAD~1", "--required", "dev-flow"])
+            .stdout,
+    );
+    assert!(
+        !found.iter().any(|line| line.contains("changelog")),
+        "{found:#?}"
+    );
+}
+
+#[test]
+fn the_model_exists_passes_and_is_current() {
+    let repo = Fixture::good();
+    repo.atlas(1);
+    repo.fails_with("dev-flow diagram: `atlas check docs/architecture/dev-flow` fails");
+    repo.atlas(0);
+    repo.replace(CI_PATH, "name: ci", "name: ci # changed");
+    repo.commit("ci", LATER);
+    repo.fails_with(
+        "dev-flow diagram: docs/architecture/dev-flow is older than .github/workflows \
+         (changed 2030-02-01 10:00 UTC)",
+    );
+    std::fs::remove_file(repo.root().join(MODEL_PATH)).unwrap();
+    repo.fails_with("dev-flow diagram: no docs/architecture/dev-flow/atlas.yaml");
+}
+
+#[test]
+fn without_an_atlas_binary_the_model_is_unknown() {
+    let repo = Fixture::good();
+    let done = repo
+        .command(&["check", "--required", "dev-flow"])
+        .env("TIERLINE_ATLAS_BIN", "")
+        .output()
+        .unwrap();
+    assert_eq!(done.status.code(), Some(0));
+    assert_eq!(
+        lines(&done.stderr),
+        ["unknown dev-flow diagram: no atlas binary, the model is not checked"]
+    );
+}
+
+#[test]
+fn required_checks_are_landing_jobs_and_workflows_are_not_empty() {
+    let repo = Fixture::good();
+    let found = |args: &[&str]| lines(&repo.run(args).stdout);
+    assert_eq!(
+        found(&["check", "--required", "gate"]),
+        ["dev-flow ci: required check `gate` matches no workflow job"]
+    );
+    assert_eq!(
+        found(&["check", "--required", "full"]),
+        ["dev-flow ci: required check `full` is not a job of a landing-tier workflow"]
+    );
+    assert_eq!(
+        found(&["check", "--required", "dev-flow (ubuntu-latest)"]),
+        Vec::<String>::new()
+    );
+    let rules = r#"[{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"gate"}]}}]"#;
+    repo.write(".git/rules.json", rules);
+    assert_eq!(
+        found(&["check", "--required-file", ".git/rules.json"]),
+        ["dev-flow ci: required check `gate` matches no workflow job"]
+    );
+
+    std::fs::remove_file(repo.root().join(CI_PATH)).unwrap();
+    std::fs::remove_file(repo.root().join(".github/workflows/nightly.yml")).unwrap();
+    repo.fails_with("dev-flow ci: .github/workflows is empty in a repo that ships");
+}
+
+#[test]
+fn vendored_copies_are_refused() {
+    for path in [
+        "scripts/needs.py",
+        "scripts/dev_flow_check.py",
+        "scripts/no_backlog_files.py",
+    ] {
+        let repo = Fixture::good();
+        repo.write(path, "pass\n");
+        repo.fails_with(&format!(
+            "dev-flow no-vendored: {path} is a vendored copy: remove it and run this tool instead"
+        ));
+    }
+    let repo = Fixture::good();
+    repo.write(
+        "scripts/other.sh",
+        concat!("# Vendored By ", "HQ: do not edit\n"),
+    );
+    repo.git(&["add", "-A"]);
+    repo.fails_with("dev-flow no-vendored: scripts/other.sh carries the ");
+}
+
+#[test]
+fn a_mention_of_the_marker_is_not_a_copy() {
+    let marker = concat!("Vendored by ", "HQ");
+    let repo = Fixture::good();
+    repo.write("docs/design.md", &format!("# {marker}\n"));
+    repo.write("scripts/test_it.py", &format!("X = \"# {marker}: x\"\n"));
+    repo.write(
+        "scripts/late.py",
+        &format!("{}# {marker}\n", "x = 1\n".repeat(20)),
+    );
+    repo.write("scripts/trailing.py", &format!("x = 1  # {marker}\n"));
+    repo.git(&["add", "-A"]);
+    repo.passes();
+    repo.write("config.yaml", &format!("---\n# {marker}\na: 1\n"));
+    repo.git(&["add", "-A"]);
+    repo.fails_with("dev-flow no-vendored: config.yaml carries the ");
+}
+
+#[test]
+fn a_crlf_checkout_passes() {
+    let repo = Fixture::good();
+    repo.write("AGENTS.md", &AGENTS.replace('\n', "\r\n"));
+    repo.passes();
+    // without dev-flow.toml the kind comes from AGENTS.md; only the version pin is then missing
+    std::fs::remove_file(repo.root().join("dev-flow.toml")).unwrap();
+    let (found, _) = repo.check();
+    assert!(
+        found.len() == 1 && found[0].starts_with("dev-flow wiring: "),
+        "{found:#?}"
+    );
+}
+
+#[test]
+fn a_hook_run_that_skips_or_only_warns_is_not_wired() {
+    let unwired = "dev-flow wiring: no CI job of a landing-tier workflow runs the check";
+    for run in [
+        "prek run --skip dev-flow --all-files",
+        "prek run --skip=dev-flow --all-files",
+        "SKIP=dev-flow prek run --all-files",
+        "export SKIP=lint,dev-flow\n          prek run --all-files",
+        "uvx --from evocaslab-tierline==0.1.0 tierline check --warn",
+    ] {
+        let repo = Fixture::good();
+        let step = format!("|\n          {run}");
+        repo.replace(CI_PATH, "prek run dev-flow --all-files", &step);
+        repo.fails_with(unwired);
+    }
+    let repo = Fixture::good();
+    repo.replace(
+        CI_PATH,
+        "- run: prek run dev-flow --all-files",
+        "- run: prek run --all-files\n        env:\n          SKIP: dev-flow",
+    );
+    repo.fails_with(unwired);
+
+    let repo = Fixture::good();
+    repo.replace(
+        CI_PATH,
+        "prek run dev-flow --all-files",
+        "SKIP=lint prek run --skip e2e-changed --all-files",
+    );
+    repo.passes();
+
+    let repo = Fixture::good();
+    repo.replace(CONFIG_PATH, "tierline check\n", "tierline check --warn\n");
+    repo.fails_with("dev-flow wiring: no hook in .pre-commit-config.yaml runs `tierline check`");
+}
+
+#[test]
+fn yaml_reads_as_python_reads_it() {
+    // `always_run: no` is false, so the e2e hook still selects its files
+    let repo = Fixture::good();
+    repo.replace(
+        CONFIG_PATH,
+        "files: ^web/\n",
+        "files: ^web/\n        always_run: no\n",
+    );
+    repo.passes();
+    // the selection comes through a merge key
+    let repo = Fixture::good();
+    repo.replace(
+        CONFIG_PATH,
+        "repos:\n",
+        "x-web: &web\n  files: ^web/\nrepos:\n",
+    );
+    repo.replace(CONFIG_PATH, "        files: ^web/\n", "        <<: *web\n");
+    repo.passes();
+}
+
+#[test]
+fn paths_of_tests_ask_for_no_changelog_entry() {
+    let repo = Fixture::good();
+    for path in [
+        "src/test_x.py",
+        "src/tests/x.py",
+        "src/test/x.py",
+        "src/__tests__/x.js",
+        "src/x_spec.rb",
+        "src/x.test.ts",
+        "src/x.md",
+    ] {
+        repo.write(path, "x\n");
+    }
+    repo.commit("tests", LATER);
+    let check = |base: &str| {
+        lines(
+            &repo
+                .run(&["check", "--base", base, "--required", "dev-flow"])
+                .stdout,
+        )
+    };
+    assert_eq!(check("HEAD~1"), Vec::<String>::new());
+    repo.write("src/latest/contest.py", "x\n");
+    repo.commit("source", LATER);
+    let found = check("HEAD~1");
+    assert!(
+        found
+            .iter()
+            .any(|line| line.contains("(src/latest/contest.py)")),
+        "{found:#?}"
+    );
+}
+
+#[test]
+fn a_recipe_a_runner_might_share_must_exist() {
+    let repo = Fixture::good();
+    repo.replace("AGENTS.md", "`just q-check`", "`just repos-ship`");
+    repo.fails_with(
+        "dev-flow tiers: T2 maps to no recipe, hook or workflow that exists (it names `just repos-ship`)",
+    );
+}
+
+#[test]
+fn a_stuck_tool_is_unknown_after_its_time_limit() {
+    let repo = Fixture::good();
+    let path = repo.stuck(&["git", "just", "evocaslab-atlas"]);
+    let started = Instant::now();
+    let done = repo
+        .command(&["check", "--base", "HEAD", "--required", "dev-flow"])
+        .env("PATH", path)
+        .env(
+            "TIERLINE_ATLAS_BIN",
+            repo.root().join(".git/stuck/evocaslab-atlas"),
+        )
+        .env("TIERLINE_TOOL_TIMEOUT", "0.3")
+        .output()
+        .unwrap();
+    assert!(started.elapsed() < Duration::from_secs(20));
+    let said = lines(&done.stderr);
+    for expected in [
+        "unknown dev-flow tiers: the justfile cannot be parsed",
+        "unknown dev-flow changelog: the diff against HEAD cannot be read",
+        "unknown dev-flow diagram: `atlas check` exited 124",
+        "unknown dev-flow no-vendored: tracked files cannot be searched",
+    ] {
+        assert!(
+            said.iter().any(|line| line.starts_with(expected)),
+            "no {expected:?} in {said:#?}"
+        );
+    }
+}
+
+#[test]
+fn wiring_needs_the_pin_the_hook_and_the_ci_job() {
+    let repo = Fixture::good();
+    repo.write("dev-flow.toml", "kind = \"web-app\"\n");
+    repo.fails_with(
+        "dev-flow wiring: dev-flow.toml pins no version of this tool (tool = \"X.Y.Z\")",
+    );
+
+    let repo = Fixture::good();
+    repo.replace(CONFIG_PATH, "tierline==0.1.0", "tierline==0.0.9");
+    repo.fails_with(
+        "dev-flow wiring: hook `dev-flow` must pin evocaslab-tierline==0.1.0 in additional_dependencies \
+         (it pins evocaslab-tierline==0.0.9)",
+    );
+
+    let repo = Fixture::good();
+    repo.replace(CONFIG_PATH, "entry: tierline check", "entry: 'true'");
+    repo.fails_with("dev-flow wiring: no hook in .pre-commit-config.yaml runs `tierline check`");
+
+    let repo = Fixture::good();
+    repo.replace(CI_PATH, "prek run dev-flow", "prek run lint");
+    repo.fails_with("dev-flow wiring: no CI job of a landing-tier workflow runs the check");
+
+    let repo = Fixture::good();
+    repo.replace(
+        CI_PATH,
+        "prek run dev-flow --all-files",
+        "prek run --all-files",
+    );
+    repo.passes();
+    repo.replace(
+        CI_PATH,
+        "prek run --all-files",
+        "uvx --from evocaslab-tierline==0.2.0 tierline check",
+    );
+    repo.fails_with(
+        "dev-flow wiring: ci.yml pins evocaslab-tierline==0.2.0, dev-flow.toml says 0.1.0",
+    );
+    repo.replace(CI_PATH, "uvx --from evocaslab-tierline==0.2.0 ", "");
+    repo.fails_with(
+        "dev-flow wiring: ci.yml runs `tierline check` without the pin evocaslab-tierline==0.1.0",
+    );
+}
+
+#[test]
+fn warn_never_fails() {
+    let repo = Fixture::good();
+    repo.git(&["tag", "-d", "deploy-1"]);
+    let args = ["check", "--warn", "--required", "dev-flow"];
+    let done = repo.run(&args);
+    assert_eq!(done.status.code(), Some(0));
+    assert_eq!(
+        lines(&done.stdout),
+        ["warning: dev-flow release: a web-app has no deploy-* tag"]
+    );
+    let done = repo
+        .command(&args)
+        .env("GITHUB_ACTIONS", "true")
+        .output()
+        .unwrap();
+    assert_eq!(
+        lines(&done.stdout),
+        ["::warning::dev-flow release: a web-app has no deploy-* tag"]
+    );
+}
+
+#[test]
+fn the_registry_kind_only_asks_the_release_rules() {
+    let repo = Fixture::good();
+    std::fs::remove_file(repo.root().join("dev-flow.toml")).unwrap();
+    repo.replace("AGENTS.md", "dev-flow: web-app", "");
+    repo.git(&["tag", "-d", "deploy-1"]);
+    let found = lines(
+        &repo
+            .run(&[
+                "check",
+                "--registry-kind",
+                "web-app",
+                "--required",
+                "dev-flow",
+            ])
+            .stdout,
+    );
+    assert!(
+        found.contains(&"dev-flow release: a web-app has no deploy-* tag".to_owned()),
+        "{found:#?}"
+    );
+}
+
+#[test]
+fn a_missing_folder_is_a_usage_error() {
+    let repo = Fixture::good();
+    let done = repo.run(&["check", "nope"]);
+    assert_eq!(done.status.code(), Some(2));
+    assert_eq!(lines(&done.stderr), ["tierline: nope is not a folder"]);
+}

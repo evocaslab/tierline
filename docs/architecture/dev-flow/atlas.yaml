@@ -1,0 +1,9 @@
+# This repo's path from commit to release as an Atlas model. Hand-written; change it with the hooks, recipes or
+# workflows it describes.
+format: atlas/0
+workspace: dev-flow
+title: "tierline dev flow: tiers and checks"
+sources:
+  - {repo: evocaslab/tierline, path: ., model: docs/architecture/dev-flow/}
+imports: []
+exports: []

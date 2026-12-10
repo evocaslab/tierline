@@ -1,0 +1,45 @@
+# Architecture
+
+Reviewed against the code on 2026-12-10.
+
+`tierline` is a command-line program. A developer or a CI job runs it in a repository to check the development flow:
+the tiers, their time budgets and the gate wiring. It works offline; `check`, `budget` and `backlog-files` write nothing
+to the repository, and `time` runs the command it is given.
+
+## Context
+
+```mermaid
+flowchart LR
+    accTitle: Context
+    accDescr: A developer, a git hook or a CI job runs tierline, which reads the repository and runs git and just.
+    caller(["Developer, hook or CI job"]) -->|"runs [CLI]"| tool["tierline [Rust]"]
+    tool -->|"reads [files]"| repo[("Repository [directory]")]
+    tool -->|"calls [subprocess]"| local["git, just [external]"]
+    classDef person fill:#F2E6ED,stroke:#A8558A,stroke-width:2px,color:#1B1F24
+    classDef service fill:#D9EAF3,stroke:#0072B2,stroke-width:2px,color:#1B1F24
+    classDef store fill:#E0ECE0,stroke:#2E7D32,stroke-width:2px,color:#1B1F24
+    classDef external fill:#E9E9E9,stroke:#6E6E6E,stroke-width:2px,color:#1B1F24,stroke-dasharray:5 3
+    class caller person
+    class tool service
+    class repo store
+    class local external
+```
+
+## Containers
+
+One process: the `tierline` binary. No service, database or stored state.
+
+## Codemap
+
+- `crates/tierline-core/`: the rules over a `Checkout` trait; no IO, no process calls.
+  - `check/`: one module per rule of `tierline check`; `check/repo.rs` loads what the rules share.
+  - `flow.rs` reads and validates `dev-flow.toml`; `budget.rs` gives the time limits; `backlog.rs` picks item files.
+- `crates/tierline/`: the binary. `commands.rs` (arguments), `checkout.rs` (reads the repository, runs `git`, `just`
+  and the atlas binary), `limited.rs` (a timed run in a session of its own), `tree.rs` (the processes below a child, tool
+  time limits), `output.rs`.
+- `crates/tierline/tests/`: a fixture repository that passes every rule; each test breaks one thing.
+
+## Invariants
+
+- No network access: no HTTP client is a dependency.
+- `tierline-core` does not touch files or processes (its dependencies hold no IO crate).

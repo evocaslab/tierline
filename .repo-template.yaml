@@ -1,0 +1,16 @@
+# Where this repo's shared files come from (recipe vocabulary).
+# `template: true`: these files are maintained here, so there is no drift check against an upstream copy.
+template: true
+shared:
+  - just/claude.just
+  - just/git.just
+  - just/docs.just
+  - just/setup.just
+  - just/release.just
+  - just/core-recipes.yaml
+  - scripts/claude
+  - scripts/git
+  - scripts/docs
+  - scripts/setup
+  - scripts/release
+  - scripts/quality/recipe-vocabulary.py

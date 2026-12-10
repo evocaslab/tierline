@@ -1,0 +1,82 @@
+//! `tierline`: the one binary. Parse the arguments and run one subcommand.
+
+mod checkout;
+mod commands;
+mod limited;
+mod output;
+mod tree;
+
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use clap::{Parser, Subcommand};
+
+/// Check a repo's development-flow tiers, budgets and gate wiring. Works offline.
+#[derive(Debug, Parser)]
+#[command(name = "tierline", version, about)]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Debug, Subcommand)]
+enum Command {
+    /// Check one repo against the development flow; exit 1 with one line per broken rule.
+    Check(commands::CheckArgs),
+    /// Print the time limit of a tier, in seconds.
+    Budget {
+        /// commit (T0), landing (T2), release or nightly.
+        tier: String,
+        /// The repo folder.
+        #[arg(long, default_value = ".")]
+        dir: PathBuf,
+        /// One JSON object.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Print one page for a coding agent: commands, flags, exit codes and the JSON shapes.
+    AgentHelp,
+    /// Used by `time`: start a session, then become the command.
+    #[cfg(unix)]
+    #[command(hide = true)]
+    NewSession {
+        #[arg(last = true, required = true)]
+        command: Vec<String>,
+    },
+    /// Run a command and stop it, with all it started, over twice the tier's time limit (exit 124).
+    Time {
+        /// commit (T0), landing (T2), release or nightly.
+        #[arg(long)]
+        tier: String,
+        /// The repo folder whose dev-flow.toml counts.
+        #[arg(long, default_value = ".")]
+        dir: PathBuf,
+        /// The command, after `--`.
+        #[arg(last = true, required = true)]
+        command: Vec<String>,
+    },
+    /// Fail on any backlog item file (docs/backlog/B-*.md), for a repo whose items live elsewhere.
+    BacklogFiles {
+        /// Paths to check (the hook passes them).
+        files: Vec<String>,
+        /// Also check the files staged in git.
+        #[arg(long)]
+        staged: bool,
+    },
+}
+
+fn main() -> ExitCode {
+    let done = match Cli::parse().command {
+        Command::Check(args) => commands::check(&args),
+        Command::AgentHelp => Ok(commands::agent_help()),
+        Command::Budget { tier, dir, json } => commands::budget(&tier, &dir, json),
+        Command::Time { tier, dir, command } => commands::time(&tier, &dir, &command),
+        #[cfg(unix)]
+        Command::NewSession { command } => Err(limited::in_new_session(&command)),
+        Command::BacklogFiles { files, staged } => commands::backlog_files(files, staged),
+    };
+    done.unwrap_or_else(|failure| {
+        output::error(&format!("tierline: {}", failure.message));
+        ExitCode::from(failure.code)
+    })
+}
