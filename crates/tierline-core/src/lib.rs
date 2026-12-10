@@ -8,6 +8,9 @@ pub mod budget;
 pub mod check;
 pub mod flow;
 mod pattern;
+pub mod stats;
+pub mod text;
+pub mod time;
 mod yaml;
 
 /// The name of the published package, as hooks and CI jobs pin it.

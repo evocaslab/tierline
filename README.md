@@ -43,6 +43,8 @@ tierline check --base origin/main --required-file rules.json   # also judge the 
 tierline budget landing                # the tier's time limit in seconds (dev-flow.toml over the defaults)
 tierline time --tier commit -- CMD     # run CMD; warn over the limit, stop it and all it started past twice the limit
 tierline backlog-files --staged        # refuse backlog item files in a repository that keeps them elsewhere
+tierline proof [DIR] --nightly-runs nightly.json --runs runs.jsonl   # is the flow really followed here; exit 1
+tierline stats [DIR] --log ships.jsonl --since 2026-12-01            # releases, deploys and landing speed
 tierline agent-help                    # one page for agents: commands, exit codes, JSON shapes
 ```
 
@@ -56,6 +58,9 @@ tierline agent-help                    # one page for agents: commands, exit cod
 | `ci` | the workflows exist and the required checks are jobs of the landing tier |
 | `no-vendored` | no copied check script, and no script or config whose header comment says it is a copy |
 | `wiring` | the hook and the CI job that run the check exist, can fail (no `--warn`, no `SKIP`) and pin the `tool` version of `dev-flow.toml` |
+
+The method behind the rules, what each command enforces, and the formats of the files `proof` and `stats` read:
+[the development flow](docs/methodology/dev-flow.md) and [the gate tiers](docs/methodology/gate-tiers.md).
 
 Everything works offline. `--required-file` takes the JSON of GitHub's "rules for a branch", fetched by the caller.
 `TIERLINE_ATLAS_BIN` names the atlas binary.

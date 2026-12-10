@@ -4,8 +4,10 @@ mod agents;
 mod changelog;
 mod ci;
 mod diagram;
+pub mod proof;
 mod release;
 mod repo;
+mod script;
 mod tiers;
 mod vendored;
 mod wiring;
@@ -73,7 +75,8 @@ impl Finding {
         Self {
             rule,
             state,
-            message: message.into(),
+            // Messages quote file names and tags of the repo under check.
+            message: crate::text::printable(&message.into()),
         }
     }
 

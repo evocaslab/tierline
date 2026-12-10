@@ -14,14 +14,14 @@ use crate::output;
 use crate::tree::output_within;
 
 /// The version of the `--json` shapes; a breaking change to one of them raises it.
-const SCHEMA_VERSION: u32 = 1;
+pub(crate) const SCHEMA_VERSION: u32 = 1;
 
-/// One line of `check --json`.
+/// One line of `check --json` or `proof --json`.
 #[derive(Serialize)]
-struct Versioned<'a> {
-    schema_version: u32,
+pub(crate) struct Versioned<'a> {
+    pub schema_version: u32,
     #[serde(flatten)]
-    finding: &'a Finding,
+    pub finding: &'a Finding,
 }
 
 /// A run that cannot do its work: a message and the exit code.
@@ -200,7 +200,8 @@ pub(crate) fn backlog_files(mut files: Vec<String>, staged: bool) -> Result<Exit
     }
     for path in &found {
         output::line(&format!(
-            "no-backlog-files: {path}: items of this repo live in the backlog hub, not in files"
+            "no-backlog-files: {}: items of this repo live in the backlog hub, not in files",
+            tierline_core::text::printable(path)
         ));
     }
     output::line("File each item in the backlog, then drop the file: git rm --cached <file>");

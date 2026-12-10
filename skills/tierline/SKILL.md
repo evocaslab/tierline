@@ -3,7 +3,7 @@ name: tierline
 description: Check a repository's development flow (gate tiers, time budgets, hook and CI wiring) offline with the tierline CLI, read a tier's time limit, or run a command under that limit. Use when asked why a gate is slow or missing, whether the hooks and CI match dev-flow.toml, or before changing a repository's checks.
 license: MIT OR Apache-2.0
 compatibility: tierline 0.1.0 or newer, installed by the user (`uv tool install evocaslab-tierline`).
-allowed-tools: Bash(tierline check *) Bash(tierline budget *) Bash(tierline agent-help) Bash(tierline --help) Bash(tierline --version)
+allowed-tools: Bash(tierline check *) Bash(tierline budget *) Bash(tierline proof *) Bash(tierline stats *) Bash(tierline agent-help) Bash(tierline --help) Bash(tierline --version)
 metadata:
   repo: evocaslab/tierline
 ---
@@ -24,6 +24,9 @@ tool yourself: tell the user the exact command.
 - `tierline time --tier <tier> -- CMD` runs `CMD`, warns over the limit and stops it past twice the limit (exit 124).
   It runs the command it is given, so use it only with a command the user asked to run.
 - `tierline backlog-files --staged` refuses staged backlog item files.
+- `tierline proof [DIR]` says whether the flow is really followed (installed hook, gate, nightly, release, model,
+  recorded times); `unknown` is not a pass. `tierline stats [DIR] [--log FILE]` reports release, deploy and landing
+  speed. Both need a `tierline` newer than 0.1.3.
 
 ## Rules
 

@@ -1,0 +1,234 @@
+//! `proof` and `stats`: gather what the rules read from this machine, then print their answers.
+
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::time::SystemTime;
+
+use clap::Args;
+use serde::Serialize;
+use tierline_core::check::{Checkout as _, State, proof};
+use tierline_core::{stats, time};
+
+use crate::checkout::Disk;
+use crate::commands::{Failure, SCHEMA_VERSION, Versioned};
+use crate::output;
+
+#[derive(Debug, Args)]
+pub(crate) struct ProofArgs {
+    /// The checkout to prove.
+    #[arg(default_value = ".")]
+    dir: PathBuf,
+    /// A saved `gh run list --event schedule --status completed --json conclusion,createdAt,event,workflowName`.
+    #[arg(long)]
+    nightly_runs: Option<PathBuf>,
+    /// Timed runs, JSON lines with `ts`, `tier`, `run_s` and optionally `repo`.
+    #[arg(long)]
+    runs: Option<PathBuf>,
+    /// The repo's name in the `--runs` rows; default: the folder's name.
+    #[arg(long)]
+    name: Option<String>,
+    /// One JSON object per condition.
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Debug, Args)]
+pub(crate) struct StatsArgs {
+    /// The checkout whose tags and history are read.
+    #[arg(default_value = ".")]
+    dir: PathBuf,
+    /// The ship log, JSON lines: one per landing attempt, with `ts` and `repo`.
+    #[arg(long)]
+    log: Option<PathBuf>,
+    /// Only the log rows of this repo.
+    #[arg(long, requires = "log")]
+    repo: Option<String>,
+    /// Only what happened from this day on (YYYY-MM-DD, UTC).
+    #[arg(long)]
+    since: Option<String>,
+    /// One JSON object.
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Serialize)]
+struct Report<'a> {
+    schema_version: u32,
+    tags: &'a [stats::TagStats],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    repos: Option<&'a [stats::RepoStats]>,
+    failed_stages: &'a [stats::StageStats],
+}
+
+fn folder(dir: &Path) -> Result<PathBuf, Failure> {
+    dir.canonicalize()
+        .ok()
+        .filter(|dir| dir.is_dir())
+        .ok_or_else(|| Failure::usage(format!("{} is not a folder", dir.display())))
+}
+
+fn now() -> i64 {
+    SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .ok()
+        .and_then(|since| i64::try_from(since.as_secs()).ok())
+        .unwrap_or_default()
+}
+
+fn record(path: Option<&Path>) -> proof::Record {
+    path.map_or(proof::Record::Absent, |path| {
+        std::fs::read_to_string(path).map_or(proof::Record::Unreadable, proof::Record::Text)
+    })
+}
+
+/// Whether `git` may run the file; where there are no mode bits, any file.
+fn executable(path: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::metadata(path).is_ok_and(|meta| meta.permissions().mode() & 0o111 != 0)
+    }
+    #[cfg(not(unix))]
+    {
+        path.is_file()
+    }
+}
+
+/// The pre-commit hook `git` would run in this clone.
+fn hook(disk: &Disk) -> proof::Hook {
+    let (code, top) = disk.git(&["rev-parse", "--show-toplevel"]);
+    if code != 0 {
+        return proof::Hook::NoFolder;
+    }
+    let top = Path::new(top.trim_end_matches(['\r', '\n'])).canonicalize();
+    if top.ok().as_deref() != Some(disk.root.as_path()) {
+        return proof::Hook::NotTheTop;
+    }
+    let (code, out) = disk.git(&["rev-parse", "--path-format=absolute", "--git-path", "hooks"]);
+    if code != 0 {
+        return proof::Hook::NoFolder;
+    }
+    let shim = Path::new(out.trim_end_matches(['\r', '\n'])).join("pre-commit");
+    // omma:ignore rust-fs-dynamic-path read-only, of the hook git itself would run, as the user
+    match std::fs::read_to_string(&shim) {
+        Ok(text) => proof::Hook::Script {
+            text,
+            executable: executable(&shim),
+        },
+        Err(error) if error.kind() == ErrorKind::NotFound => proof::Hook::Missing,
+        Err(_) => proof::Hook::Unreadable,
+    }
+}
+
+fn json_line<T: Serialize>(value: &T) -> Result<(), Failure> {
+    let line = serde_json::to_string(value).map_err(|error| Failure::usage(error.to_string()))?;
+    output::line(&line);
+    Ok(())
+}
+
+pub(crate) fn proof(args: &ProofArgs) -> Result<ExitCode, Failure> {
+    let root = folder(&args.dir)?;
+    let name = args.name.clone().unwrap_or_else(|| {
+        let folder = root.file_name().unwrap_or_default();
+        folder.to_string_lossy().into_owned()
+    });
+    let disk = Disk { root };
+    let evidence = proof::Evidence {
+        hook: hook(&disk),
+        nightly_runs: record(args.nightly_runs.as_deref()),
+        runs: record(args.runs.as_deref()),
+        name,
+        now: now(),
+    };
+    let findings = proof::prove(&disk, &evidence);
+    for finding in &findings {
+        if args.json {
+            json_line(&Versioned {
+                schema_version: SCHEMA_VERSION,
+                finding,
+            })?;
+        } else {
+            let state = match finding.state {
+                State::Ok => "ok",
+                State::Fail => "fail",
+                State::Unknown => "unknown",
+                State::NotApplicable => "n.a.",
+            };
+            output::line(&format!(
+                "proof {}: {state}: {}",
+                finding.rule, finding.message
+            ));
+        }
+    }
+    let proven = findings.iter().all(|f| f.state == State::Ok);
+    Ok(ExitCode::from(u8::from(!proven)))
+}
+
+pub(crate) fn stats(args: &StatsArgs) -> Result<ExitCode, Failure> {
+    let disk = Disk {
+        root: folder(&args.dir)?,
+    };
+    let since = args
+        .since
+        .as_deref()
+        .map(|day| {
+            time::date(day)
+                .ok_or_else(|| Failure::usage(format!("--since {day}: not a YYYY-MM-DD date")))
+        })
+        .transpose()?;
+    let (code, refs) = disk.git(&[
+        "for-each-ref",
+        "--format=%(refname:short) %(creatordate:unix)",
+        "refs/tags",
+    ]);
+    if code != 0 {
+        return Err(Failure::usage(
+            "the tags cannot be read: not a git repository?",
+        ));
+    }
+    let tags = stats::tag_stats(&refs, since, now());
+    let rows = args
+        .log
+        .as_deref()
+        .map(|path| {
+            std::fs::read(path)
+                .map_err(|error| Failure::usage(format!("{}: {error}", path.display())))
+        })
+        .transpose()?
+        .map(|bytes| {
+            let mut rows = stats::parse_rows(&String::from_utf8_lossy(&bytes));
+            rows.retain(|row| {
+                since.is_none_or(|since| row.ts >= since)
+                    && args.repo.as_ref().is_none_or(|repo| *repo == row.repo)
+            });
+            rows
+        });
+    // The landed history of the default branch; a clone without a remote has only its own.
+    let tips = rows.as_ref().map(|_| {
+        let history = |from| {
+            let (code, out) = disk.git(&["log", from, "--format=%H %T %ct %P", "--"]);
+            (code == 0).then_some(out)
+        };
+        let log = history("origin/HEAD").or_else(|| history("HEAD"));
+        stats::tree_tips(log.as_deref().unwrap_or_default())
+    });
+    let repos = rows
+        .as_ref()
+        .zip(tips.as_ref())
+        .map(|(rows, tips)| stats::per_repo(rows, tips));
+    let stages = stats::per_stage(rows.as_deref().unwrap_or_default());
+    if args.json {
+        json_line(&Report {
+            schema_version: SCHEMA_VERSION,
+            tags: &tags,
+            repos: repos.as_deref(),
+            failed_stages: &stages,
+        })?;
+    } else {
+        for line in stats::text(&tags, repos.as_deref(), &stages) {
+            output::line(&line);
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}

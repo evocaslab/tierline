@@ -120,7 +120,7 @@ fn stages(hook: &Yaml) -> Vec<String> {
 }
 
 /// How many hooks run at commit time.
-fn commit_hooks(repo: &Repo<'_>) -> usize {
+pub(super) fn commit_hooks(repo: &Repo<'_>) -> usize {
     let default = repo.default_stages();
     repo.hooks()
         .into_iter()

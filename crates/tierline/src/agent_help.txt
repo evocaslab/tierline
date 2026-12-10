@@ -10,22 +10,29 @@ Commands
       Run COMMAND, warn over the limit, stop it and all it started past twice the limit.
   tierline backlog-files [--staged] [FILE]...
       Fail on backlog item files (docs/backlog/B-*.md).
+  tierline proof [DIR] [--nightly-runs FILE] [--runs FILE] [--name NAME] [--json]
+      Whether the flow is really followed: t0, t2, t4, release, model, time; one line each. Exit 1 unless all are ok.
+      --nightly-runs: saved `gh run list --event schedule --status completed --json conclusion,createdAt,event,workflowName`.
+      --runs: JSON lines with ts, tier, run_s and optionally repo. --name: this repo in those rows (the folder name).
+  tierline stats [DIR] [--log FILE] [--repo NAME] [--since YYYY-MM-DD] [--json]
+      Release and deploy tags per week; with a ship log (JSON lines; ts and repo required) landing speed per repo.
 
 Exit codes
   0  ok
-  1  a rule is broken, a refused file, or a budget the repository may not set
+  1  a rule is broken, a condition is not ok, a refused file, or a budget the repository may not set
   2  wrong usage, or a folder, tool or file that cannot be read
   time passes on the command's own exit code (128 + signal when it is killed); 124 when it was stopped over the
   limit, 127 when it cannot be started.
 
-JSON (--json on check and budget; time and backlog-files have none)
-  check: one object per rule and line:
+JSON (--json on check, budget, proof and stats; time and backlog-files have none)
+  check, proof: one object per rule or condition and line:
          {"schema_version":1,"rule":"tiers","state":"ok","message":"..."}
          state is ok, fail or unknown; unknown is not a pass.
   budget: {"schema_version":1,"tier":"landing","seconds":180.0,"source":"..."}
+  stats: one object: {"schema_version":1,"tags":[...],"repos":[...],"failed_stages":[...]}; repos only with --log.
   A breaking change to a shape raises schema_version.
 
 Environment
   TIERLINE_ATLAS_BIN names the atlas binary; empty means none.
 
-check, budget and backlog-files write nothing. Everything works offline.
+check, budget, backlog-files, proof and stats write nothing. Everything works offline.

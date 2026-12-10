@@ -113,11 +113,17 @@ impl Checkout for Disk {
 
     fn git(&self, args: &[&str]) -> (i32, String) {
         // The repository under check brings its own config: it must not name a program for git to start.
-        let args: Vec<OsString> = ["-c", "core.fsmonitor=false"]
-            .iter()
-            .chain(args)
-            .map(OsString::from)
-            .collect();
+        // `log.showSignature` would start the `gpg.program` of that config for every signed commit.
+        let args: Vec<OsString> = [
+            "-c",
+            "core.fsmonitor=false",
+            "-c",
+            "log.showSignature=false",
+        ]
+        .iter()
+        .chain(args)
+        .map(OsString::from)
+        .collect();
         run(Path::new("git"), &args, &self.root)
     }
 
