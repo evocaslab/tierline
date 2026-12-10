@@ -15,7 +15,7 @@ Each [release](https://github.com/evocaslab/tierline/releases) carries wheels th
 so until then download the wheel of your platform from the release and install it:
 
 ```bash
-uv tool install ./evocaslab_tierline-0.1.0-*.whl
+uv tool install ./evocaslab_tierline-0.1.1-*.whl
 ```
 
 As a prek or pre-commit hook, with the version pinned (once the package is on PyPI):
@@ -28,7 +28,7 @@ repos:
         name: dev-flow
         language: python
         entry: tierline check
-        additional_dependencies: ["evocaslab-tierline==0.1.0"]
+        additional_dependencies: ["evocaslab-tierline==0.1.1"]
         pass_filenames: false
 ```
 

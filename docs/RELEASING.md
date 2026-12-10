@@ -27,7 +27,7 @@ crates.io accepts a trusted publisher only for a crate that exists, so the first
 tag, with a token that may publish new crates:
 
 ```bash
-git checkout v0.1.0
+git checkout v0.1.1
 cargo login
 cargo publish --workspace --locked
 cargo logout
