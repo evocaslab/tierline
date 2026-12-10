@@ -2,15 +2,15 @@
 
 A release is a `v*` tag on a commit of `main`. `.github/workflows/release.yml` then runs the checks, builds the wheels
 and the sdist, writes `SHA256SUMS` and the build-provenance attestations, publishes `evocaslab-tierline` to PyPI and
-the two crates to crates.io, and creates the GitHub release. No token is stored (trusted publishing). A re-run of the
-workflow is safe for PyPI and the release; crates.io refuses a version it already has.
+the two crates to crates.io, and creates the GitHub release, with no manual approval step. No token is stored (trusted
+publishing), except the one first-release token below. A re-run of the workflow is safe: a version already on
+crates.io or PyPI is skipped and the GitHub release is updated in place.
 
-Nothing in this repo publishes by itself: the workflow starts only when a tag is pushed. Releasing is the maintainer's
-step.
+Nothing publishes from a branch or from `main`: the workflow starts only when a `v*` tag is pushed.
 
 ## One-time setup (before the first tag)
 
-1. GitHub: Settings, Environments, create `pypi`; add a required reviewer and restrict deployment to tags `v*`.
+1. GitHub: Settings, Environments, create `pypi` and `crates-io`, each restricted to tags `v*`, no required reviewers.
 2. PyPI: <https://pypi.org/manage/account/publishing/>, add a pending publisher.
 
 | Field | Value |
@@ -21,25 +21,24 @@ step.
 | Workflow name | `release.yml` |
 | Environment name | `pypi` |
 
-## One-time setup for crates.io
+## crates.io: the first release needs a token, later ones do not
 
-crates.io accepts a trusted publisher only for a crate that exists, so the first version is published by hand from the
-tag, with a token that may publish new crates:
+crates.io trusted publishing can only be added to a crate that already exists. On
+<https://crates.io/settings/tokens> create a token named `tierline-first-release` with scopes `publish-new` and
+`publish-update`, crate pattern `evocaslab-tierline*`, expiry 7 days, and store it (maintainer only):
 
 ```bash
-git checkout v0.1.1
-cargo login
-cargo publish --workspace --locked
-cargo logout
-git checkout main
+gh secret set CARGO_REGISTRY_TOKEN --env crates-io --repo evocaslab/tierline
 ```
 
-Then, for both `evocaslab-tierline` and `evocaslab-tierline-core` (crate page, Settings, Trusted Publishing): owner
-`evocaslab`, repository `tierline`, workflow `release.yml`, environment `crates-io`; revoke the token; and switch the
-workflow job on:
+The workflow publishes from CI with it; there is no local `cargo login`. Then tag the next release.
+
+After that first release, for both `evocaslab-tierline` and `evocaslab-tierline-core` (crate page, Settings, Trusted
+Publishing) add owner `evocaslab`, repository `tierline`, workflow `release.yml`, environment `crates-io`. Then delete
+the secret and revoke the token:
 
 ```bash
-gh variable set CRATES_IO_TRUSTED --body true -R evocaslab/tierline
+gh secret delete CARGO_REGISTRY_TOKEN --env crates-io --repo evocaslab/tierline
 ```
 
 ## Each release
@@ -54,6 +53,7 @@ gh variable set CRATES_IO_TRUSTED --body true -R evocaslab/tierline
    just release-cut X.Y.Z push
    ```
 
-3. Watch `gh run watch`, approve the `pypi` job, then check `uvx evocaslab-tierline --version`.
+3. Watch `gh run watch`, then check `uvx evocaslab-tierline --version` and
+   `cargo install --locked evocaslab-tierline`.
 
-A published version cannot be replaced: yank a bad one on PyPI and release the next patch.
+A published version cannot be replaced: yank a bad one on PyPI and crates.io and release the next patch.
