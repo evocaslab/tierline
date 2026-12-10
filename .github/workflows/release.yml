@@ -219,6 +219,9 @@ jobs:
         run: cargo publish --locked -p evocaslab-tierline
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token || secrets.CARGO_REGISTRY_TOKEN }}
+          # The sibling crate was published seconds ago, younger than the cooldown in .cargo/config.toml. Only this step
+          # lifts it, and --locked keeps every other dependency at its reviewed version.
+          CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE: allow
 
   github-release:
     needs: [attest, publish-pypi]
