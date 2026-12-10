@@ -16,6 +16,8 @@ The [PyPI package](https://pypi.org/project/evocaslab-tierline/) `evocaslab-tier
 uv tool install evocaslab-tierline
 ```
 
+Or build it from crates.io with `cargo install --locked evocaslab-tierline`.
+
 Each [release](https://github.com/evocaslab/tierline/releases) also carries the wheels, the sdist, `SHA256SUMS` and
 build-provenance attestations.
 
@@ -29,7 +31,7 @@ repos:
         name: dev-flow
         language: python
         entry: tierline check
-        additional_dependencies: ["evocaslab-tierline==0.1.1"]
+        additional_dependencies: ["evocaslab-tierline==0.1.2"]
         pass_filenames: false
 ```
 
