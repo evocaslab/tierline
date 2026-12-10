@@ -7,34 +7,59 @@
       "sha256": "99ecc06c22cd436eb0036bab40bfae7d617eaf52356e9d52ae7bca12386dc742"
     },
     {
+      "path": "generated/banner-dark.svg",
+      "bytes": 21174,
+      "sha256": "f2053c1e4070fe8d150c5d280ed37d839f43da34bf03e134be57f04ac7effe48"
+    },
+    {
+      "path": "generated/banner.svg",
+      "bytes": 21174,
+      "sha256": "437dd29b4a2150b205cc6678113fc6b44a42bc7666fe4164b4ea8e137f907c22"
+    },
+    {
+      "path": "generated/extension/extension-icons.json",
+      "bytes": 270,
+      "sha256": "88b67becabd32d11aa5a1c71ffb7ccc6004a01589c80bdce9b38bc9023d099eb"
+    },
+    {
       "path": "generated/favicon.svg",
-      "bytes": 410,
-      "sha256": "041082476f54b443a20c5d1238224f3f30f253a46c42e0825b2f487277ced76e"
+      "bytes": 725,
+      "sha256": "e9dc3fa3e22defd40c0db9c0342856f0c09723464469dbe4279daa1cc99d7567"
     },
     {
       "path": "generated/lockup-dark.svg",
-      "bytes": 570,
-      "sha256": "e7804013f74684f3436d6a0699e03c3ab125c1a8a48700f64655a77c4caed97a"
+      "bytes": 724,
+      "sha256": "e55969b809dc28eed3cb99748a11fa73142a3c9bbe182180414862a4ff6ded05"
     },
     {
       "path": "generated/mark-dark.svg",
-      "bytes": 497,
-      "sha256": "a12cc4190a6aec715b6ecd62a70c87f56ffee70ac4b03ce5badefc0c07cca01f"
+      "bytes": 577,
+      "sha256": "49a479d801b3edaafa5f7fed44c7254500662636f7bb1b93df974d397b481a01"
+    },
+    {
+      "path": "generated/readme-header.md",
+      "bytes": 178,
+      "sha256": "40b4d4f1713a0501aa7c3b98ece4544ecf8e3e22d29ffc954a470ecfa2914f44"
     },
     {
       "path": "generated/small-mark-dark.svg",
-      "bytes": 290,
-      "sha256": "cc177ab633e34f37a227013a2e55106fac9435f6616df12bba4df9723642f64d"
+      "bytes": 533,
+      "sha256": "a9beef62992eae66d37c62b9137b1e7b0c9b910c395dc51ca04842b5c205ff51"
+    },
+    {
+      "path": "generated/terminal.json",
+      "bytes": 15068,
+      "sha256": "5a8f4e1138e47c643c45f958900fcd7c49ad88b516ff9ea81578324f9c775936"
     },
     {
       "path": "generated/tokens.css",
-      "bytes": 2433,
-      "sha256": "1aa41940d495a36c3cb490aeff1caa771016a708d72251d879d6fe872f91ccf4"
+      "bytes": 2937,
+      "sha256": "0c436f8c43236269e72bc2b0a22cfa374dc2fe94981cf3a288ea9333f15b4552"
     },
     {
       "path": "generated/tokens.json",
-      "bytes": 8025,
-      "sha256": "ef5ad34d33009fe874f6a0ca7dfbe4dded1562a95d3f665e73207386671d523a"
+      "bytes": 10349,
+      "sha256": "bf1ce6a914aeeca88811f9c1975173e1a98e878741fe1177f9b5980c8c25b675"
     }
   ],
   "rasters": [
@@ -77,6 +102,116 @@
       "path": "generated/png/avatar-1024.png",
       "width": 1024,
       "height": 1024
+    },
+    {
+      "path": "generated/extension/icon-16.png",
+      "width": 16,
+      "height": 16
+    },
+    {
+      "path": "generated/extension/icon-32.png",
+      "width": 32,
+      "height": 32
+    },
+    {
+      "path": "generated/extension/icon-48.png",
+      "width": 48,
+      "height": 48
+    },
+    {
+      "path": "generated/extension/icon-128.png",
+      "width": 128,
+      "height": 128
+    },
+    {
+      "path": "generated/extension/action-16.png",
+      "width": 16,
+      "height": 16
+    },
+    {
+      "path": "generated/extension/action-24.png",
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "generated/extension/action-32.png",
+      "width": 32,
+      "height": 32
+    },
+    {
+      "path": "generated/extension/action-off-16.png",
+      "width": 16,
+      "height": 16
+    },
+    {
+      "path": "generated/extension/action-off-24.png",
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "generated/extension/action-off-32.png",
+      "width": 32,
+      "height": 32
+    },
+    {
+      "path": "generated/extension/wxt/icon/16.png",
+      "width": 16,
+      "height": 16
+    },
+    {
+      "path": "generated/extension/wxt/icon/32.png",
+      "width": 32,
+      "height": 32
+    },
+    {
+      "path": "generated/extension/wxt/icon/48.png",
+      "width": 48,
+      "height": 48
+    },
+    {
+      "path": "generated/extension/wxt/icon/128.png",
+      "width": 128,
+      "height": 128
+    },
+    {
+      "path": "generated/extension/wxt/icon/action-16.png",
+      "width": 16,
+      "height": 16
+    },
+    {
+      "path": "generated/extension/wxt/icon/action-24.png",
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "generated/extension/wxt/icon/action-32.png",
+      "width": 32,
+      "height": 32
+    },
+    {
+      "path": "generated/extension/wxt/icon/action-off-16.png",
+      "width": 16,
+      "height": 16
+    },
+    {
+      "path": "generated/extension/wxt/icon/action-off-24.png",
+      "width": 24,
+      "height": 24
+    },
+    {
+      "path": "generated/extension/wxt/icon/action-off-32.png",
+      "width": 32,
+      "height": 32
+    },
+    {
+      "path": "generated/png/social-1200x630.png",
+      "width": 1200,
+      "height": 630
+    },
+    {
+      "path": "generated/png/social-1280x640.png",
+      "width": 1280,
+      "height": 640
     },
     {
       "path": "generated/favicon.ico",
