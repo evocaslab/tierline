@@ -101,6 +101,8 @@ accept:
     test: a_repo_that_follows_the_flow_is_proven
   - gwt: "Given the pre-commit hook is not installed, when `tierline proof` runs, then `t0` fails and the exit code is 1."
     test: t0_needs_an_installed_hook_that_runs_the_config
+  - gwt: "Given a release recipe that does not stop at a red gate, when `tierline proof` runs, then `release` is not ok."
+    test: release_needs_the_gate_before_the_release_step
 proof:
   cmd: tierline proof
 ```

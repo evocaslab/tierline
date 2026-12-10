@@ -2,13 +2,15 @@
 //!
 //! The ship log is JSON lines, one per landing attempt: `ts` (ISO 8601, the attempt's end) and `repo` are
 //! required; `branch`, `shipped`, `total_s`, `lander_s`, `gate_s`, `failed_stage`, `gated_twice` and `tree`
-//! are read when present. Other fields and broken lines are ignored.
+//! are read when present. Other fields and broken lines are ignored. A number that needs a field which one
+//! attempt of the repo lacks is `n/a`, never 0.
 
 use std::collections::{BTreeMap, HashMap};
 
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::text::printable;
 use crate::time::{DAY, day_of, timestamp};
 
 /// One attempt counts at most this many seconds in the lane time.
@@ -23,21 +25,22 @@ pub struct Row {
     pub ts: i64,
     /// The repo.
     pub repo: String,
-    branch: String,
-    shipped: bool,
-    total_s: f64,
-    lander_s: f64,
+    branch: Option<String>,
+    shipped: Option<bool>,
+    total_s: Option<f64>,
+    lander_s: Option<f64>,
     gate_s: Option<f64>,
-    failed_stage: String,
-    gated_twice: bool,
-    tree: String,
+    failed_stage: Option<String>,
+    gated_twice: Option<bool>,
+    tree: Option<String>,
 }
 
 /// The readable rows of a ship log; a broken line or one without `ts` and `repo` is skipped.
 #[must_use]
 pub fn parse_rows(text: &str) -> Vec<Row> {
-    let number = |value: &Value| value.as_f64().unwrap_or_default();
-    let word = |value: &Value| value.as_str().unwrap_or_default().to_owned();
+    // A negative duration is as unusable as a missing one.
+    let seconds = |value: &Value| value.as_f64().filter(|s| *s >= 0.0);
+    let word = |value: &Value| value.as_str().filter(|w| !w.is_empty()).map(str::to_owned);
     text.lines()
         .filter_map(|line| serde_json::from_str::<Value>(line).ok())
         .filter_map(|row| {
@@ -45,12 +48,12 @@ pub fn parse_rows(text: &str) -> Vec<Row> {
                 ts: row["ts"].as_str().and_then(timestamp)?,
                 repo: row["repo"].as_str()?.to_owned(),
                 branch: word(&row["branch"]),
-                shipped: row["shipped"].as_bool() == Some(true),
-                total_s: number(&row["total_s"]),
-                lander_s: number(&row["lander_s"]),
-                gate_s: row["gate_s"].as_f64(),
+                shipped: row["shipped"].as_bool(),
+                total_s: seconds(&row["total_s"]),
+                lander_s: seconds(&row["lander_s"]),
+                gate_s: seconds(&row["gate_s"]),
                 failed_stage: word(&row["failed_stage"]),
-                gated_twice: row["gated_twice"].as_bool() == Some(true),
+                gated_twice: row["gated_twice"].as_bool(),
                 tree: word(&row["tree"]),
             })
         })
@@ -101,9 +104,9 @@ pub struct RepoStats {
     /// Attempts to land.
     pub attempts: usize,
     /// Attempts that landed.
-    pub landed: usize,
+    pub landed: Option<usize>,
     /// Failed attempts, in percent.
-    pub failed_pct: usize,
+    pub failed_pct: Option<usize>,
     /// Median minutes from a branch's first attempt to its landing.
     pub med_min: Option<f64>,
     /// p90 of the same.
@@ -111,23 +114,23 @@ pub struct RepoStats {
     /// Lane minutes per landed branch.
     pub s_min: Option<f64>,
     /// Attempts that waited for the lane, in percent.
-    pub waited_pct: usize,
+    pub waited_pct: Option<usize>,
     /// Median minutes of those waits.
     pub wait_med_min: Option<f64>,
     /// p90 of the same.
     pub wait_p90_min: Option<f64>,
     /// Failures at `merge`, `land` or `held`.
-    pub congestion_fails: usize,
+    pub congestion_fails: Option<usize>,
     /// The other failures.
-    pub own_fails: usize,
+    pub own_fails: Option<usize>,
     /// Median minutes from the branch's last commit to its landing.
     pub tip_p50_min: Option<f64>,
     /// p90 of the same.
     pub tip_p90_min: Option<f64>,
     /// Attempts held back because the main branch was red.
-    pub held: usize,
+    pub held: Option<usize>,
     /// Attempts that ran the gate twice, in percent.
-    pub twice_pct: usize,
+    pub twice_pct: Option<usize>,
 }
 
 /// One `failed_stage` over all repos.
@@ -174,24 +177,23 @@ fn minutes(seconds: i64) -> f64 {
     seconds as f64 / 60.0
 }
 
-/// Per landed branch, the minutes from its first attempt's start to the landing.
-fn minutes_to_landed(rows: &[&Row]) -> Vec<f64> {
+/// Per landing, the minutes from the start of the first attempt since the branch last landed. `None` when an
+/// attempt lacks what this needs.
+fn minutes_to_landed(rows: &[&Row]) -> Option<Vec<f64>> {
     let mut sorted = rows.to_vec();
     sorted.sort_by_key(|row| row.ts);
     let mut first: BTreeMap<&str, f64> = BTreeMap::new();
-    let mut landed: BTreeMap<&str, f64> = BTreeMap::new();
+    let mut out = Vec::new();
     for row in sorted {
-        first
-            .entry(&row.branch)
-            .or_insert_with(|| minutes(row.ts) - row.total_s / 60.0);
-        if row.shipped {
-            landed.entry(&row.branch).or_insert_with(|| minutes(row.ts));
+        let branch = row.branch.as_deref()?;
+        let start = minutes(row.ts) - row.total_s? / 60.0;
+        let first_start = *first.entry(branch).or_insert(start);
+        if row.shipped? {
+            out.push(minutes(row.ts) - first_start);
+            first.remove(branch);
         }
     }
-    landed
-        .iter()
-        .filter_map(|(branch, at)| Some(at - first.get(branch)?))
-        .collect()
+    Some(out)
 }
 
 #[expect(
@@ -199,42 +201,64 @@ fn minutes_to_landed(rows: &[&Row]) -> Vec<f64> {
     reason = "a count of landings is far below 2^52"
 )]
 fn repo_stats(repo: &str, rows: &[&Row], tips: &Tips) -> RepoStats {
+    // A number that needs a field some attempt lacks is not computed: a part of the log is not the log.
     let attempts = rows.len();
-    let landed = rows.iter().filter(|r| r.shipped).count();
-    let times = minutes_to_landed(rows);
-    let waits: Vec<f64> = rows
+    let shipped: Option<Vec<bool>> = rows.iter().map(|r| r.shipped).collect();
+    let landed = shipped.map(|all| all.into_iter().filter(|s| *s).count());
+    let times = minutes_to_landed(rows).unwrap_or_default();
+    let waits: Option<Vec<f64>> = rows.iter().map(|r| Some(r.lander_s? / 60.0)).collect();
+    let waits: Option<Vec<f64>> = waits.map(|all| all.into_iter().filter(|m| *m > 0.0).collect());
+    let tipped: Option<Vec<f64>> = landed.and_then(|_| {
+        let landings = rows.iter().filter(|r| r.shipped == Some(true));
+        // A tree that is not in the history says nothing; a row without one hides a landing.
+        let times: Option<Vec<Option<f64>>> = landings
+            .map(|r| Some(tips.get(r.tree.as_deref()?).map(|tip| minutes(r.ts - tip))))
+            .collect();
+        times.map(|all| all.into_iter().flatten().filter(|m| *m >= 0.0).collect())
+    });
+    // The stage of every failure; `None` when one is not told.
+    let stages: Option<Vec<&str>> = landed.and_then(|_| {
+        rows.iter()
+            .filter(|r| r.shipped == Some(false))
+            .map(|r| r.failed_stage.as_deref())
+            .collect()
+    });
+    let count = |wanted: &[&str]| {
+        stages
+            .as_ref()
+            .map(|all| all.iter().filter(|s| wanted.contains(s)).count())
+    };
+    let congestion = count(&CONGESTION_STAGES);
+    let lane: Option<f64> = rows
         .iter()
-        .map(|r| r.lander_s / 60.0)
-        .filter(|m| *m > 0.0)
-        .collect();
-    let tipped: Vec<f64> = rows
-        .iter()
-        .filter(|r| r.shipped)
-        .filter_map(|r| Some(minutes(r.ts - tips.get(&r.tree)?)))
-        .filter(|m| *m >= 0.0)
-        .collect();
-    let failed = || rows.iter().filter(|r| !r.shipped);
-    let congestion = failed()
-        .filter(|r| CONGESTION_STAGES.contains(&r.failed_stage.as_str()))
-        .count();
-    let lane: f64 = rows.iter().map(|r| r.total_s.min(LANE_CAP_S)).sum();
+        .map(|r| Some(r.total_s?.min(LANE_CAP_S)))
+        .sum::<Option<f64>>();
+    let twice: Option<Vec<bool>> = rows.iter().map(|r| r.gated_twice).collect();
+    let wait_minutes = waits.as_deref().unwrap_or_default();
+    let tip_minutes = tipped.as_deref().unwrap_or_default();
     RepoStats {
         repo: repo.to_owned(),
         attempts,
         landed,
-        failed_pct: percent(attempts - landed, attempts),
+        failed_pct: landed.map(|landed| percent(attempts - landed, attempts)),
         med_min: median(&times),
         p90_min: p90(&times),
-        s_min: (landed > 0).then(|| lane / 60.0 / landed as f64),
-        waited_pct: percent(waits.len(), attempts),
-        wait_med_min: median(&waits),
-        wait_p90_min: p90(&waits),
+        s_min: landed
+            .filter(|landed| *landed > 0)
+            .zip(lane)
+            .map(|(landed, lane)| lane / 60.0 / landed as f64),
+        waited_pct: waits.as_ref().map(|w| percent(w.len(), attempts)),
+        wait_med_min: median(wait_minutes),
+        wait_p90_min: p90(wait_minutes),
         congestion_fails: congestion,
-        own_fails: failed().count() - congestion,
-        tip_p50_min: median(&tipped),
-        tip_p90_min: p90(&tipped),
-        held: failed().filter(|r| r.failed_stage == "held").count(),
-        twice_pct: percent(rows.iter().filter(|r| r.gated_twice).count(), attempts),
+        own_fails: stages
+            .as_ref()
+            .zip(congestion)
+            .map(|(all, congestion)| all.len() - congestion),
+        tip_p50_min: median(tip_minutes),
+        tip_p90_min: p90(tip_minutes),
+        held: count(&["held"]),
+        twice_pct: twice.map(|all| percent(all.into_iter().filter(|t| *t).count(), attempts)),
     }
 }
 
@@ -255,8 +279,14 @@ pub fn per_repo(rows: &[Row], tips: &Tips) -> Vec<RepoStats> {
 #[must_use]
 pub fn per_stage(rows: &[Row]) -> Vec<StageStats> {
     let mut stages: BTreeMap<&str, Vec<&Row>> = BTreeMap::new();
-    for row in rows.iter().filter(|r| !r.failed_stage.is_empty()) {
-        stages.entry(&row.failed_stage).or_default().push(row);
+    for row in rows {
+        // A failure that names no stage is still a failure.
+        let stage = match (&row.failed_stage, row.shipped) {
+            (Some(stage), _) => stage.as_str(),
+            (None, Some(false)) => "n/a",
+            _ => continue,
+        };
+        stages.entry(stage).or_default().push(row);
     }
     let mut out: Vec<StageStats> = stages
         .iter()
@@ -341,6 +371,20 @@ fn cell(value: Option<f64>, width: usize) -> String {
     )
 }
 
+fn number(value: Option<usize>, width: usize) -> String {
+    value.map_or_else(
+        || format!("{:>width$}", "n/a"),
+        |value| format!("{value:width$}"),
+    )
+}
+
+fn share(value: Option<usize>, width: usize) -> String {
+    value.map_or_else(
+        || format!("{:>width$}", "n/a", width = width + 1),
+        |value| format!("{value:width$}%"),
+    )
+}
+
 /// The report as text lines: the tags, then (with a log) the table per repo and the failed stages.
 #[must_use]
 pub fn text(tags: &[TagStats], repos: Option<&[RepoStats]>, stages: &[StageStats]) -> Vec<String> {
@@ -372,23 +416,23 @@ pub fn text(tags: &[TagStats], repos: Option<&[RepoStats]>, stages: &[StageStats
     ));
     out.extend(repos.iter().map(|s| {
         format!(
-            "{:22} {:4} {:5} {:4}% {} {} {} {:4}% {} {} {:4} {:4} {} {} {:4} {:4}%",
-            s.repo,
+            "{:22} {:4} {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
+            printable(&s.repo),
             s.attempts,
-            s.landed,
-            s.failed_pct,
+            number(s.landed, 5),
+            share(s.failed_pct, 4),
             cell(s.med_min, 6),
             cell(s.p90_min, 6),
             cell(s.s_min, 5),
-            s.waited_pct,
+            share(s.waited_pct, 4),
             cell(s.wait_med_min, 5),
             cell(s.wait_p90_min, 5),
-            s.congestion_fails,
-            s.own_fails,
+            number(s.congestion_fails, 4),
+            number(s.own_fails, 4),
             cell(s.tip_p50_min, 6),
             cell(s.tip_p90_min, 6),
-            s.held,
-            s.twice_pct
+            number(s.held, 4),
+            share(s.twice_pct, 4)
         )
     }));
     if !stages.is_empty() {
@@ -400,7 +444,7 @@ pub fn text(tags: &[TagStats], repos: Option<&[RepoStats]>, stages: &[StageStats
         out.extend(stages.iter().map(|s| {
             format!(
                 "{:22} {:5} {}",
-                s.failed_stage,
+                printable(&s.failed_stage),
                 s.count,
                 cell(s.gate_med_min, 10)
             )
@@ -424,12 +468,48 @@ mod tests {
     use super::*;
 
     const LOG: &str = r#"
-{"ts":"2030-01-01T10:00:00Z","repo":"app","branch":"a","shipped":false,"total_s":120,"failed_stage":"gate","gate_s":60}
-{"ts":"2030-01-01T10:10:00Z","repo":"app","branch":"a","shipped":true,"total_s":300,"lander_s":60,"tree":"t1"}
-{"ts":"2030-01-01T11:00:00Z","repo":"app","branch":"b","shipped":false,"total_s":7200,"failed_stage":"held","gated_twice":true}
+{"ts":"2030-01-01T10:00:00Z","repo":"app","branch":"a","shipped":false,"total_s":120,"lander_s":0,"failed_stage":"gate","gate_s":60,"gated_twice":false}
+{"ts":"2030-01-01T10:10:00Z","repo":"app","branch":"a","shipped":true,"total_s":300,"lander_s":60,"tree":"t1","gated_twice":false}
+{"ts":"2030-01-01T11:00:00Z","repo":"app","branch":"b","shipped":false,"total_s":7200,"lander_s":0,"failed_stage":"held","gated_twice":true}
 not json
 {"repo":"app"}
 "#;
+
+    fn row(ts: &str, rest: &str) -> String {
+        format!("{{\"ts\":\"{ts}\",\"repo\":\"app\"{rest}}}\n")
+    }
+
+    #[test]
+    fn a_reused_branch_name_keeps_each_landing() {
+        let landing = r#","branch":"a","shipped":true,"total_s":60"#;
+        let log = [1, 2, 3]
+            .map(|day| row(&format!("2030-01-0{day}T10:00:00Z"), landing))
+            .concat();
+        let found = per_repo(&parse_rows(&log), &Tips::new());
+        assert_eq!((found[0].med_min, found[0].p90_min), (Some(1.0), Some(1.0)));
+    }
+
+    #[test]
+    fn a_missing_field_gives_no_number() {
+        // Two attempts without a branch are not one branch; a negative duration is no duration.
+        let log = [
+            row("2030-01-01T10:00:00Z", r#","shipped":false,"total_s":60"#),
+            row("2030-01-01T11:00:00Z", r#","shipped":true,"total_s":-5"#),
+        ]
+        .concat();
+        let rows = parse_rows(&log);
+        let found = per_repo(&rows, &Tips::new());
+        let app = &found[0];
+        assert_eq!(
+            (app.med_min, app.s_min, app.tip_p50_min),
+            (None, None, None)
+        );
+        assert_eq!(
+            (app.waited_pct, app.twice_pct, app.held),
+            (None, None, None)
+        );
+        assert_eq!(per_stage(&rows)[0].failed_stage, "n/a");
+    }
 
     #[test]
     fn a_log_gives_the_numbers_of_a_repo() {
@@ -438,14 +518,20 @@ not json
         let tips = HashMap::from([("t1".to_owned(), timestamp("2030-01-01T10:00:00Z").unwrap())]);
         let found = per_repo(&rows, &tips);
         let app = &found[0];
-        assert_eq!((app.attempts, app.landed, app.failed_pct), (3, 1, 66));
+        assert_eq!(
+            (app.attempts, app.landed, app.failed_pct),
+            (3, Some(1), Some(66))
+        );
         // From the first attempt's start (09:58) to the landing (10:10).
         assert_eq!(app.med_min, Some(12.0));
         // 120 + 300 + 3600 (capped) seconds over one landing.
         assert_eq!(app.s_min, Some(67.0));
-        assert_eq!((app.waited_pct, app.wait_med_min), (33, Some(1.0)));
-        assert_eq!((app.congestion_fails, app.own_fails, app.held), (1, 1, 1));
-        assert_eq!((app.tip_p50_min, app.twice_pct), (Some(10.0), 33));
+        assert_eq!((app.waited_pct, app.wait_med_min), (Some(33), Some(1.0)));
+        assert_eq!(
+            (app.congestion_fails, app.own_fails, app.held),
+            (Some(1), Some(1), Some(1))
+        );
+        assert_eq!((app.tip_p50_min, app.twice_pct), (Some(10.0), Some(33)));
         let stages = per_stage(&rows);
         assert_eq!(stages[0].failed_stage, "gate");
         assert_eq!(stages[0].gate_med_min, Some(1.0));

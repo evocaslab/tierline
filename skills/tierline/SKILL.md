@@ -26,7 +26,7 @@ tool yourself: tell the user the exact command.
 - `tierline backlog-files --staged` refuses staged backlog item files.
 - `tierline proof [DIR]` says whether the flow is really followed (installed hook, gate, nightly, release, model,
   recorded times); `unknown` is not a pass. `tierline stats [DIR] [--log FILE]` reports release, deploy and landing
-  speed. Both need a `tierline` newer than 0.1.2.
+  speed. Both need a `tierline` newer than 0.1.3.
 
 ## Rules
 

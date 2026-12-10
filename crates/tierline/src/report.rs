@@ -19,7 +19,7 @@ pub(crate) struct ProofArgs {
     /// The checkout to prove.
     #[arg(default_value = ".")]
     dir: PathBuf,
-    /// A saved `gh run list --event schedule --status completed --json conclusion,createdAt,workflowName`.
+    /// A saved `gh run list --event schedule --status completed --json conclusion,createdAt,event,workflowName`.
     #[arg(long)]
     nightly_runs: Option<PathBuf>,
     /// Timed runs, JSON lines with `ts`, `tier`, `run_s` and optionally `repo`.
@@ -97,6 +97,14 @@ fn executable(path: &Path) -> bool {
 
 /// The pre-commit hook `git` would run in this clone.
 fn hook(disk: &Disk) -> proof::Hook {
+    let (code, top) = disk.git(&["rev-parse", "--show-toplevel"]);
+    if code != 0 {
+        return proof::Hook::NoFolder;
+    }
+    let top = Path::new(top.trim_end_matches(['\r', '\n'])).canonicalize();
+    if top.ok().as_deref() != Some(disk.root.as_path()) {
+        return proof::Hook::NotTheTop;
+    }
     let (code, out) = disk.git(&["rev-parse", "--path-format=absolute", "--git-path", "hooks"]);
     if code != 0 {
         return proof::Hook::NoFolder;

@@ -33,7 +33,8 @@ One process: the `tierline` binary. No service, database or stored state.
 
 - `crates/tierline-core/`: the rules over a `Checkout` trait; no IO, no process calls.
   - `check/`: one module per rule of `tierline check`; `check/repo.rs` loads what the rules share; `check/proof.rs`
-    holds the conditions of `tierline proof`.
+    holds the conditions of `tierline proof`, `check/script.rs` what can be shown from a script or a hook.
+  - `text.rs` writes out control characters of text that came from a repository or a log.
   - `flow.rs` reads and validates `dev-flow.toml`; `budget.rs` gives the time limits; `backlog.rs` picks item files.
   - `stats.rs` turns tags, a ship log and git history into the speed report; `time.rs` reads dates and timestamps.
 - `crates/tierline/`: the binary. `report.rs` (`proof` and `stats`: reads the installed hook, the record files and

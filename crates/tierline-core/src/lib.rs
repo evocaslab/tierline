@@ -9,6 +9,7 @@ pub mod check;
 pub mod flow;
 mod pattern;
 pub mod stats;
+pub mod text;
 pub mod time;
 mod yaml;
 

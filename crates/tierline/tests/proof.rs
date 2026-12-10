@@ -25,7 +25,7 @@ fn now() -> i64 {
 
 fn nightly(conclusion: &str, age: i64) -> String {
     format!(
-        r#"[{{"workflowName":"nightly","conclusion":"{conclusion}","createdAt":"{}"}}]"#,
+        r#"[{{"workflowName":"nightly","event":"schedule","conclusion":"{conclusion}","createdAt":"{}"}}]"#,
         iso(now() - age)
     )
 }
@@ -47,6 +47,7 @@ fn proven() -> Fixture {
         "release version: q-check\n",
     );
     install(&fixture, 0o755, SHIM);
+    fixture.write("docs/dev-flow.md", "# Flow\n");
     fixture.write(".git/nightly.json", &nightly("success", 3600));
     fixture.write(
         ".git/runs.jsonl",
@@ -249,6 +250,226 @@ fn stats_reads_tags_and_a_ship_log() {
     let text = String::from_utf8_lossy(&done.stdout);
     assert!(text.contains(r#""repo":"lib""#), "{text}");
     assert!(text.contains(r#""failed_stage":"gate""#), "{text}");
+}
+
+/// The line of one condition.
+fn line_of(fixture: &Fixture, rule: &str) -> String {
+    let start = format!("proof {rule}: ");
+    let (found, _) = prove(fixture);
+    found.into_iter().find(|l| l.starts_with(&start)).unwrap()
+}
+
+#[track_caller]
+fn not_ok(fixture: &Fixture, rule: &str, case: &str) {
+    let line = line_of(fixture, rule);
+    assert!(!line.contains(": ok: "), "{case:?} passed: {line}");
+}
+
+#[test]
+fn release_needs_the_gate_before_the_release_step() {
+    let fixture = proven();
+    fixture.replace(
+        "justfile",
+        "release version: q-check\n",
+        "release version:\n    ./release.sh\n",
+    );
+    for script in [
+        "set -e\ngit tag v1\nscripts/gate.sh passed\n",
+        "set -e\nif [ -n \"$CHECK\" ]; then\n    just q-check\nfi\ngit tag v1\n",
+        "set -e\n# run scripts/gate.sh passed first\necho scripts/gate.sh passed\ngit tag v1\n",
+        "set -e\njust q-check || true\ngit tag v1\n",
+        "just q-check\nset -e\ngit tag v1\n",
+    ] {
+        fixture.write("release.sh", script);
+        not_ok(&fixture, "release", script);
+    }
+    for recipe in [
+        "release version: smoke q-check\n",
+        "release version:\n    git tag v1\n    just q-check\n",
+        "release version:\n    -just q-check\n    git tag v1\n",
+        "release version:\n    {{ version }}\n    just q-check\n",
+    ] {
+        let justfile = fixture.read("justfile");
+        let (head, rest) = justfile.split_once("release version").unwrap();
+        let (_, tail) = rest.split_once("smoke:").unwrap();
+        fixture.write("justfile", &format!("{head}{recipe}\nsmoke:{tail}"));
+        not_ok(&fixture, "release", recipe);
+        fixture.write("justfile", &justfile);
+    }
+}
+
+#[test]
+fn release_gate_call_may_only_pass_on_a_failure() {
+    let fixture = proven();
+    fixture.replace(
+        "justfile",
+        "release version: q-check\n",
+        "release version:\n    ./release.sh\n",
+    );
+    for tail in ["|| exit 0", "|| exit 1; true", "|| exit 256"] {
+        let script = format!("set -e\nscripts/gate.sh passed {tail}\ngit tag v1\n");
+        fixture.write("release.sh", &script);
+        not_ok(&fixture, "release", &script);
+    }
+}
+
+#[test]
+fn release_without_all_tags_is_unknown() {
+    let fixture = proven();
+    fixture.replace("justfile", "release version: q-check\n", "ship version:\n");
+    fixture.git(&["tag", "-d", "deploy-1"]);
+    fixture.git(&["config", "remote.origin.tagOpt", "--no-tags"]);
+    says(&fixture, "proof release: unknown: ");
+    fixture.git(&["config", "--unset", "remote.origin.tagOpt"]);
+    let head = fixture.git_out(&["rev-parse", "HEAD"]);
+    fixture.write(".git/shallow", &format!("{head}\n"));
+    says(&fixture, "proof release: unknown: ");
+}
+
+#[test]
+fn t0_needs_a_hook_that_reaches_hook_impl() {
+    let fixture = proven();
+    for hook in [
+        "#!/bin/sh\nexit 0\nexec prek hook-impl -- \"$@\"\n",
+        "#!/bin/sh\necho hook-impl\n",
+        "#!/bin/sh\necho prek hook-impl\n",
+        "#!/bin/sh\nif false; then\n    exec prek hook-impl\nfi\n",
+    ] {
+        install(&fixture, 0o755, hook);
+        not_ok(&fixture, "t0", hook);
+    }
+}
+
+#[test]
+fn t0_does_not_take_the_hook_of_a_parent_repo() {
+    let fixture = proven();
+    for path in ["AGENTS.md", "justfile", CONFIG_PATH] {
+        fixture.write(&format!("sub/{path}"), &fixture.read(path));
+    }
+    let done = fixture.run(&["proof", "sub"]);
+    let found = lines(&done.stdout);
+    assert!(found[0].starts_with("proof t0: unknown: "), "{found:#?}");
+}
+
+#[test]
+fn model_needs_the_linked_page() {
+    let fixture = proven();
+    std::fs::remove_file(fixture.root().join("docs/dev-flow.md")).unwrap();
+    not_ok(&fixture, "model", "a link to no page");
+    fixture.replace(
+        "AGENTS.md",
+        "[dev-flow](docs/dev-flow.md)",
+        "no dev-flow.md",
+    );
+    not_ok(&fixture, "model", "a name without a link");
+}
+
+#[test]
+fn t4_counts_only_scheduled_runs() {
+    let fixture = proven();
+    let by_hand = nightly("success", 3600).replace("\"schedule\"", "\"workflow_dispatch\"");
+    fixture.write(".git/nightly.json", &by_hand);
+    not_ok(&fixture, "t4", "a run by hand");
+    let unnamed = nightly("success", 3600).replace("\"event\":\"schedule\",", "");
+    fixture.write(".git/nightly.json", &unnamed);
+    not_ok(&fixture, "t4", "a run with no event");
+}
+
+#[test]
+fn time_does_not_pass_over_unreadable_rows() {
+    let fixture = proven();
+    let good = fixture.read(".git/runs.jsonl");
+    let recent = iso(now() - 60);
+    let later = iso(now() + 3600);
+    for row in [
+        format!(r#"{{"ts":"{recent}","tier":"commit","repo":"repo"}}"#),
+        format!(r#"{{"ts":"{recent}","tier":"commit","repo":"repo","run_s":"900"}}"#),
+        format!(r#"{{"ts":"{recent}","tier":"commit","repo":"repo","run_s":-1}}"#),
+        format!(r#"{{"ts":"{later}","tier":"commit","repo":"repo","run_s":1}}"#),
+        r#"{"tier":"commit","repo":"repo","run_s":900}"#.to_owned(),
+        r#"{"ts":"20"#.to_owned(),
+    ] {
+        fixture.write(".git/runs.jsonl", &format!("{good}{row}\n"));
+        not_ok(&fixture, "time", &row);
+    }
+}
+
+#[test]
+fn a_repo_config_cannot_start_a_program_through_log() {
+    let fixture = proven();
+    let marker = fixture.root().join(".git/started");
+    let program = fixture.root().join(".git/gpg.sh");
+    fixture.write(
+        ".git/gpg.sh",
+        &format!("#!/bin/sh\ntouch '{}'\n", marker.display()),
+    );
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    fixture.git(&["config", "gpg.program", program.to_str().unwrap()]);
+    fixture.git(&["config", "log.showSignature", "true"]);
+    // A commit that carries a signature, written by hand: making it starts no program.
+    fixture.write(
+        ".git/signed",
+        &format!(
+            "tree {}\nparent {}\nauthor t <t@t> 0 +0000\ncommitter t <t@t> 0 +0000\n\
+             gpgsig -----BEGIN PGP SIGNATURE-----\n x\n -----END PGP SIGNATURE-----\n\nsigned\n",
+            fixture.git_out(&["rev-parse", "HEAD^{tree}"]),
+            fixture.git_out(&["rev-parse", "HEAD"]),
+        ),
+    );
+    let commit = fixture.git_out(&["hash-object", "-t", "commit", "-w", ".git/signed"]);
+    fixture.git(&["update-ref", "HEAD", &commit]);
+    fixture.write(".git/ships.jsonl", "");
+    let done = fixture.run(&["stats", "--log", ".git/ships.jsonl"]);
+    assert!(done.status.success(), "{done:?}");
+    assert!(!marker.exists(), "git started the repo's gpg.program");
+}
+
+#[test]
+fn stats_says_na_for_what_a_log_does_not_hold() {
+    let fixture = proven();
+    fixture.write(
+        ".git/ships.jsonl",
+        "{\"ts\":\"2030-01-01T00:10:00Z\",\"repo\":\"app\"}\n",
+    );
+    let done = fixture.run(&["stats", "--log", ".git/ships.jsonl", "--json"]);
+    let text = String::from_utf8_lossy(&done.stdout);
+    for field in [
+        "landed",
+        "failed_pct",
+        "med_min",
+        "waited_pct",
+        "congestion_fails",
+        "own_fails",
+        "held",
+        "twice_pct",
+    ] {
+        assert!(
+            text.contains(&format!("\"{field}\":null")),
+            "{field}: {text}"
+        );
+    }
+}
+
+#[test]
+fn untrusted_text_cannot_write_its_own_lines() {
+    let fixture = proven();
+    fixture.write(
+        ".git/ships.jsonl",
+        "{\"ts\":\"2030-01-01T00:10:00Z\",\"repo\":\"a\\nproof t0: ok\\u001b[2J\",\"shipped\":false,\
+         \"failed_stage\":\"x\\ny\"}\n",
+    );
+    let done = fixture.run(&["stats", "--log", ".git/ships.jsonl"]);
+    let text = String::from_utf8_lossy(&done.stdout);
+    assert!(!text.contains('\u{1b}'), "{text:?}");
+    assert!(
+        !text.lines().any(|l| l.starts_with("proof t0") || l == "y"),
+        "{text}"
+    );
+
+    let name = ".github/workflows/nightly\u{1b}[2J.yml";
+    fixture.write(name, common::NIGHTLY);
+    let (found, _) = prove(&fixture);
+    assert!(found.iter().all(|l| !l.contains('\u{1b}')), "{found:#?}");
 }
 
 #[test]

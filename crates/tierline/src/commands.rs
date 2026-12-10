@@ -200,7 +200,8 @@ pub(crate) fn backlog_files(mut files: Vec<String>, staged: bool) -> Result<Exit
     }
     for path in &found {
         output::line(&format!(
-            "no-backlog-files: {path}: items of this repo live in the backlog hub, not in files"
+            "no-backlog-files: {}: items of this repo live in the backlog hub, not in files",
+            tierline_core::text::printable(path)
         ));
     }
     output::line("File each item in the backlog, then drop the file: git rm --cached <file>");

@@ -46,7 +46,7 @@ At the repository root. A file that is wrong is refused with one line; the built
 
 ```toml
 kind = "web-app"          # desktop-app, library, tool, bot, client-app, static-site, web-app or notes
-tool = "0.1.2"            # the pinned tierline version of the hook and the CI job
+tool = "0.1.3"            # the pinned tierline version of the hook and the CI job
 
 [tiers]                   # T0 to T4: one line of text each, for people
 T0 = "git commit"
@@ -71,21 +71,34 @@ and `unknown` is not a pass.
 
 | Condition | `ok` means |
 | --- | --- |
-| `t0` | commit-stage hooks are configured and the pre-commit hook is installed in this clone and executable |
+| `t0` | commit-stage hooks are configured; the installed pre-commit hook is executable and runs `hook-impl` |
 | `t2` | `just q-check` exists |
 | `t4` | every daily workflow named "nightly" has a green scheduled run no older than 36 hours (`--nightly-runs`) |
 | `release` | `just release` runs the gate before anything else, or there is no release recipe and no release tag |
-| `model` | `AGENTS.md` links a `dev-flow.md` page and `docs/architecture/dev-flow/atlas.yaml` exists |
-| `time` | commit and landing each have 5 or more runs in 7 days, within budget (`--runs`) |
+| `model` | `AGENTS.md` links a `dev-flow.md` page of the repository that exists, and `docs/architecture/dev-flow/atlas.yaml` exists |
+| `time` | commit and landing each have 5 or more runs in 7 days, within budget, and no row is unreadable (`--runs`) |
+
+The readings of scripts are narrow on purpose; what they cannot follow is not `ok`.
+
+- `t0`: the folder is the top of its clone. The hook is the shim of `prek` (its last command is `hook-impl`) or the
+  template of `pre-commit`, with no `exit 0` in it.
+- `release`: the gate is `just q-check`, `just q-gate-cached`, `just q-passed` or `gate*.sh passed`. It is the first
+  dependency of the `release` recipe, or its first command, or the first command of the script the recipe runs first.
+  Only comments, `set`, plain variable assignments and `cd` may stand before it. In a script, `set -e` must be on
+  before the call. The call may end in `|| exit` with a status from 1 to 255 or `$?`, and nothing else.
+- `release` without a recipe: a shallow clone, or one set not to fetch tags, is `unknown`.
+- `model`: a link to a page outside the repository is `unknown`.
+- `t4`: only runs with `event` equal to `schedule` count; a record without `event` is `unknown`.
 
 The tool reads no network. Save the nightly's runs first and pass the file:
 
 ```bash
-gh run list --workflow nightly --event schedule --status completed --json conclusion,createdAt,workflowName > nightly.json
+gh run list --workflow nightly --event schedule --status completed --json conclusion,createdAt,event,workflowName > nightly.json
 ```
 
 `--runs` takes JSON lines, one per timed run: `ts` (ISO 8601), `tier` (`commit` or `landing`), `run_s` (seconds) and
-optionally `repo`; a row that names another repository is not counted.
+optionally `repo`; a row that names another repository is not counted. A broken line, a row without `tier`, and a row
+of the tier without a readable past `ts` or a `run_s` of 0 or more make `time` `unknown`.
 
 ## Measuring speed
 
@@ -96,7 +109,7 @@ JSON lines, one per attempt to land a branch.
 | --- | --- |
 | `ts` | required; the attempt's end, ISO 8601 |
 | `repo` | required; the repository's name |
-| `branch` | the branch; attempts of one branch are one piece of work until it ships |
+| `branch` | the branch; attempts of one branch are one piece of work until it ships, then the name starts anew |
 | `shipped` | `true` when this attempt landed it |
 | `total_s` | seconds of the attempt |
 | `lander_s` | seconds it waited for the landing lane |
@@ -107,6 +120,8 @@ JSON lines, one per attempt to land a branch.
 
 It reports attempts, failures, median and 90th percentile minutes to land, lane minutes, waiting, and the minutes from
 the last commit to the landing. The history of other repositories is not read, so those last columns are `n/a` for them.
+A number that needs a field which one attempt of the repository lacks (or gives as negative) is `n/a` (`null` in JSON),
+never 0.
 These are local measures of delivery speed, not the DORA metrics, though they answer related questions.
 
 ## Sources

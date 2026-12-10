@@ -83,7 +83,13 @@ fn main() -> ExitCode {
         Command::BacklogFiles { files, staged } => commands::backlog_files(files, staged),
     };
     done.unwrap_or_else(|failure| {
-        output::error(&format!("tierline: {}", failure.message));
+        // A message may quote a path or what `git` said; its own line breaks stay.
+        let lines: Vec<String> = failure
+            .message
+            .lines()
+            .map(tierline_core::text::printable)
+            .collect();
+        output::error(&format!("tierline: {}", lines.join("\n")));
         ExitCode::from(failure.code)
     })
 }

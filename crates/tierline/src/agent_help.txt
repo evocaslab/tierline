@@ -12,7 +12,7 @@ Commands
       Fail on backlog item files (docs/backlog/B-*.md).
   tierline proof [DIR] [--nightly-runs FILE] [--runs FILE] [--name NAME] [--json]
       Whether the flow is really followed: t0, t2, t4, release, model, time; one line each. Exit 1 unless all are ok.
-      --nightly-runs: saved `gh run list --event schedule --status completed --json conclusion,createdAt,workflowName`.
+      --nightly-runs: saved `gh run list --event schedule --status completed --json conclusion,createdAt,event,workflowName`.
       --runs: JSON lines with ts, tier, run_s and optionally repo. --name: this repo in those rows (the folder name).
   tierline stats [DIR] [--log FILE] [--repo NAME] [--since YYYY-MM-DD] [--json]
       Release and deploy tags per week; with a ship log (JSON lines; ts and repo required) landing speed per repo.
