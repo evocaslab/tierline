@@ -31,7 +31,7 @@ repos:
         name: dev-flow
         language: python
         entry: tierline check
-        additional_dependencies: ["evocaslab-tierline==0.2.0"]
+        additional_dependencies: ["evocaslab-tierline==0.2.1"]
         pass_filenames: false
 ```
 
@@ -54,7 +54,7 @@ tierline agent-help                    # one page for agents: commands, exit cod
 | `tiers` | each tier names a recipe, hook or workflow that exists; heavy e2e is not in the landing tier |
 | `release` | a shipping repo has its release recipe and tag; a deployed one a smoke recipe too |
 | `changelog` | a changelog rule, and with `--base` an entry for a user-visible change |
-| `diagram` | the dev-flow model exists, is current (by commit dates, or by the hook of `[diagram] current-by`) and passes `atlas check` (unknown without the binary) |
+| `diagram` | the dev-flow model exists, is current (by commit dates, pin-only commits aside, or by the hook of `[diagram] current-by`) and passes `atlas check` (unknown without the binary) |
 | `ci` | the workflows exist and the required checks are jobs of the landing tier |
 | `no-vendored` | no copied check script, and no script or config whose header comment says it is a copy |
 | `wiring` | the hook and the CI job that run the check exist, can fail (no `--warn`, no `SKIP`) and pin the `tool` version of `dev-flow.toml` |

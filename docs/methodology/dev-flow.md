@@ -46,7 +46,7 @@ At the repository root. A file that is wrong is refused with one line; the built
 
 ```toml
 kind = "web-app"          # desktop-app, library, tool, bot, client-app, static-site, web-app or notes
-tool = "0.2.0"            # the pinned tierline version of the hook and the CI job
+tool = "0.2.1"            # the pinned tierline version of the hook and the CI job
 
 [tiers]                   # T0 to T4: one line of text each, for people
 T0 = "git commit"
@@ -64,7 +64,10 @@ reason = "the integration tests need a database container"
 current-by = "model-current" # a hook that fails when the model is out of date
 ```
 
-`check` (`diagram`) asks the model to be no older than the hooks and workflows, by commit dates. A repo whose hooks
+`check` (`diagram`) asks the model to be no older than the hooks and workflows, by commit dates. A commit that only
+moves pins does not count: an action's SHA or version tag with its version comment (`uses:`), a hook `rev`, and the
+versions in `additional_dependencies`. A change of the model that is staged counts as newer than every commit, so the
+commit that changes the flow can carry it. A repo whose hooks
 change often and whose model is generated or compared by its own hook names that hook in `current-by`: the hook must
 exist in a commit or landing stage, and the dates are then not compared.
 

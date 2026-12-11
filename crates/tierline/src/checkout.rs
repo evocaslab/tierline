@@ -24,6 +24,21 @@ const TOOL_TIMEOUT: f64 = 600.0;
 /// The code of a call over that time.
 const TIMED_OUT: i32 = 124;
 
+/// The repository's own config must not name a program for git to start. `log.showSignature` would start the
+/// `gpg.program` of that config for every signed commit.
+fn git_args(args: &[&str]) -> Vec<OsString> {
+    [
+        "-c",
+        "core.fsmonitor=false",
+        "-c",
+        "log.showSignature=false",
+    ]
+    .iter()
+    .chain(args)
+    .map(OsString::from)
+    .collect()
+}
+
 /// A file's bytes as text, invalid UTF-8 replaced and every newline `\n`.
 fn text(bytes: &[u8]) -> String {
     newlines(&String::from_utf8_lossy(bytes))
@@ -41,6 +56,11 @@ pub(crate) fn tool_timeout() -> Duration {
 /// Run a program in `cwd` without the caller's `GIT_*` variables; (127, "") when it cannot run, (124, "") over
 /// the time limit.
 pub(crate) fn run(program: &Path, args: &[OsString], cwd: &Path) -> (i32, String) {
+    run_on(program, args, cwd, None)
+}
+
+/// [`run`], with `GIT_INDEX_FILE` set to `index`.
+fn run_on(program: &Path, args: &[OsString], cwd: &Path, index: Option<&Path>) -> (i32, String) {
     // omma:ignore rust-command-dynamic the program is git, just or the atlas binary the user names, with no shell
     let mut command = Command::new(program);
     command.args(args).current_dir(cwd).stdin(Stdio::null());
@@ -48,6 +68,9 @@ pub(crate) fn run(program: &Path, args: &[OsString], cwd: &Path) -> (i32, String
         if name.to_string_lossy().starts_with("GIT_") {
             command.env_remove(name);
         }
+    }
+    if let Some(index) = index {
+        command.env("GIT_INDEX_FILE", index);
     }
     match output_within(&mut command, tool_timeout()) {
         Ok(done) => (
@@ -112,19 +135,32 @@ impl Checkout for Disk {
     }
 
     fn git(&self, args: &[&str]) -> (i32, String) {
-        // The repository under check brings its own config: it must not name a program for git to start.
-        // `log.showSignature` would start the `gpg.program` of that config for every signed commit.
-        let args: Vec<OsString> = [
-            "-c",
-            "core.fsmonitor=false",
-            "-c",
-            "log.showSignature=false",
-        ]
-        .iter()
-        .chain(args)
-        .map(OsString::from)
-        .collect();
-        run(Path::new("git"), &args, &self.root)
+        run(Path::new("git"), &git_args(args), &self.root)
+    }
+
+    fn staged(&self, path: &str) -> bool {
+        // `git commit -a` and `git commit <path>` give their hooks another index in `GIT_INDEX_FILE`. It is read only
+        // when it lies in this repository's git folder: the one of another repository says nothing here.
+        let index = std::env::var_os("GIT_INDEX_FILE")
+            .map(|named| self.root.join(named))
+            .filter(|index| {
+                let (code, dir) = self.git(&["rev-parse", "--absolute-git-dir"]);
+                let folder = index.parent().and_then(|p| p.canonicalize().ok());
+                code == 0
+                    && Path::new(dir.trim_end())
+                        .canonicalize()
+                        .is_ok_and(|dir| folder.is_some_and(|f| f.starts_with(dir)))
+            });
+        let args = git_args(&[
+            "diff",
+            "--cached",
+            "--name-only",
+            "--no-renames",
+            "--",
+            path,
+        ]);
+        let (code, out) = run_on(Path::new("git"), &args, &self.root, index.as_deref());
+        code == 0 && !out.trim().is_empty()
     }
 
     fn just_dump(&self) -> Option<serde_json::Value> {

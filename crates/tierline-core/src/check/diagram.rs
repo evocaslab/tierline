@@ -1,8 +1,9 @@
 //! `diagram`: the Atlas model of the flow exists, passes `atlas check` and is current: not older than what it shows,
 //! or proven current by the hook that `[diagram] current-by` names (a generator check compares content, not dates).
+//! A commit that only moves versions or SHA pins does not age the model, and a staged model counts as the newest.
 
 use super::repo::{CONFIGS, Repo, WORKFLOWS};
-use super::{Finding, MODEL_DIR};
+use super::{Finding, MODEL_DIR, pins};
 use crate::yaml;
 
 const RULE: &str = "diagram";
@@ -43,6 +44,53 @@ fn last_change(repo: &Repo<'_>, path: &str) -> Option<i64> {
     }
 }
 
+/// Whether `commit` differs from `parent` under `path` in versions and SHA pins only, or not at all.
+fn same_but_pins(repo: &Repo<'_>, parent: &str, commit: &str, path: &str) -> bool {
+    let (code, names) = repo.checkout.git(&[
+        "diff",
+        "--name-only",
+        "--no-renames",
+        parent,
+        commit,
+        "--",
+        path,
+    ]);
+    let blank = if path == WORKFLOWS {
+        pins::workflow
+    } else {
+        pins::config
+    };
+    // An added or removed file cannot be shown on one side.
+    let read = |rev: &str, name: &str| {
+        let (code, text) = repo.checkout.git(&["show", &format!("{rev}:{name}")]);
+        (code == 0).then(|| blank(&text))
+    };
+    code == 0
+        && names
+            .lines()
+            .all(|name| read(parent, name).is_some_and(|old| read(commit, name) == Some(old)))
+}
+
+/// The time of a commit after `since` that changed `path` in more than pins, 0 without one, `None` when git cannot
+/// say. A merge that matches one parent brings no change of its own: that parent's commits are listed too.
+fn flow_change(repo: &Repo<'_>, path: &str, since: i64) -> Option<i64> {
+    let (code, out) = repo
+        .checkout
+        .git(&["log", "--format=%ct %H %P", "--", path]);
+    if code != 0 {
+        return None;
+    }
+    for line in out.lines() {
+        let mut words = line.split_whitespace();
+        let when: i64 = words.next()?.parse().ok()?;
+        let commit = words.next()?;
+        if when > since && !words.any(|parent| same_but_pins(repo, parent, commit, path)) {
+            return Some(when);
+        }
+    }
+    Some(0)
+}
+
 fn model_age(repo: &Repo<'_>) -> Option<Finding> {
     let (code, shallow) = repo.checkout.git(&["rev-parse", "--is-shallow-repository"]);
     if code != 0 || shallow.trim() != "false" {
@@ -51,12 +99,22 @@ fn model_age(repo: &Repo<'_>) -> Option<Finding> {
             "no full git history, the model's age is not checked",
         ));
     }
+    // A staged model is newer than every commit.
+    if repo.checkout.staged(MODEL_DIR) {
+        return None;
+    }
     let model = last_change(repo, MODEL_DIR);
     for path in CONFIGS.into_iter().chain([WORKFLOWS]) {
-        let (Some(model), Some(changed)) = (model, last_change(repo, path)) else {
+        let Some(model) = model else {
             return Some(Finding::unknown(RULE, "git history cannot be read"));
         };
-        if model != 0 && changed > model {
+        if model == 0 {
+            continue;
+        }
+        let Some(changed) = flow_change(repo, path, model) else {
+            return Some(Finding::unknown(RULE, "git history cannot be read"));
+        };
+        if changed != 0 {
             let when = utc(changed);
             return Some(Finding::fail(
                 RULE,

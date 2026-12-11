@@ -2,6 +2,11 @@
 
 Released versions. What is not released yet is in `docs/changelog/`, one file per landed branch.
 
+## [0.2.1] - 2026-12-11
+
+- Fix: the model's age check ignores commits that only move versions or SHA pins (action refs, hook `rev`,
+  `additional_dependencies`), and counts a staged model change as current.
+
 ## [0.2.0] - 2026-12-11
 
 - New: `tierline proof` (does the flow hold) and `tierline stats` (landing cost from a ships log).
