@@ -1,7 +1,9 @@
-//! `diagram`: the Atlas model of the flow exists, passes `atlas check` and is not older than what it shows.
+//! `diagram`: the Atlas model of the flow exists, passes `atlas check` and is current: not older than what it shows,
+//! or proven current by the hook that `[diagram] current-by` names (a generator check compares content, not dates).
 
 use super::repo::{CONFIGS, Repo, WORKFLOWS};
 use super::{Finding, MODEL_DIR};
+use crate::yaml;
 
 const RULE: &str = "diagram";
 
@@ -83,15 +85,49 @@ fn atlas(repo: &Repo<'_>) -> Option<Finding> {
     }
 }
 
+/// Whether a commit-time or landing hook has the id or alias.
+fn has_hook(repo: &Repo<'_>, wanted: &str) -> bool {
+    let default = repo.default_stages();
+    repo.hooks().into_iter().any(|hook| {
+        let named = ["id", "alias"]
+            .into_iter()
+            .any(|key| yaml::text(yaml::get(hook, key)) == wanted);
+        let mut stages: Vec<String> = yaml::items(yaml::get(hook, "stages"))
+            .iter()
+            .map(|s| yaml::text(Some(s)))
+            .collect();
+        if stages.is_empty() {
+            stages.clone_from(&default);
+        }
+        named && (stages.is_empty() || stages.iter().any(|s| s != "manual"))
+    })
+}
+
+/// The model is current: by the named hook, else by commit dates.
+fn current(repo: &Repo<'_>) -> Option<Finding> {
+    let named = match &repo.flow {
+        Some(Ok(file)) => file.diagram_current_by.as_str(),
+        _ => "",
+    };
+    if named.is_empty() {
+        return model_age(repo);
+    }
+    (!has_hook(repo, named)).then(|| {
+        Finding::fail(
+            RULE,
+            format!(
+                "`[diagram] current-by` names hook `{named}`, which no commit or landing stage runs"
+            ),
+        )
+    })
+}
+
 pub(super) fn check(repo: &Repo<'_>) -> Vec<Finding> {
     let model = format!("{MODEL_DIR}/atlas.yaml");
     if !repo.checkout.is_file(&model) {
         return vec![Finding::fail(RULE, format!("no {model}"))];
     }
-    let mut out: Vec<Finding> = [atlas(repo), model_age(repo)]
-        .into_iter()
-        .flatten()
-        .collect();
+    let mut out: Vec<Finding> = [atlas(repo), current(repo)].into_iter().flatten().collect();
     if out.is_empty() {
         out.push(Finding::ok(RULE, ""));
     }

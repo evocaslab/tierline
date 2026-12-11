@@ -6,7 +6,7 @@ mod common;
 
 use std::time::{Duration, Instant};
 
-use common::{AGENTS, CI_PATH, CONFIG_PATH, Fixture, MODEL_PATH, lines};
+use common::{AGENTS, CI_PATH, CONFIG_PATH, FLOW, Fixture, MODEL_PATH, lines};
 
 const LATER: &str = "2030-02-01T10:00:00Z";
 
@@ -218,6 +218,21 @@ fn the_model_exists_passes_and_is_current() {
     );
     std::fs::remove_file(repo.root().join(MODEL_PATH)).unwrap();
     repo.fails_with("dev-flow diagram: no docs/architecture/dev-flow/atlas.yaml");
+}
+
+#[test]
+fn a_named_hook_replaces_the_age_rule() {
+    let repo = Fixture::good();
+    repo.write(
+        "dev-flow.toml",
+        &format!("{FLOW}[diagram]\ncurrent-by = \"lint\"\n"),
+    );
+    repo.replace(CI_PATH, "name: ci", "name: ci # changed");
+    repo.commit("ci", LATER);
+    repo.passes();
+    repo.replace("dev-flow.toml", "\"lint\"", "\"model\"");
+    repo.commit("flow", LATER);
+    repo.fails_with("dev-flow diagram: `[diagram] current-by` names hook `model`");
 }
 
 #[test]
