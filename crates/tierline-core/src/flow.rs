@@ -24,7 +24,7 @@ pub const KINDS: [&str; 8] = [
 pub const BUDGETS: [&str; 4] = ["commit", "landing", "release", "nightly"];
 
 const TIERS: [&str; 5] = ["T0", "T1", "T2", "T3", "T4"];
-const KEYS: [&str; 8] = [
+const KEYS: [&str; 9] = [
     "kind",
     "tool",
     "tiers",
@@ -33,9 +33,11 @@ const KEYS: [&str; 8] = [
     "prepare",
     "offline",
     "placement",
+    "diagram",
 ];
 const OVERRIDE_KEYS: [&str; 3] = ["tier", "limit", "reason"];
 const PLACEMENT_KEYS: [&str; 3] = ["needs-merged-tree", "scope", "cacheable-by"];
+const DIAGRAM_KEYS: [&str; 1] = ["current-by"];
 const SCOPES: [&str; 2] = ["changed-files", "all"];
 const CACHEABLE_BY: [&str; 2] = ["tree", "none"];
 
@@ -61,6 +63,8 @@ pub struct FlowFile {
     pub budgets: BTreeMap<String, f64>,
     /// The `[[override]]` limits.
     pub overrides: BTreeMap<String, f64>,
+    /// The id of the hook that proves the model current (`[diagram] current-by`), `""` when none.
+    pub diagram_current_by: String,
 }
 
 fn invalid<T>(why: impl Into<String>) -> Result<T, FlowError> {
@@ -150,6 +154,15 @@ fn overrides(value: &Value) -> Result<BTreeMap<String, f64>, FlowError> {
     Ok(found)
 }
 
+fn diagram(value: &Value) -> Result<String, FlowError> {
+    let row = table(value, "diagram", &DIAGRAM_KEYS)?;
+    let Some(hook) = row.get("current-by") else {
+        return Ok(String::new());
+    };
+    text(hook, "diagram.current-by")?;
+    Ok(hook.as_str().unwrap_or_default().to_owned())
+}
+
 fn placement(value: &Value) -> Result<(), FlowError> {
     let Value::Table(actions) = value else {
         return invalid("placement must be a table of actions");
@@ -232,11 +245,17 @@ pub fn parse(content: &str) -> Result<FlowFile, FlowError> {
     if let Some(value) = data.get("placement") {
         placement(value)?;
     }
+    let diagram_current_by = data
+        .get("diagram")
+        .map(diagram)
+        .transpose()?
+        .unwrap_or_default();
     Ok(FlowFile {
         kind: kind.to_owned(),
         tool,
         budgets,
         overrides,
+        diagram_current_by,
     })
 }
 
@@ -262,6 +281,7 @@ mod tests {
             "kind = \"web-app\"\ntool = \"1.2.3\"\noffline = true\nprepare = [\"just x\"]\n\
              [tiers]\nT0 = \"git commit\"\n[budgets]\ncommit = 10\n\
              [[override]]\ntier = \"landing\"\nlimit = 300\nreason = \"slow tests\"\n\
+             [diagram]\ncurrent-by = \"model\"\n\
              [placement.lint]\nscope = \"all\"\nneeds-merged-tree = true\ncacheable-by = \"tree\"\n",
         )
         .unwrap();
@@ -269,6 +289,7 @@ mod tests {
         assert_eq!(file.tool, "1.2.3");
         assert_eq!(file.budgets.get("commit"), Some(&10.0));
         assert_eq!(file.overrides.get("landing"), Some(&300.0));
+        assert_eq!(file.diagram_current_by, "model");
     }
 
     #[test]
@@ -321,6 +342,12 @@ mod tests {
                 "override 2: a second override of commit",
             ),
             ("prepare = \"x\"", "prepare must be a list of command lines"),
+            ("diagram = 1", "diagram must be a table"),
+            ("[diagram]\nage = 1", "diagram has unknown keys: age"),
+            (
+                "[diagram]\ncurrent-by = \" \"",
+                "diagram.current-by must be a non-empty string",
+            ),
             ("prepare = [\"\"]", "prepare 1 must be a non-empty string"),
             ("placement = 1", "placement must be a table of actions"),
             (

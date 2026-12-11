@@ -46,7 +46,7 @@ At the repository root. A file that is wrong is refused with one line; the built
 
 ```toml
 kind = "web-app"          # desktop-app, library, tool, bot, client-app, static-site, web-app or notes
-tool = "0.1.3"            # the pinned tierline version of the hook and the CI job
+tool = "0.2.0"            # the pinned tierline version of the hook and the CI job
 
 [tiers]                   # T0 to T4: one line of text each, for people
 T0 = "git commit"
@@ -59,7 +59,14 @@ commit = 10
 tier = "landing"
 limit = 300
 reason = "the integration tests need a database container"
+
+[diagram]                 # optional
+current-by = "model-current" # a hook that fails when the model is out of date
 ```
+
+`check` (`diagram`) asks the model to be no older than the hooks and workflows, by commit dates. A repo whose hooks
+change often and whose model is generated or compared by its own hook names that hook in `current-by`: the hook must
+exist in a commit or landing stage, and the dates are then not compared.
 
 The keys `prepare`, `offline` and `[placement.<action>]` are accepted and shape-checked, and no command reads them.
 `check` (`agents`) asks `AGENTS.md` and this file to name the same kind and `AGENTS.md` to link the flow.
