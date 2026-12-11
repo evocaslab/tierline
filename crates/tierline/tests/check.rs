@@ -220,6 +220,135 @@ fn the_model_exists_passes_and_is_current() {
     repo.fails_with("dev-flow diagram: no docs/architecture/dev-flow/atlas.yaml");
 }
 
+const SHA_A: &str = "3d3c42e5aac5ba805825da76410c181273ba90b1";
+const SHA_B: &str = "9000827ccba6bdab643e8b6fd33ac0654aef8333";
+
+/// The good repo with every kind of pin, and a model committed after them.
+fn pinned() -> Fixture {
+    let repo = Fixture::good();
+    repo.replace(
+        CONFIG_PATH,
+        "repos:\n",
+        "repos:\n  - repo: https://example.invalid/hooks\n    rev: v1.2.3-1\n    hooks:\n      - id: fmt\n        \
+         additional_dependencies:\n          - 'ruff==0.1.0'\n          - prettier@3.0.0\n",
+    );
+    repo.replace(
+        CI_PATH,
+        "    steps:\n",
+        &format!("    steps:\n      - uses: actions/checkout@{SHA_A} # v7.0.1\n"),
+    );
+    repo.write(MODEL_PATH, "atlas: 0\n# pinned\n");
+    repo.commit("pins", "2030-01-02T00:00:00Z");
+    repo.passes();
+    repo
+}
+
+#[test]
+fn a_pin_only_commit_leaves_the_model_current() {
+    let repo = pinned();
+    repo.replace(
+        CI_PATH,
+        &format!("{SHA_A} # v7.0.1"),
+        &format!("{SHA_B} # v8.0.2"),
+    );
+    repo.replace(CONFIG_PATH, "rev: v1.2.3-1", "rev: v1.3.0");
+    repo.replace(CONFIG_PATH, "ruff==0.1.0", "ruff==0.2.0");
+    repo.replace(CONFIG_PATH, "prettier@3.0.0", "prettier@3.1.0");
+    repo.replace(CONFIG_PATH, "tierline==0.1.0", "tierline==0.1.1");
+    repo.replace("dev-flow.toml", "0.1.0", "0.1.1");
+    repo.commit("bump", LATER);
+    repo.passes();
+}
+
+#[test]
+fn a_flow_change_beside_a_pin_change_still_fails() {
+    let failing = [
+        (CI_PATH, "    steps:\n", "    steps:\n      - run: echo\n"),
+        (CI_PATH, "actions/checkout@", "other/checkout@"),
+        (CI_PATH, "prek run dev-flow", "prek run lint"),
+        (CI_PATH, "  check:\n", "  more:\n    steps: []\n  check:\n"),
+        (CI_PATH, SHA_A, "main"),
+        (CONFIG_PATH, "id: lint", "id: lint2"),
+        (CONFIG_PATH, "entry: 'true'", "entry: 'false'"),
+        (CONFIG_PATH, "ruff==0.1.0", "black==0.1.0"),
+        (CONFIG_PATH, "          - prettier@3.0.0\n", ""),
+        (CONFIG_PATH, "rev: v1.2.3-1", "rev: main"),
+        (
+            CONFIG_PATH,
+            "files: ^web/",
+            "files: ^web2/\n        args: [--x=1.0]",
+        ),
+    ];
+    for (path, from, to) in failing {
+        let repo = pinned();
+        repo.replace(path, from, to);
+        repo.commit("change", LATER);
+        let (found, _) = repo.check();
+        assert!(
+            found.iter().any(|line| line.contains("is older than")),
+            "{path}: {from:?} -> {to:?}: {found:#?}"
+        );
+    }
+}
+
+#[test]
+fn a_pin_commit_does_not_hide_an_earlier_flow_change() {
+    let repo = pinned();
+    repo.replace(CI_PATH, "name: ci", "name: ci2");
+    repo.commit("flow", "2030-01-03T00:00:00Z");
+    repo.replace(CI_PATH, SHA_A, SHA_B);
+    repo.commit("bump", LATER);
+    repo.fails_with("is older than .github/workflows (changed 2030-01-03 00:00 UTC)");
+}
+
+#[test]
+fn a_new_workflow_is_a_flow_change() {
+    let repo = pinned();
+    repo.write(".github/workflows/extra.yml", "on: [push]\njobs: {}\n");
+    repo.commit("extra", LATER);
+    repo.fails_with("is older than .github/workflows");
+}
+
+#[test]
+fn a_staged_model_change_satisfies_the_age_rule() {
+    let repo = pinned();
+    repo.replace(CI_PATH, "name: ci", "name: ci2");
+    repo.commit("flow", LATER);
+    repo.write(MODEL_PATH, "atlas: 0\n# new\n");
+    repo.fails_with("is older than");
+    repo.git(&["add", MODEL_PATH]);
+    repo.passes();
+}
+
+#[test]
+fn the_index_of_the_running_commit_is_read() {
+    let repo = pinned();
+    repo.replace(CI_PATH, "name: ci", "name: ci2");
+    repo.commit("flow", LATER);
+    repo.write(MODEL_PATH, "atlas: 0\n# new\n");
+    // `git commit -a` hands its hooks a temporary index in GIT_INDEX_FILE
+    let index = repo.root().join(".git/next-index");
+    std::fs::copy(repo.root().join(".git/index"), &index).unwrap();
+    repo.git_index(&index, &["add", MODEL_PATH]);
+    let args = ["check", "--base", "HEAD", "--required", "dev-flow"];
+    let done = repo
+        .command(&args)
+        .env("GIT_INDEX_FILE", &index)
+        .output()
+        .unwrap();
+    assert_eq!(lines(&done.stdout), Vec::<String>::new());
+
+    // an index outside this repository is not its index
+    let foreign = repo.root().join("../foreign-index");
+    std::fs::rename(&index, &foreign).unwrap();
+    let done = repo
+        .command(&args)
+        .env("GIT_INDEX_FILE", &foreign)
+        .output()
+        .unwrap();
+    assert_eq!(done.status.code(), Some(1));
+}
+
 #[test]
 fn a_named_hook_replaces_the_age_rule() {
     let repo = Fixture::good();
