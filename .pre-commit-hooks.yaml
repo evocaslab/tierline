@@ -1,0 +1,8 @@
+- id: tierline
+  name: tierline
+  description: Check the development-flow tiers, budgets and gate wiring (one line per broken rule; exit 1 on a failure).
+  entry: tierline check
+  language: rust
+  additional_dependencies: ["cli:evocaslab-tierline:0.2.1"]
+  pass_filenames: false
+  always_run: true
