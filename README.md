@@ -41,6 +41,9 @@ repos:
 tierline check [DIR]                   # one line per broken rule, exit 1; --warn, --json
 tierline check --base origin/main --required-file rules.json   # also judge the changelog and the required checks
 tierline budget landing                # the tier's time limit in seconds (dev-flow.toml over the defaults)
+tierline placement [--dir D] [--json]  # the [placement."<action>"] rows of dev-flow.toml, one line per action
+tierline offline                       # true or false: dev-flow.toml's offline
+tierline prepare                       # the prepare command lines of dev-flow.toml
 tierline time --tier commit -- CMD     # run CMD; warn over the limit, stop it and all it started past twice the limit
 tierline backlog-files --staged        # refuse backlog item files in a repository that keeps them elsewhere
 tierline proof [DIR] --nightly-runs nightly.json --runs runs.jsonl   # is the flow really followed here; exit 1

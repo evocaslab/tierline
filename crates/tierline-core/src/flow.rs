@@ -5,6 +5,7 @@
 
 use std::collections::BTreeMap;
 
+use serde::Serialize;
 use toml::{Table, Value};
 
 /// The file name at the repo root.
@@ -65,6 +66,26 @@ pub struct FlowFile {
     pub overrides: BTreeMap<String, f64>,
     /// The id of the hook that proves the model current (`[diagram] current-by`), `""` when none.
     pub diagram_current_by: String,
+    /// `offline`: commit and landing checks download nothing; `false` when not declared.
+    pub offline: bool,
+    /// The `prepare` command lines, in file order.
+    pub prepare: Vec<String>,
+    /// The `[placement."<action>"]` rows by action name.
+    pub placement: BTreeMap<String, Placement>,
+}
+
+/// One `[placement."<action>"]` row; a key the row does not set is `None`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct Placement {
+    /// `needs-merged-tree`.
+    #[serde(rename = "needs-merged-tree", skip_serializing_if = "Option::is_none")]
+    pub needs_merged_tree: Option<bool>,
+    /// `scope`: `changed-files` or `all`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scope: Option<String>,
+    /// `cacheable-by`: `tree` or `none`.
+    #[serde(rename = "cacheable-by", skip_serializing_if = "Option::is_none")]
+    pub cacheable_by: Option<String>,
 }
 
 fn invalid<T>(why: impl Into<String>) -> Result<T, FlowError> {
@@ -163,10 +184,11 @@ fn diagram(value: &Value) -> Result<String, FlowError> {
     Ok(hook.as_str().unwrap_or_default().to_owned())
 }
 
-fn placement(value: &Value) -> Result<(), FlowError> {
+fn placement(value: &Value) -> Result<BTreeMap<String, Placement>, FlowError> {
     let Value::Table(actions) = value else {
         return invalid("placement must be a table of actions");
     };
+    let mut found = BTreeMap::new();
     for (action, raw) in actions {
         if action.trim().is_empty() {
             return invalid("placement: an action name must not be blank");
@@ -187,8 +209,17 @@ fn placement(value: &Value) -> Result<(), FlowError> {
                 ));
             }
         }
+        let string = |key: &str| row.get(key).and_then(Value::as_str).map(str::to_owned);
+        found.insert(
+            action.clone(),
+            Placement {
+                needs_merged_tree: row.get("needs-merged-tree").and_then(Value::as_bool),
+                scope: string("scope"),
+                cacheable_by: string("cacheable-by"),
+            },
+        );
     }
-    Ok(())
+    Ok(found)
 }
 
 /// Parse and validate the file's content.
@@ -234,17 +265,21 @@ pub fn parse(content: &str) -> Result<FlowFile, FlowError> {
         .map(overrides)
         .transpose()?
         .unwrap_or_default();
-    if let Some(prepare) = data.get("prepare") {
-        let Value::Array(rows) = prepare else {
+    let mut prepare = Vec::new();
+    if let Some(value) = data.get("prepare") {
+        let Value::Array(rows) = value else {
             return invalid("prepare must be a list of command lines");
         };
         for (index, row) in (1_usize..).zip(rows) {
             text(row, &format!("prepare {index}"))?;
+            prepare.push(row.as_str().unwrap_or_default().to_owned());
         }
     }
-    if let Some(value) = data.get("placement") {
-        placement(value)?;
-    }
+    let placement = data
+        .get("placement")
+        .map(placement)
+        .transpose()?
+        .unwrap_or_default();
     let diagram_current_by = data
         .get("diagram")
         .map(diagram)
@@ -256,6 +291,12 @@ pub fn parse(content: &str) -> Result<FlowFile, FlowError> {
         budgets,
         overrides,
         diagram_current_by,
+        offline: data
+            .get("offline")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+        prepare,
+        placement,
     })
 }
 
