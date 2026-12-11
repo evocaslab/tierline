@@ -23,6 +23,9 @@ fn agent_help_is_one_page_with_the_commands_and_the_json_shape() {
         "budget",
         "time",
         "backlog-files",
+        "placement",
+        "offline",
+        "prepare",
         "--json",
         "schema_version",
         "124",
@@ -222,4 +225,57 @@ fn backlog_files_fail_when_listed_or_staged() {
         repo.run(&["backlog-files", "--staged"]).status.code(),
         Some(0)
     );
+}
+
+#[test]
+fn placement_offline_and_prepare_read_the_file() {
+    let repo = Fixture::empty();
+    let out = |args: &[&str]| lines(&repo.run(args).stdout);
+    assert_eq!(out(&["offline"]), ["false"]);
+    assert_eq!(out(&["prepare"]), Vec::<String>::new());
+    assert_eq!(out(&["placement"]), Vec::<String>::new());
+    repo.write(
+        "dev-flow.toml",
+        "kind = \"tool\"\noffline = true\nprepare = [\"just a\", \"b --c\"]\n\
+         [placement.lint]\nscope = \"all\"\nneeds-merged-tree = true\n[placement.\"x y\"]\ncacheable-by = \"tree\"\n",
+    );
+    assert_eq!(out(&["offline"]), ["true"]);
+    assert_eq!(
+        out(&["offline", "--json"]),
+        [r#"{"offline":true,"schema_version":1}"#]
+    );
+    assert_eq!(out(&["prepare"]), ["just a", "b --c"]);
+    assert_eq!(
+        out(&["prepare", "--json"]),
+        [r#"{"prepare":["just a","b --c"],"schema_version":1}"#]
+    );
+    assert_eq!(
+        out(&["placement"]),
+        [
+            "lint needs-merged-tree=true scope=all",
+            "x y cacheable-by=tree"
+        ]
+    );
+    assert_eq!(
+        out(&["placement", "--json"]),
+        [
+            r#"{"placement":{"lint":{"needs-merged-tree":true,"scope":"all"},"x y":{"cacheable-by":"tree"}},"schema_version":1}"#
+        ]
+    );
+}
+
+#[test]
+fn a_refused_file_is_one_line_and_exit_1() {
+    let repo = Fixture::empty();
+    repo.write("dev-flow.toml", "kind = \"tool\"\noffline = 1\n");
+    for command in ["placement", "offline", "prepare"] {
+        let done = repo.run(&[command]);
+        assert_eq!(done.status.code(), Some(1), "{command}");
+        let err = lines(&done.stderr);
+        assert_eq!(err.len(), 1, "{command}");
+        assert!(
+            err[0].contains("dev-flow.toml: offline must be true or false"),
+            "{command}"
+        );
+    }
 }

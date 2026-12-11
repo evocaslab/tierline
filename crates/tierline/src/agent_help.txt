@@ -6,6 +6,12 @@ Commands
       One line per broken rule. --warn reports and exits 0. --base also asks for a changelog entry.
   tierline budget TIER [--dir DIR] [--json]
       The time limit of a tier in seconds. TIER: commit (T0), landing (T2), release or nightly.
+  tierline placement [--dir DIR] [--json]
+      Every [placement."ACTION"] row of dev-flow.toml, one line per action (needs-merged-tree, scope, cacheable-by).
+  tierline offline [--dir DIR] [--json]
+      true or false: whether commit and landing checks download nothing (false when not declared).
+  tierline prepare [--dir DIR] [--json]
+      The `prepare` command lines of dev-flow.toml, one per line. The release limit is `budget release`.
   tierline time --tier TIER [--dir DIR] -- COMMAND...
       Run COMMAND, warn over the limit, stop it and all it started past twice the limit.
   tierline backlog-files [--staged] [FILE]...
@@ -24,11 +30,14 @@ Exit codes
   time passes on the command's own exit code (128 + signal when it is killed); 124 when it was stopped over the
   limit, 127 when it cannot be started.
 
-JSON (--json on check, budget, proof and stats; time and backlog-files have none)
+JSON (--json on check, budget, placement, offline, prepare, proof and stats; time and backlog-files have none)
   check, proof: one object per rule or condition and line:
          {"schema_version":1,"rule":"tiers","state":"ok","message":"..."}
          state is ok, fail or unknown; unknown is not a pass.
   budget: {"schema_version":1,"tier":"landing","seconds":180.0,"source":"..."}
+  placement: {"schema_version":1,"placement":{"lint":{"scope":"all","needs-merged-tree":true}}}; keys not set are absent.
+  offline: {"schema_version":1,"offline":true}; prepare: {"schema_version":1,"prepare":["cmd",...]}.
+  A refused dev-flow.toml: one `tierline: dev-flow.toml: ...` line on stderr, exit 1.
   stats: one object: {"schema_version":1,"tags":[...],"repos":[...],"failed_stages":[...]}; repos only with --log.
   A breaking change to a shape raises schema_version.
 

@@ -7,6 +7,7 @@ use clap::Args;
 use serde::Serialize;
 use tierline_core::budget::{self, KILL_FACTOR};
 use tierline_core::check::{Finding, Options, State, check as run_rules, required_from_rules};
+use tierline_core::flow;
 
 use crate::checkout::{Disk, flow_file, tool_timeout};
 use crate::limited;
@@ -148,6 +149,69 @@ pub(crate) fn budget(tier: &str, dir: &Path, json: bool) -> Result<ExitCode, Fai
         output::line(&seconds.to_string());
     }
     Ok(ExitCode::SUCCESS)
+}
+
+/// The valid `dev-flow.toml` of `dir` (the empty one when there is none), or a refusal as one line, exit 1.
+fn flow_of(dir: &Path) -> Result<flow::FlowFile, Failure> {
+    if !dir.is_dir() {
+        return Err(Failure::usage(format!("{} is not a folder", dir.display())));
+    }
+    flow_file(dir)
+        .map(Option::unwrap_or_default)
+        .map_err(|error| Failure {
+            message: error.to_string(),
+            code: 1,
+        })
+}
+
+/// Print `plain` lines, or `object` as one JSON line with `--json`.
+fn print_flow(json: bool, object: &serde_json::Value, plain: &[String]) -> ExitCode {
+    if json {
+        output::line(&object.to_string());
+    } else {
+        for line in plain {
+            output::line(line);
+        }
+    }
+    ExitCode::SUCCESS
+}
+
+pub(crate) fn placement(dir: &Path, json: bool) -> Result<ExitCode, Failure> {
+    let file = flow_of(dir)?;
+    let plain: Vec<String> = file
+        .placement
+        .iter()
+        .map(|(action, row)| {
+            let parts = [
+                row.needs_merged_tree
+                    .map(|needs| format!("needs-merged-tree={needs}")),
+                row.scope.as_ref().map(|scope| format!("scope={scope}")),
+                row.cacheable_by
+                    .as_ref()
+                    .map(|by| format!("cacheable-by={by}")),
+            ];
+            let mut words = vec![action.clone()];
+            words.extend(parts.into_iter().flatten());
+            words.join(" ")
+        })
+        .collect();
+    let object = serde_json::json!({
+        "schema_version": SCHEMA_VERSION,
+        "placement": file.placement,
+    });
+    Ok(print_flow(json, &object, &plain))
+}
+
+pub(crate) fn offline(dir: &Path, json: bool) -> Result<ExitCode, Failure> {
+    let offline = flow_of(dir)?.offline;
+    let object = serde_json::json!({"schema_version": SCHEMA_VERSION, "offline": offline});
+    Ok(print_flow(json, &object, &[offline.to_string()]))
+}
+
+pub(crate) fn prepare(dir: &Path, json: bool) -> Result<ExitCode, Failure> {
+    let lines = flow_of(dir)?.prepare;
+    let object = serde_json::json!({"schema_version": SCHEMA_VERSION, "prepare": lines});
+    Ok(print_flow(json, &object, &lines))
 }
 
 /// `agent-help`: the page an agent reads instead of the help of every subcommand.
