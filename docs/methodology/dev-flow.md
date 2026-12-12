@@ -46,7 +46,7 @@ At the repository root. A file that is wrong is refused with one line; the built
 
 ```toml
 kind = "web-app"          # desktop-app, library, tool, bot, client-app, static-site, web-app or notes
-tool = "0.2.1"            # the pinned tierline version of the hook and the CI job
+tool = "0.3.0"            # the pinned tierline version of the hook and the CI job
 
 [tiers]                   # T0 to T4: one line of text each, for people
 T0 = "git commit"
