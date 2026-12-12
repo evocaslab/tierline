@@ -37,3 +37,19 @@ jobs:
           tool: just,cargo-deny
       - run: cargo test --workspace --locked
       - run: cargo deny check
+
+  # The one required check of the `main` ruleset: it needs every other job, so splitting a job never leaves the rule
+  # waiting for a name that no longer runs.
+  gate:
+    needs: [test]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          for result in $RESULTS; do
+            [[ "$result" == success ]] || exit 1
+          done

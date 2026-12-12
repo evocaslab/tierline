@@ -37,6 +37,11 @@ for crate in tierline tierline-core; do
         problem "crates/${crate}/Cargo.toml does not inherit the workspace version"
 done
 
+# The core crate's version as the binary crate requires it from crates.io.
+required="$(sed -n 's/^tierline_core = {.* version = "\(.*\)" }$/\1/p' Cargo.toml)"
+[[ "${required}" == "${workspace}" ]] ||
+    problem "[workspace.dependencies] tierline_core requires ${required:-none}, workspace version is ${workspace}"
+
 wheel=crates/tierline/pyproject.toml
 grep -q '^dynamic = \["version"\]$' "${wheel}" || problem "${wheel} must declare dynamic = [\"version\"]"
 if grep -q '^version = ' "${wheel}"; then

@@ -27,13 +27,28 @@ Plain, exact, short sentences. Name the rule, the tier and the file; say what to
 
 ## Mark
 
-A rounded tile in indigo with three bars of growing length: the tiers, each wider than the one before. Strokes of 12
-units on a 120 unit grid. Files: `logo-mark.svg` (full colour), `logo-mark-mono.svg` (one colour, `currentColor`),
+A navy rounded tile with three chevrons pointing right, one per tier: a change passes each tier in turn. Teal, mint,
+amber; strokes of 7 units on a 64 unit grid (9 in the small mark). Files: `logo-mark.svg` (full colour), `logo-mark-mono.svg` (one colour, `currentColor`),
 `logo-full.svg` (lockup with the wordmark in Inter bold, lower case), `favicon.svg`.
 
-- Clear space: one bar spacing (about 24 units) on every side.
+- Clear space: one chevron spacing (about a quarter of the tile) on every side.
 - Minimum size: mark 16 px, lockup 120 px wide.
 - Do not stretch, recolour, outline, add shadows or put the mark on a busy photo; on dark use the generated dark files.
+
+## Motion
+
+Declared in `brand/brand.yaml`, from the masters in `brand/masters/`; `build` writes `generated/<id>.svg` and
+`<id>-dark.svg`.
+
+| Id | Use | Motion off shows |
+| --- | --- | --- |
+| `opening` | opening the tool, once | the mark |
+| `loading` | loading, repeats | the mark |
+| `animated` | README and demo, repeats: tiers light in turn, then one check | the mark and name |
+| `progress-passed` | checks passed (a real result only) | the check |
+| `progress-failed` | a check failed (a real result only) | the cross |
+
+The progress animations play on a fixed timeline: they do not follow the progress of a run.
 
 ## Colour
 
@@ -41,9 +56,13 @@ Flat fills, no gradients. Contrast is checked for every declared pair at AA.
 
 | Role | Light | Dark | Use |
 | --- | --- | --- | --- |
-| primary | `#3A3F9E` | `#A9ADF5` | the tile, buttons |
-| on-primary | `#FEFEFE` | `#10123A` | text and bars on the accent |
-| primary-text | `#2E3285` | `#C4C7FA` | links, accent labels |
+| mark-tile | `#14324A` | `#1B4160` | the mark's tile |
+| tier-first, tier-second, tier-third | `#4E9C8C`, `#7FE0C2`, `#FFC857` | same | the chevrons |
+| mark-idle | `#3A5A72` | `#4A6C86` | a tier not yet run, progress animations only |
+| mark-fail | `#FF6B6B` | same | the cross, `progress-failed` only |
+| primary | `#1F6F5F` | `#7FE0C2` | buttons |
+| on-primary | `#FEFEFE` | `#0B2530` | text on the accent |
+| primary-text | `#17584B` | `#A4EAD4` | links, accent labels |
 | ink | `#14151F` | `#ECEEF8` | body text |
 | muted | `#545868` | `#A9AEC4` | secondary text |
 | paper | `#F6F7FB` | `#111219` | page background |
@@ -55,5 +74,5 @@ Type: Inter (OFL-1.1), self-hosted.
 
 - Not a CI service or a task runner: `tierline` checks the wiring; the repository's own tools do the work.
 - Not a quality score: a rule passes, fails or is unknown.
-- Not a ranking of repositories or people, despite the bars.
+- Not a ranking of repositories or people, despite the sequence of tiers.
 - Not a green "all fine" stamp: a failed or unknown check is never shown in the brand colour alone.
