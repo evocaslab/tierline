@@ -10,15 +10,18 @@ budgets and the gate wiring.
 
 ## Install
 
-Each [release](https://github.com/evocaslab/tierline/releases) carries wheels that hold the compiled binary, an sdist,
-`SHA256SUMS` and build-provenance attestations. The PyPI package name is `evocaslab-tierline`; it is not on PyPI yet,
-so until then download the wheel of your platform from the release and install it:
+The [PyPI package](https://pypi.org/project/evocaslab-tierline/) `evocaslab-tierline` holds the compiled binary:
 
 ```bash
-uv tool install ./evocaslab_tierline-0.1.1-*.whl
+uv tool install evocaslab-tierline
 ```
 
-As a prek or pre-commit hook, with the version pinned (once the package is on PyPI):
+Or build it from crates.io with `cargo install --locked evocaslab-tierline`.
+
+Each [release](https://github.com/evocaslab/tierline/releases) also carries the wheels, the sdist, `SHA256SUMS` and
+build-provenance attestations.
+
+As a prek or pre-commit hook, with the version pinned:
 
 ```yaml
 repos:
@@ -28,7 +31,7 @@ repos:
         name: dev-flow
         language: python
         entry: tierline check
-        additional_dependencies: ["evocaslab-tierline==0.1.1"]
+        additional_dependencies: ["evocaslab-tierline==0.3.0"]
         pass_filenames: false
 ```
 
@@ -38,8 +41,13 @@ repos:
 tierline check [DIR]                   # one line per broken rule, exit 1; --warn, --json
 tierline check --base origin/main --required-file rules.json   # also judge the changelog and the required checks
 tierline budget landing                # the tier's time limit in seconds (dev-flow.toml over the defaults)
+tierline placement [--dir D] [--json]  # the [placement."<action>"] rows of dev-flow.toml, one line per action
+tierline offline                       # true or false: dev-flow.toml's offline
+tierline prepare                       # the prepare command lines of dev-flow.toml
 tierline time --tier commit -- CMD     # run CMD; warn over the limit, stop it and all it started past twice the limit
 tierline backlog-files --staged        # refuse backlog item files in a repository that keeps them elsewhere
+tierline proof [DIR] --nightly-runs nightly.json --runs runs.jsonl   # is the flow really followed here; exit 1
+tierline stats [DIR] --log ships.jsonl --since 2026-12-01            # releases, deploys and landing speed
 tierline agent-help                    # one page for agents: commands, exit codes, JSON shapes
 ```
 
@@ -49,10 +57,13 @@ tierline agent-help                    # one page for agents: commands, exit cod
 | `tiers` | each tier names a recipe, hook or workflow that exists; heavy e2e is not in the landing tier |
 | `release` | a shipping repo has its release recipe and tag; a deployed one a smoke recipe too |
 | `changelog` | a changelog rule, and with `--base` an entry for a user-visible change |
-| `diagram` | the dev-flow model exists, is current and passes `atlas check` (unknown without the binary) |
+| `diagram` | the dev-flow model exists, is current (by commit dates, pin-only commits aside, or by the hook of `[diagram] current-by`) and passes `atlas check` (unknown without the binary) |
 | `ci` | the workflows exist and the required checks are jobs of the landing tier |
 | `no-vendored` | no copied check script, and no script or config whose header comment says it is a copy |
 | `wiring` | the hook and the CI job that run the check exist, can fail (no `--warn`, no `SKIP`) and pin the `tool` version of `dev-flow.toml` |
+
+The method behind the rules, what each command enforces, and the formats of the files `proof` and `stats` read:
+[the development flow](docs/methodology/dev-flow.md) and [the gate tiers](docs/methodology/gate-tiers.md).
 
 Everything works offline. `--required-file` takes the JSON of GitHub's "rules for a branch", fetched by the caller.
 `TIERLINE_ATLAS_BIN` names the atlas binary.

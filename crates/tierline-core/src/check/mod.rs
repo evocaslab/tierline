@@ -4,8 +4,11 @@ mod agents;
 mod changelog;
 mod ci;
 mod diagram;
+mod pins;
+pub mod proof;
 mod release;
 mod repo;
+mod script;
 mod tiers;
 mod vendored;
 mod wiring;
@@ -34,6 +37,10 @@ pub trait Checkout {
     fn script(&self, word: &str) -> Option<String>;
     /// Exit code and standard output of `git`; 127 when it cannot run.
     fn git(&self, args: &[&str]) -> (i32, String);
+    /// Whether the index holds a change of `path` that is not committed yet; inside a hook, the index of that commit.
+    fn staged(&self, _path: &str) -> bool {
+        false
+    }
     /// `just --dump` of the repo's own justfile: `{}` without one, `None` when it cannot be parsed.
     fn just_dump(&self) -> Option<serde_json::Value>;
     /// The exit code of `atlas check` on [`MODEL_DIR`]; `None` without an atlas binary.
@@ -73,7 +80,8 @@ impl Finding {
         Self {
             rule,
             state,
-            message: message.into(),
+            // Messages quote file names and tags of the repo under check.
+            message: crate::text::printable(&message.into()),
         }
     }
 
