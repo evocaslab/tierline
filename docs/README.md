@@ -2,6 +2,7 @@
 
 | Where | What |
 | --- | --- |
+| [methodology/](methodology/dev-flow.md) | the flow and [gate tiers](methodology/gate-tiers.md) the tool checks |
 | [backlog/](backlog/README.md) | open work, one file per item (`just docs-backlog`) |
 | [CHORES.md](CHORES.md) | recurring work: git cleanup, backlog review, upgrades (`just docs-chores`) |
 | [incidents/](incidents/README.md) | post-incident notes |

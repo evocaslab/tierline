@@ -2,8 +2,43 @@
 
 Released versions. What is not released yet is in `docs/changelog/`, one file per landed branch.
 
-## 0.1.0 - unreleased
+## [0.3.0] - 2026-12-12
 
-Not released yet (Cargo.toml says 0.1.0).
+0.2.1 was tagged but never published (its PyPI step failed on a transient signing-service error), so this release
+holds what 0.2.1 held.
+
+- New: `tierline placement`, `tierline offline` and `tierline prepare` print the `[placement."<action>"]` rows, `offline`
+  and `prepare` of `dev-flow.toml` (`--dir`, `--json`).
+- New: a `tierline` hook in `.pre-commit-hooks.yaml`, so a repo adds it with `repo:` and `rev:` and writes no local hook.
+- Fix: the model's age check ignores commits that only move versions or SHA pins (action refs, hook `rev`,
+  `additional_dependencies`), and counts a staged model change as current.
+- The brand kit declares five animations and two new colour roles, `mark-idle` and `mark-fail`.
+
+## [0.2.1] - 2026-12-11
+
+Never published; see 0.3.0.
+
+- Fix: the model's age check ignores commits that only move versions or SHA pins (action refs, hook `rev`,
+  `additional_dependencies`), and counts a staged model change as current.
+
+## [0.2.0] - 2026-12-11
+
+- New: `tierline proof` (does the flow hold) and `tierline stats` (landing cost from a ships log).
+- New: `[diagram] current-by` in `dev-flow.toml` names a hook that keeps the model current, instead of the commit-date rule.
+- The method behind the rules is in `docs/methodology/`.
+
+## [0.1.3] - 2026-12-10
+
+- The first release with both crates on crates.io.
+
+## [0.1.2] - 2026-12-10
+
+- Published to PyPI; on crates.io only `evocaslab-tierline-core`.
+
+## [0.1.1] - 2026-12-10
+
+- The release workflow installs `just` before its tests; 0.1.0 was tagged but never published.
+
+## [0.1.0] - 2026-12-10
 
 - First version: `check`, `budget`, `time`, `backlog-files` and `agent-help`; `--json` shapes carry `schema_version`.

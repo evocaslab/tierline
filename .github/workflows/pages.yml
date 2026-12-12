@@ -1,9 +1,4 @@
-# Draft: GitHub runs workflows only from .github/workflows/. Move this file there once the repo is public and its docs
-# site is ready (Pages needs a public repo on the free plan). The site is served at https://docs.evocaslab.com/<repo>/
-# through the org site's custom domain; never link the github.io URL (HQ practices/public-repo-standard.md, docs site).
-# Repo settings, once: Pages source "GitHub Actions"
-#   gh api -X POST repos/<owner>/<repo>/pages -f build_type=workflow
-# and the `github-pages` environment limited to the `main` branch (Settings > Environments > github-pages).
+# Docs site: https://docs.evocaslab.com/tierline/ (the org site's custom domain). Pages source is "GitHub Actions".
 # Actions are pinned by commit SHA (the tag in the comment); Dependabot's github-actions updates keep them current.
 name: Pages
 
@@ -29,9 +24,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
-      # Replace with the repo's generator (guide, brand book, schemas as plain files at
-      # schemas/<name>-<major>.schema.json, llms.txt). Every page carries rel=canonical on the docs. URL and the CSP
-      # <meta> tag (HQ practices/web-site-privacy-and-headers.md, GitHub Pages: meta-CSP exception).
+      # One overview page; every page carries rel=canonical on the docs URL and a CSP <meta> tag.
       - name: Build the site into _site/
         run: |
           mkdir -p _site

@@ -192,6 +192,27 @@ impl Fixture {
         assert!(done.status.success(), "git {args:?}: {done:?}");
     }
 
+    /// A `git` call on another index file.
+    pub fn git_index(&self, index: &Path, args: &[&str]) {
+        let done = isolated(Command::new("git"), &self.root())
+            .args(args)
+            .env("GIT_INDEX_FILE", index)
+            .output()
+            .unwrap();
+        assert!(done.status.success(), "git {args:?}: {done:?}");
+    }
+
+    /// What a `git` call prints, trimmed.
+    pub fn git_out(&self, args: &[&str]) -> String {
+        let done = isolated(Command::new("git"), &self.root())
+            .args(["-c", "user.name=t", "-c", "user.email=t@t"])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(done.status.success(), "git {args:?}: {done:?}");
+        String::from_utf8_lossy(&done.stdout).trim().to_owned()
+    }
+
     pub fn commit(&self, message: &str, date: &str) {
         self.git_at(&["add", "-A"], date);
         self.git_at(&["commit", "-q", "--allow-empty", "-m", message], date);

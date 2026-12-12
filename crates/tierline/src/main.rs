@@ -4,6 +4,7 @@ mod checkout;
 mod commands;
 mod limited;
 mod output;
+mod report;
 mod tree;
 
 use std::path::PathBuf;
@@ -34,6 +35,37 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Print every `[placement."<action>"]` row of dev-flow.toml, one line per action.
+    Placement {
+        /// The repo folder.
+        #[arg(long, default_value = ".")]
+        dir: PathBuf,
+        /// One JSON object.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Print `offline` of dev-flow.toml: true or false.
+    Offline {
+        /// The repo folder.
+        #[arg(long, default_value = ".")]
+        dir: PathBuf,
+        /// One JSON object.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Print the `prepare` command lines of dev-flow.toml, one per line.
+    Prepare {
+        /// The repo folder.
+        #[arg(long, default_value = ".")]
+        dir: PathBuf,
+        /// One JSON object.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Prove the flow is followed: six conditions, each ok, fail or unknown; exit 1 unless all are ok.
+    Proof(report::ProofArgs),
+    /// How often the repo releases and, with a ship log, how fast branches land.
+    Stats(report::StatsArgs),
     /// Print one page for a coding agent: commands, flags, exit codes and the JSON shapes.
     AgentHelp,
     /// Used by `time`: start a session, then become the command.
@@ -68,15 +100,26 @@ enum Command {
 fn main() -> ExitCode {
     let done = match Cli::parse().command {
         Command::Check(args) => commands::check(&args),
+        Command::Proof(args) => report::proof(&args),
+        Command::Stats(args) => report::stats(&args),
         Command::AgentHelp => Ok(commands::agent_help()),
         Command::Budget { tier, dir, json } => commands::budget(&tier, &dir, json),
+        Command::Placement { dir, json } => commands::placement(&dir, json),
+        Command::Offline { dir, json } => commands::offline(&dir, json),
+        Command::Prepare { dir, json } => commands::prepare(&dir, json),
         Command::Time { tier, dir, command } => commands::time(&tier, &dir, &command),
         #[cfg(unix)]
         Command::NewSession { command } => Err(limited::in_new_session(&command)),
         Command::BacklogFiles { files, staged } => commands::backlog_files(files, staged),
     };
     done.unwrap_or_else(|failure| {
-        output::error(&format!("tierline: {}", failure.message));
+        // A message may quote a path or what `git` said; its own line breaks stay.
+        let lines: Vec<String> = failure
+            .message
+            .lines()
+            .map(tierline_core::text::printable)
+            .collect();
+        output::error(&format!("tierline: {}", lines.join("\n")));
         ExitCode::from(failure.code)
     })
 }

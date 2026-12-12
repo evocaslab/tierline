@@ -1,7 +1,9 @@
-# Release: a pushed `v*` tag builds the wheels and sdist, publishes the package to PyPI and creates the GitHub release
-# with the artifacts, SHA256SUMS and build-provenance attestations. The crates are not published to crates.io.
-# Nothing here stores a token: PyPI uses trusted publishing (OIDC). One-time setup and the tag command:
-# docs/RELEASING.md. Re-running the workflow is safe: published files are skipped, the release is updated in place.
+# Release: a pushed `v*` tag builds the wheels and sdist, publishes the package to PyPI and the crates to crates.io,
+# and creates the GitHub release with the artifacts, SHA256SUMS and build-provenance attestations.
+# Both registries use trusted publishing (OIDC). The one exception is the very first crates.io release, which needs a
+# token because a trusted publisher can only be added to an existing crate (secret CARGO_REGISTRY_TOKEN of the
+# environment crates-io, deleted afterwards). One-time setup and the tag command: docs/RELEASING.md. Re-running the
+# workflow is safe: published versions are skipped, the release is updated in place.
 # Every job runs on a GitHub-hosted runner. Actions are pinned by commit SHA (the tag in the comment); each job gets
 # only the permissions it uses.
 name: release
@@ -39,10 +41,11 @@ jobs:
       # No build cache here: a cache a release job could write is a poisoning path into the published artifacts.
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - run: cargo test --workspace --locked
+      # The `check` tests read their fixture repos' justfiles with `just`.
       - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
-          tool: cargo-deny
+          tool: just,cargo-deny
+      - run: cargo test --workspace --locked
       - run: cargo deny check
 
   wheels:
@@ -164,6 +167,63 @@ jobs:
           packages-dir: dist
           # A re-run after a later failure finds the files already there.
           skip-existing: true
+
+  publish-crates:
+    # cargo orders tierline-core before tierline. A version already on crates.io is skipped, so a re-run after a later
+    # failure works (see docs/RELEASING.md for the one exception). PyPI does not wait for this job.
+    needs: attest
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: crates-io
+    permissions:
+      contents: read
+      id-token: write # OIDC token for crates.io trusted publishing
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - name: Which crates are not on crates.io yet
+        id: todo
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          for crate in evocaslab-tierline-core evocaslab-tierline; do
+            if curl -fsS -o /dev/null -A "${GITHUB_REPOSITORY} release workflow" \
+              "https://crates.io/api/v1/crates/${crate}/${version}"; then
+              echo "${crate} ${version} is already on crates.io: skipped"
+              echo "${crate}=skip" >> "$GITHUB_OUTPUT"
+            else
+              echo "${crate}=publish" >> "$GITHUB_OUTPUT"
+            fi
+          done
+      - name: Token, only for the first release (trusted publishing needs an existing crate)
+        id: token
+        env:
+          FIRST_RELEASE_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: |
+          if [ -n "$FIRST_RELEASE_TOKEN" ]; then
+            echo "use_secret=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "use_secret=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+        if: steps.token.outputs.use_secret == 'false'
+        id: auth
+      # One cargo call for both crates: the 7-day cooldown of .cargo/config.toml refuses a tierline-core that an
+      # earlier call has just published.
+      - name: Publish the crates
+        if: >-
+          steps.todo.outputs.evocaslab-tierline-core == 'publish' ||
+          steps.todo.outputs.evocaslab-tierline == 'publish'
+        run: |
+          packages=()
+          if [[ "$CORE" == publish ]]; then packages+=(-p evocaslab-tierline-core); fi
+          if [[ "$BIN" == publish ]]; then packages+=(-p evocaslab-tierline); fi
+          cargo publish --locked "${packages[@]}"
+        env:
+          CORE: ${{ steps.todo.outputs.evocaslab-tierline-core }}
+          BIN: ${{ steps.todo.outputs.evocaslab-tierline }}
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token || secrets.CARGO_REGISTRY_TOKEN }}
 
   github-release:
     needs: [attest, publish-pypi]
