@@ -8,6 +8,9 @@
   version and with the code under test.
 - Fix: the methodology said no command reads `prepare`, `offline` and `[placement]`; the three commands of those names
   print them. It also said `check` compares the kind in `AGENTS.md` with the one in `dev-flow.toml`; it does not.
+- Fix: PyPI and crates.io showed broken images and links. Their README is now `README.registry.md`, a copy that
+  `dossier registry --write` makes with absolute URLs of the release tag; the README's top block is dossier's
+  masthead, and a `dossier` hook refuses a stale copy.
 
 ## Skipped
 
