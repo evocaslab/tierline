@@ -43,7 +43,9 @@ One process: the `tierline` binary. No service, database or stored state.
   and the atlas binary), `limited.rs` (a timed run in a session of its own), `tree.rs` (the processes below a child, tool
   time limits), `output.rs`, `records.rs` (the findings as `check-result/1` records).
 - `crates/tierline/tests/`: a fixture repository that passes every rule; each test breaks one thing.
-- `docs/site/`: the static docs page. `data.js` holds recorded runs, written and compared by `tests/docs_site.rs`.
+- `docs/site/`: the static docs site, committed. `scripts/docs/site.py` writes its pages from `docs/site-src/`, the
+  README and `docs/methodology/`, and renders the Atlas diagrams; a hook fails when they are stale. `data.js` holds
+  recorded runs, written and compared by `tests/docs_site.rs`. `scripts/docs/a11y/` runs axe on every page.
 
 ## Invariants
 

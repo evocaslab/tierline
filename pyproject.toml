@@ -47,6 +47,7 @@ dev = [
     "typer>=0.29.3",
     # Imported by scripts/quality (their PEP 723 blocks ask for it too); the type check reads it from here.
     "pyyaml>=6.0.3",
+    "markdown-it-py>=4",
 ]
 
 [tool.pytest.ini_options]

@@ -1,0 +1,54 @@
+      <h1>Try the check</h1>
+      <p>Pick a kind of repository, break one thing, and read what <code>tierline check</code> says. These are
+        recorded runs of the real program on a new setup, on a machine without the atlas binary and without the
+        list of required checks, so two rules stay <em>unknown</em>. Unknown is not a pass.</p>
+      <noscript><p>The interactive part needs JavaScript. <a href="start.html">Get started</a> has the same rules as
+        text.</p></noscript>
+
+      <form id="pick">
+        <fieldset id="kinds"><legend>{{icon:box}}Kind of repository</legend></fieldset>
+        <fieldset id="breaks"><legend>{{icon:break}}Break one thing</legend></fieldset>
+      </form>
+      <p id="kind-note"></p>
+
+      <section aria-labelledby="run-title">
+        <h2 id="run-title">{{icon:terminal}}What it prints</h2>
+        <p id="summary" role="status"></p>
+        <pre id="terminal" tabindex="0" aria-label="Terminal output"></pre>
+      </section>
+
+      <section aria-labelledby="rules-title">
+        <h2 id="rules-title">{{icon:list}}The rules, for this run</h2>
+        <div class="scroll" tabindex="0" role="group" aria-labelledby="rules-title">
+          <table>
+            <thead><tr><th scope="col">Rule</th><th scope="col">What it asks</th><th scope="col">This run</th></tr></thead>
+            <tbody id="rules"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section aria-labelledby="tiers-title">
+        <h2 id="tiers-title">{{icon:layers}}Tiers and time budgets</h2>
+        <p>A tier runs a check as early as it can run fast and reliably. <code>tierline time --tier commit -- CMD</code>
+          warns over the budget and stops the command past twice the budget. A repository can set a tighter budget in
+          <code>dev-flow.toml</code>; a looser one needs an <code>[[override]]</code> with a reason.
+          More in <a href="tiers.html">Gate tiers</a>.</p>
+        <div class="scroll" tabindex="0" role="group" aria-labelledby="tiers-title">
+          <table>
+            <thead><tr><th scope="col">Tier</th><th scope="col">When</th><th scope="col">What belongs there</th>
+              <th scope="col">Budget</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">T0</th><td>commit</td><td>formatters, linters, secret scan on the changed files</td>
+                <td data-budget="commit"></td></tr>
+              <tr><th scope="row">T1</th><td>push</td><td>the full gate run early; may be advisory</td><td>none</td></tr>
+              <tr><th scope="row">T2</th><td>landing</td>
+                <td>the full gate on the branch merged with the main branch</td><td data-budget="landing"></td></tr>
+              <tr><th scope="row">T3</th><td>after the merge</td><td>end-to-end and other slow suites</td><td>none</td></tr>
+              <tr><th scope="row">T4</th><td>periodic</td><td>audits and drift checks; they file work</td>
+                <td data-budget="nightly"></td></tr>
+              <tr><th scope="row">release</th><td>a version or a deploy</td><td>the release recipe</td>
+                <td data-budget="release"></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>

@@ -55,6 +55,11 @@ jobs:
           } | ommascore verdict --policy strict@1
       - run: cargo test --workspace --locked
       - run: cargo deny check
+      # The docs site: the committed pages and diagrams match their sources, and axe (WCAG 2.2 AA) passes on every
+      # page in the runner's Google Chrome.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv run --script scripts/docs/site.py check
+      - run: bash scripts/docs/site-a11y.sh
 
   # The one required check of the `main` ruleset: it needs every other job, so splitting a job never leaves the rule
   # waiting for a name that no longer runs.

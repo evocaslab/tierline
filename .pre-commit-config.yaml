@@ -186,6 +186,13 @@ repos:
       language: python
       additional_dependencies: ["evocaslab-tierline==0.3.0"]
       files: ^docs/backlog/B-[^/]*\.md$
+    - id: docs-site
+      # The committed pages and Atlas diagrams of docs/site/ are what their sources give.
+      name: docs site is current
+      entry: uv run --script scripts/docs/site.py check
+      language: system
+      files: ^(docs/|README\.md$|scripts/docs/site\.py$|brand/favicon\.svg$)
+      pass_filenames: false
     - id: dev-flow
       # The repo's own development flow, checked by the published version `dev-flow.toml` pins.
       name: dev flow
