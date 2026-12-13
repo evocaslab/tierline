@@ -13,7 +13,9 @@ they describe.
 | T4 | periodic | none; Dependabot opens update pull requests weekly |
 
 The repo checks its own flow: the `dev-flow` hook (T0, and so T2) runs the published version that `dev-flow.toml`
-pins, and the `ci` workflow runs that version and then the code under test.
+pins, and the `ci` workflow runs that version and then the code under test. The `ci` workflow also pipes
+`dossier check --format check-result` (the same commit as the `dossier` hook) into
+[OmmaScore](https://github.com/evocaslab/ommascore)'s `standard@1` verdict.
 
 A release is a `v*` tag cut by `just release-cut` ([RELEASING](RELEASING.md)). A refusal at commit or landing is fixed
 at its cause, never bypassed.

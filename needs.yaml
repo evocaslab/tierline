@@ -30,6 +30,9 @@ needs:
   - {kind: tool, name: cargo-deny, contexts: [develop, release], level: required,
      why: "advisories, licenses, bans and sources of the Rust dependencies (just q-deny)", check: command,
      fix: "cargo install --locked cargo-deny"}
+  - {kind: tool, name: ommascore, contexts: [ci], level: required,
+     why: gives the verdict on the dossier check records in the ci workflow, check: command,
+     fix: "cargo install --locked --git https://github.com/evocaslab/ommascore --tag v0.1.1 ommascore"}
   - {kind: network, hosts: [pypi.org, files.pythonhosted.org, github.com, index.crates.io, static.crates.io],
      contexts: [develop, test, release], level: required,
      why: "uv sync, cargo fetch, the hook repos and the cargo-deny advisory database are fetched on first use",
