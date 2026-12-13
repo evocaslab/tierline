@@ -14,7 +14,7 @@ dev = [
     # Primary static type checker (strict; also checks match/case exhaustiveness).
     "basedpyright>=1.37.4",
     # Fast (Rust) type checker for the edit loop (`just q-fast`); basedpyright stays the gate.
-    "ty>=1.1.0",
+    "ty>=1.2.0",
     # [typing]-[END]
     #
     # [testing]-[BEGIN]
@@ -47,7 +47,7 @@ dev = [
     "typer>=0.29.3",
     # Imported by scripts/quality (their PEP 723 blocks ask for it too); the type check reads it from here.
     "pyyaml>=6.0.3",
-    "markdown-it-py>=4",
+    "markdown-it-py>=4.3.0",
 ]
 
 [tool.pytest.ini_options]
