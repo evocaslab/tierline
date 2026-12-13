@@ -58,4 +58,8 @@ gh secret delete CARGO_REGISTRY_TOKEN --env crates-io --repo evocaslab/tierline
 3. Watch `gh run watch`, then check `uvx evocaslab-tierline --version` and
    `cargo install --locked evocaslab-tierline`.
 
+4. When the new version is on PyPI, move this repo's own pin to it: `tool` in `dev-flow.toml`, the `dev-flow` hook
+   in `.pre-commit-config.yaml` and the `pipx run` step in `.github/workflows/ci.yml` (`just q-check` refuses a
+   mismatch). Change the Atlas model in `docs/architecture/dev-flow/` in the same commit.
+
 A published version cannot be replaced: yank a bad one on PyPI and crates.io and release the next patch.

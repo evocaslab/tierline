@@ -45,6 +45,8 @@ dev = [
     # [extra_code_quality]-[END]
     "pydantic>=2.14.4",
     "typer>=0.29.3",
+    # Imported by scripts/quality (their PEP 723 blocks ask for it too); the type check reads it from here.
+    "pyyaml>=6.0.3",
 ]
 
 [tool.pytest.ini_options]
@@ -171,7 +173,7 @@ runtime-evaluated-decorators = [
 ]
 
 [tool.basedpyright]
-extraPaths = ["scripts/docs"]
+extraPaths = ["scripts/docs", "scripts/quality"]
 # Rules: Use all in "error" level.
 #   Please change non-critical rules to "warning" or disable them explicitly below.
 typeCheckingMode = "all"
