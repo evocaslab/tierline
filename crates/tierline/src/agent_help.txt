@@ -17,7 +17,9 @@ Commands
   tierline prepare [--dir DIR] [--json]
       The `prepare` command lines of dev-flow.toml, one per line. The release limit is `budget release`.
   tierline time --tier TIER [--dir DIR] -- COMMAND...
-      Run COMMAND, warn over the limit, stop it and all it started past twice the limit.
+      Run COMMAND, warn over the limit, stop it and all it started past twice the limit; a stop names the slowest step.
+      With `load-fair = true` in dev-flow.toml (default false) a wall second counts as (cpus/load)^2 seconds, at least
+      0.25, while the load is above the CPU count; a stuck run still stops at 8x the limit in wall time.
   tierline backlog-files [--staged] [FILE]...
       Fail on backlog item files (docs/backlog/B-*.md).
   tierline proof [DIR] [--nightly-runs FILE] [--runs FILE] [--name NAME] [--json]

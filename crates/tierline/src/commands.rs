@@ -153,8 +153,17 @@ pub(crate) fn check(args: &CheckArgs) -> Result<ExitCode, Failure> {
     Ok(ExitCode::from(u8::from(!failed.is_empty() && !args.warn)))
 }
 
-/// The limit of a tier for the repo at `dir`, with its budget name and source.
-fn limit_of(tier: &str, dir: &Path) -> Result<(&'static str, f64, budget::Source), Failure> {
+/// The limit of a tier for a repo.
+struct Limit {
+    name: &'static str,
+    seconds: f64,
+    source: budget::Source,
+    /// The repo's `load-fair`.
+    load_fair: bool,
+}
+
+/// The limit of a tier for the repo at `dir`.
+fn limit_of(tier: &str, dir: &Path) -> Result<Limit, Failure> {
     let name = budget::name_of(tier).map_err(|error| Failure::usage(error.to_string()))?;
     if !dir.is_dir() {
         return Err(Failure::usage(format!("{} is not a folder", dir.display())));
@@ -163,11 +172,21 @@ fn limit_of(tier: &str, dir: &Path) -> Result<(&'static str, f64, budget::Source
     let file = flow_file(dir).map_err(|error| refused(error.to_string()))?;
     let (seconds, source) =
         budget::limit(name, file.as_ref()).map_err(|error| refused(error.to_string()))?;
-    Ok((name, seconds, source))
+    Ok(Limit {
+        name,
+        seconds,
+        source,
+        load_fair: file.is_some_and(|file| file.load_fair),
+    })
 }
 
 pub(crate) fn budget(tier: &str, dir: &Path, json: bool) -> Result<ExitCode, Failure> {
-    let (name, seconds, source) = limit_of(tier, dir)?;
+    let Limit {
+        name,
+        seconds,
+        source,
+        ..
+    } = limit_of(tier, dir)?;
     if json {
         let object = serde_json::json!({
             "schema_version": SCHEMA_VERSION,
@@ -252,16 +271,47 @@ pub(crate) fn agent_help() -> ExitCode {
 }
 
 pub(crate) fn time(tier: &str, dir: &Path, command: &[String]) -> Result<ExitCode, Failure> {
-    let (name, limit, source) = limit_of(tier, dir)?;
-    let done = limited::run(command, limit * KILL_FACTOR)?;
+    let Limit {
+        name,
+        seconds: limit,
+        source,
+        load_fair,
+    } = limit_of(tier, dir)?;
+    let done = limited::run(command, limit * KILL_FACTOR, load_fair)?;
     let took = done.took.as_secs_f64();
+    let (wall, fair) = (done.wall, done.counted);
+    let unknown = if done.load_unknown {
+        ", load unknown: wall seconds counted"
+    } else {
+        ""
+    };
+    let both = format!("{wall:.1} s wall, {fair:.1} s fair counted{unknown}");
     if done.stopped {
+        let counted = if load_fair {
+            both
+        } else {
+            format!("{took:.0} s counted")
+        };
+        let slowest = done.slowest.map_or_else(
+            || "unknown".to_owned(),
+            |(step, seconds)| format!("{step} ({seconds:.1} s)"),
+        );
         output::error(&format!(
-            "stopped: over twice the {name} time limit of {limit} s ({took:.0} s counted); limit: {}; next: make \
-             the slowest step faster; a limit this run cannot meet is raised with [[override]] and its reason",
+            "stopped: over twice the {name} time limit of {limit} s ({counted}); slowest step: {}; limit: {}; next: \
+             make the slowest step faster; a limit this run cannot meet is raised with [[override]] and its reason; \
+             if the gate of this tree already passed, carry the PASS record: re-ship without rerunning the gate",
+            tierline_core::text::printable(&slowest),
             source.name()
         ));
-    } else if took > limit {
+    } else if load_fair && fair > limit {
+        output::error(&format!(
+            "warning: over the {name} time limit of {limit} s ({both})"
+        ));
+    } else if load_fair && wall > limit {
+        output::error(&format!(
+            "note: within the {name} time limit of {limit} s under load ({both})"
+        ));
+    } else if !load_fair && took > limit {
         output::error(&format!(
             "warning: over the {name} time limit of {limit} s ({took:.1} s)"
         ));

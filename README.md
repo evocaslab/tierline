@@ -101,6 +101,19 @@ The method behind the rules, what each command enforces, and the formats of the 
 Everything works offline. `--required-file` takes the JSON of GitHub's "rules for a branch", fetched by the caller.
 `TIERLINE_ATLAS_BIN` names the atlas binary.
 
+### Time limits on a loaded machine
+
+`load-fair = true` in `dev-flow.toml` (default `false`; since the release after 0.3.0, and 0.3.0 itself refuses the key)
+makes `tierline time` count load-fair. While the 1-minute load is above the CPU count, a wall second counts as
+`(cpus / load)^2` seconds, never less than 0.25. The warning and the stop (twice the limit) then go by the counted
+seconds, so a stuck run is still stopped at 8 times the limit in wall time. The messages name both the wall and the
+counted ("fair") seconds; when the load cannot be read, wall seconds are counted and the message says so. The limits
+themselves do not change.
+
+A time-limit stop, with or without `load-fair`, names the step that ran longest (from the process table; `unknown`
+where there is none) and reminds you that a gate which already passed on this tree needs no second run: carry the PASS
+record and re-ship.
+
 ### A verdict over the flow and other checks
 
 `tierline check --format ommascore` (since the release after 0.3.0; until then run it from source) prints one

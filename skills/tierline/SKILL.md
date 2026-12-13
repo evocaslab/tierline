@@ -24,6 +24,8 @@ tool yourself: tell the user the exact command.
   `check` and `budget` carry `schema_version` 1; stop and tell the user if it differs.
 - `tierline budget <commit|landing|release|nightly> --dir DIR` prints the tier's time limit in seconds.
 - `tierline time --tier <tier> -- CMD` runs `CMD`, warns over the limit and stops it past twice the limit (exit 124).
+  A stop names the slowest step; a gate that already passed on this tree is not rerun. `load-fair = true` in
+  `dev-flow.toml` (since the release after 0.3.0) counts seconds of a loaded machine for less.
   It runs the command it is given, so use it only with a command the user asked to run.
 - `tierline backlog-files --staged` refuses staged backlog item files.
 - `tierline proof [DIR]` says whether the flow is really followed (installed hook, gate, nightly, release, model,

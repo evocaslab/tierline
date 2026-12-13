@@ -75,14 +75,21 @@ fn kill(child: &mut Child) -> io::Result<()> {
 }
 
 #[cfg(unix)]
-pub(crate) use unix::Tree;
+pub(crate) use unix::{Tree, steps_of};
+
+/// Without a process table no step is named.
+#[cfg(not(unix))]
+pub(crate) fn steps_of(_child: &Child) -> std::collections::BTreeSet<String> {
+    std::collections::BTreeSet::new()
+}
 
 #[cfg(unix)]
 mod unix {
-    use std::collections::HashMap;
+    use std::collections::{BTreeSet, HashMap};
     use std::process::{Child, Command};
 
     use rustix::process::{Pid, Signal, kill_process, kill_process_group};
+    use tierline_core::steps::{self, Proc};
 
     /// pid -> (parent, command line)
     type Table = HashMap<i32, (i32, String)>;
@@ -119,9 +126,26 @@ mod unix {
                 let mut words = line.split_whitespace();
                 let pid = words.next()?.parse().ok()?;
                 let parent = words.next()?.parse().ok()?;
-                Some((pid, (parent, words.collect::<Vec<_>>().join(" "))))
+                // NUL between the arguments, as in `/proc/<pid>/cmdline`
+                Some((pid, (parent, words.collect::<Vec<_>>().join("\0"))))
             })
             .collect()
+    }
+
+    /// The names of the steps running below `child` now.
+    pub(crate) fn steps_of(child: &Child) -> BTreeSet<String> {
+        let table: HashMap<i32, Proc> = processes()
+            .into_iter()
+            .map(|(pid, (parent, line))| {
+                let args = line
+                    .split('\0')
+                    .filter(|arg| !arg.is_empty())
+                    .map(str::to_owned)
+                    .collect();
+                (pid, Proc { parent, args })
+            })
+            .collect();
+        steps::running(Pid::from_child(child).as_raw_nonzero().get(), &table)
     }
 
     /// A child and every process seen below it.
