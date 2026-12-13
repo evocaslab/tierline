@@ -2,21 +2,26 @@
 
 Released versions. What is not released yet is in `docs/changelog/`, one file per landed branch.
 
-## [0.3.0] - 2026-12-12
+## [0.3.0] - 2026-12-13
 
-0.2.1 was tagged but never published (its PyPI step failed on a transient signing-service error), so this release
-holds what 0.2.1 held.
+The first publication of 0.2.1 failed (a transient signing-service error in its PyPI step), so this release was
+prepared to hold what 0.2.1 held; 0.2.1 was published afterwards.
+
+- New: `tierline init [DIR] [--kind K]` writes the smallest setup that passes `tierline check` into a git repository.
+- Fix: the logo and links of the README on PyPI and crates.io are absolute URLs of the release tag.
 
 - New: `tierline placement`, `tierline offline` and `tierline prepare` print the `[placement."<action>"]` rows, `offline`
   and `prepare` of `dev-flow.toml` (`--dir`, `--json`).
 - New: a `tierline` hook in `.pre-commit-hooks.yaml`, so a repo adds it with `repo:` and `rev:` and writes no local hook.
+  prek builds it from that `rev`. Upstream pre-commit cannot install it (the repo is a Cargo workspace with no root
+  package): use the `local` hook of the README there.
 - Fix: the model's age check ignores commits that only move versions or SHA pins (action refs, hook `rev`,
   `additional_dependencies`), and counts a staged model change as current.
 - The brand kit declares five animations and two new colour roles, `mark-idle` and `mark-fail`.
 
 ## [0.2.1] - 2026-12-11
 
-Never published; see 0.3.0.
+Published after a re-run; 0.3.0 holds the same changes.
 
 - Fix: the model's age check ignores commits that only move versions or SHA pins (action refs, hook `rev`,
   `additional_dependencies`), and counts a staged model change as current.

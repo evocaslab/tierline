@@ -170,6 +170,13 @@ repos:
         files: ^(Cargo\.(toml|lock)|deny\.toml)$
         pass_filenames: false
         stages: [pre-push]
+-   repo: https://github.com/evocaslab/dossier
+    # The repo's documents, the README masthead and README.registry.md (the copy PyPI and crates.io show, absolute
+    # links only). A commit SHA: no released dossier version has the `registry` check yet. After a README or version
+    # change: `uvx --from git+https://github.com/evocaslab/dossier@<this rev> dossier registry --write`.
+    rev: 5180a1edc1974c2534a520322ec2c5b0da8b5615
+    hooks:
+    -   id: dossier
 - repo: local
   hooks:
     - id: no-backlog-files
@@ -179,3 +186,11 @@ repos:
       language: python
       additional_dependencies: ["evocaslab-tierline==0.2.0"]
       files: ^docs/backlog/B-[^/]*\.md$
+    - id: dev-flow
+      # The repo's own development flow, checked by the published version `dev-flow.toml` pins.
+      name: dev flow
+      entry: tierline check
+      language: python
+      additional_dependencies: ["evocaslab-tierline==0.2.1"]
+      pass_filenames: false
+      always_run: true

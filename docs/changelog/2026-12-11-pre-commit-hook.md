@@ -2,9 +2,9 @@
 
 ## What changed
 
-- `.pre-commit-hooks.yaml` ships a `tierline` hook (`tierline check`, `language: rust`, installed from crates.io at the
-  version of the tagged tree), so a repo adds it with `repo:` and `rev:` and writes no local hook.
-- A test runs the hook with `prek try-repo` and checks that the pinned version equals `Cargo.toml`.
+- `.pre-commit-hooks.yaml` ships a `tierline` hook (`tierline check`, `language: rust`, built from the
+  checked-out `rev`; it first installed from crates.io, see 2026-12-13-check-and-init.md), so a repo adds it with `repo:` and `rev:` and writes no local hook.
+- A test runs the hook with `prek try-repo` and checks that the manifest pins no version of itself.
 
 ## Skipped
 

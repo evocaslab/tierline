@@ -60,15 +60,18 @@ class Hook(NamedTuple):
 
 
 def _mapping(value: object) -> dict[str, object]:
+    # YAML from a file: the keys are only ever looked up by a str, so another key type is just never found.
     return cast("dict[str, object]", value) if isinstance(value, dict) else {}
 
 
 def _items(value: object) -> list[object]:
+    # isinstance has proved a list; the cast only names its element type.
     return cast("list[object]", value) if isinstance(value, list) else []
 
 
 def _load(path: Path) -> dict[str, object]:
     try:
+        # safe_load is typed Any; object makes every use narrow it.
         return _mapping(cast("object", yaml.safe_load(path.read_text(encoding="utf-8"))))
     except OSError, UnicodeDecodeError, yaml.YAMLError:
         return {}

@@ -1,0 +1,9 @@
+# This repo's path from commit to landing as an Atlas model. Change it with the hooks, recipes or workflows it
+# describes.
+format: atlas/0
+workspace: dev-flow
+title: "Dev flow: tiers and checks"
+sources:
+  - {repo: local/repo, path: ., model: docs/architecture/dev-flow/}
+imports: []
+exports: []

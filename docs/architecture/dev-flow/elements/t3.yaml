@@ -3,4 +3,4 @@ kind: component
 name: "T3 CI"
 tags: [tier, final]
 lane: Main
-description: ".github/workflows/ci.yml on main and pull requests: fmt, clippy, tests, deny."
+description: ".github/workflows/ci.yml on main and pull requests: fmt, clippy, dev-flow check, tests, deny."

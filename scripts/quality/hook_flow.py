@@ -40,12 +40,14 @@ class _Strict(yaml.SafeLoader):
     @override
     def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> dict[Hashable, object]:
         seen: set[object] = set()
+        # PyYAML types the node values and the built mapping loosely; these are the shapes of a mapping node.
         for key, _ in cast("list[tuple[yaml.Node, yaml.Node]]", node.value):
             name = cast("object", key.value) if isinstance(key, yaml.ScalarNode) else None
             if isinstance(name, str) and name in seen:
                 message = f"key written twice: {name}"
                 raise yaml.YAMLError(message)
             seen.add(name if isinstance(name, str) else id(key))
+        # The base method is typed with Any values; object makes every use narrow them.
         return cast("dict[Hashable, object]", super().construct_mapping(node, deep=deep))
 
 
@@ -57,10 +59,12 @@ def parse(text: str | None) -> dict[str, Entry] | None:
         data = cast("object", yaml.load(text, Loader=_Strict))  # noqa: S506 - a SafeLoader subclass
     except yaml.YAMLError:
         return None
+    # isinstance proves the dict; its keys are only looked up by a str.
     hooks = cast("dict[str, object]", data).get("hooks") if isinstance(data, dict) else None
     if not isinstance(hooks, dict):
         return None
     found: dict[str, Entry] = {}
+    # isinstance has proved the dicts; the casts only name their key and value types (keys are printed with str).
     for name, value in cast("dict[object, object]", hooks).items():
         row: dict[str, object] = cast("dict[str, object]", value) if isinstance(value, dict) else {}
         tier, effect = str(row.get("tier", UNKNOWN)), str(row.get("effect", UNKNOWN))

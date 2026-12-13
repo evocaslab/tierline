@@ -22,3 +22,14 @@ parts:
 # A crate boundary: the rules crate never depends on the CLI crate.
 boundaries:
   cmd: [scripts/quality/check-boundaries.sh]
+# The README's top block, written by `dossier masthead --write`. The paths stay relative here and in README.md;
+# `dossier registry --write` makes them absolute in README.registry.md, the copy PyPI and crates.io show.
+masthead:
+  logo: brand/logo-full.svg
+  logo_dark: brand/generated/lockup-dark.svg
+  alt: "tierline: every gate tier wired, timed and checked"
+  height: 100
+  tagline: Every gate tier wired, timed and checked.
+  repo: evocaslab/tierline
+  registry: pypi:evocaslab-tierline
+  badges: [ci, version]

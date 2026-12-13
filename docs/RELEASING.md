@@ -46,7 +46,9 @@ gh secret delete CARGO_REGISTRY_TOKEN --env crates-io --repo evocaslab/tierline
 ## Each release
 
 1. On a branch, bump `[workspace.package] version` and the `tierline_core` version in `Cargo.toml`, run
-   `cargo update --workspace --offline`, add the `## [X.Y.Z]` section to `CHANGELOG.md`, and land it.
+   `cargo update --workspace --offline`, add the `## [X.Y.Z]` section to `CHANGELOG.md`, rewrite
+   `README.registry.md` (its links name the tag `vX.Y.Z`; command at the `dossier` hook in
+   `.pre-commit-config.yaml`), and land it.
 2. On the landed `main`:
 
    ```bash
@@ -56,6 +58,11 @@ gh secret delete CARGO_REGISTRY_TOKEN --env crates-io --repo evocaslab/tierline
    ```
 
 3. Watch `gh run watch`, then check `uvx evocaslab-tierline --version` and
-   `cargo install --locked evocaslab-tierline`.
+   `cargo install --locked evocaslab-tierline`. The links in `README.registry.md` answer only once the tag is there:
+   the same `dossier` command with `registry --live` asks them.
+
+4. When the new version is on PyPI, move this repo's own pin to it: `tool` in `dev-flow.toml`, the `dev-flow` hook
+   in `.pre-commit-config.yaml` and the `pipx run` step in `.github/workflows/ci.yml` (`just q-check` refuses a
+   mismatch). Change the Atlas model in `docs/architecture/dev-flow/` in the same commit.
 
 A published version cannot be replaced: yank a bad one on PyPI and crates.io and release the next patch.

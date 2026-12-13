@@ -3,4 +3,4 @@ kind: component
 name: "T0 commit"
 tags: [tier]
 lane: Commit
-description: "prek pre-commit hooks on the changed files. Blocks the commit."
+description: "prek pre-commit hooks on the changed files, with the dev-flow and dossier checks. Blocks the commit."

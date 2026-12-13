@@ -11,7 +11,7 @@ build-backend = "maturin"
 [project]
 name = "evocaslab-tierline"
 description = "tierline: check a repo's development-flow tiers, budgets and gate wiring"
-readme = "../../README.md"
+readme = "../../README.registry.md"
 requires-python = ">=3.9"
 license = { text = "MIT OR Apache-2.0" }
 keywords = ["gate", "ci", "tiers", "dev-flow", "cli"]
