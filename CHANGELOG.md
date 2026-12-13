@@ -13,6 +13,8 @@ prepared to hold what 0.2.1 held; 0.2.1 was published afterwards.
 - New: `tierline placement`, `tierline offline` and `tierline prepare` print the `[placement."<action>"]` rows, `offline`
   and `prepare` of `dev-flow.toml` (`--dir`, `--json`).
 - New: a `tierline` hook in `.pre-commit-hooks.yaml`, so a repo adds it with `repo:` and `rev:` and writes no local hook.
+  prek builds it from that `rev`. Upstream pre-commit cannot install it (the repo is a Cargo workspace with no root
+  package): use the `local` hook of the README there.
 - Fix: the model's age check ignores commits that only move versions or SHA pins (action refs, hook `rev`,
   `additional_dependencies`), and counts a staged model change as current.
 - The brand kit declares five animations and two new colour roles, `mark-idle` and `mark-fail`.

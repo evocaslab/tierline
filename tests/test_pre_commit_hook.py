@@ -1,6 +1,5 @@
 """Tests for `.pre-commit-hooks.yaml`: the hook a repo adds with a repo URL and a rev, with no local hook to write."""
 
-import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -17,12 +16,11 @@ def test_manifest_names_the_tierline_hook() -> None:
     assert "pass_filenames: false\n" in text
 
 
-def test_manifest_pins_the_released_version() -> None:
-    """The hook installs the crate at the version of this tree, so a tag holds a hook that matches it."""
-    cargo = (_ROOT / "Cargo.toml").read_text(encoding="utf-8")
-    found = re.search(r'^\[workspace\.package\]\n(?:.*\n)*?version = "([^"]+)"', cargo, re.MULTILINE)
-    assert found is not None
-    assert f'"cli:evocaslab-tierline:{found.group(1)}"' in _MANIFEST.read_text(encoding="utf-8")
+def test_manifest_installs_the_checked_out_rev() -> None:
+    """The hook is built from the `rev` a repo names: it pins no version of itself, published or not."""
+    text = _MANIFEST.read_text(encoding="utf-8")
+    assert "language: rust\n" in text
+    assert "\n  additional_dependencies:" not in text
 
 
 def test_prek_try_repo_runs_the_hook(tmp_path: Path) -> None:

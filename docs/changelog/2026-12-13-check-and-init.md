@@ -12,6 +12,9 @@
   `dossier registry --write` makes with absolute URLs of the release tag; the README's top block is dossier's
   masthead, and a `dossier` hook refuses a stale copy.
 
+- Fix: the shipped `tierline` hook installed itself from crates.io at this tree's version, so the gate failed from a
+  version bump until that version was published. It is now built from the checked-out `rev`.
+
 ## Skipped
 
 - `init` for the deployed kinds: they need a smoke recipe and a `deploy-*` tag.

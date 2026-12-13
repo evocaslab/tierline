@@ -1,8 +1,9 @@
+# No `additional_dependencies`: the hook is built from the checked-out `rev`, so it needs no published version.
+# prek only: upstream pre-commit runs `cargo install --path .`, which a virtual workspace refuses.
 - id: tierline
   name: tierline
   description: Check the development-flow tiers, budgets and gate wiring (one line per broken rule; exit 1 on a failure).
   entry: tierline check
   language: rust
-  additional_dependencies: ["cli:evocaslab-tierline:0.3.0"]
   pass_filenames: false
   always_run: true
