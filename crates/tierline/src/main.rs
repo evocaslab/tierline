@@ -4,6 +4,7 @@ mod checkout;
 mod commands;
 mod init;
 mod limited;
+mod load;
 mod output;
 mod records;
 mod report;
