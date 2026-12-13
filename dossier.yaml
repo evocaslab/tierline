@@ -25,11 +25,14 @@ boundaries:
 # The README's top block, written by `dossier masthead --write`. The paths stay relative here and in README.md;
 # `dossier registry --write` makes them absolute in README.registry.md, the copy PyPI and crates.io show.
 masthead:
-  logo: brand/logo-full.svg
-  logo_dark: brand/generated/lockup-dark.svg
+  # The logo is the animated SVG itself (it guards its own motion): PyPI drops `<source>`, so no `logo_animated`.
+  logo: brand/generated/animated.svg
+  logo_dark: brand/generated/animated-dark.svg
   alt: "tierline: every gate tier wired, timed and checked"
   height: 100
   tagline: Every gate tier wired, timed and checked.
   repo: evocaslab/tierline
   registry: pypi:evocaslab-tierline
   badges: [ci, version]
+  # "uses X" badges: dossier refuses one for a checker no hook or workflow here runs.
+  uses: [tierline, dossier, ommascore]

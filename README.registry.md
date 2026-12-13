@@ -5,14 +5,14 @@
 
 <p align="center">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/evocaslab/tierline/v0.3.0/brand/generated/lockup-dark.svg">
-  <img src="https://raw.githubusercontent.com/evocaslab/tierline/v0.3.0/brand/logo-full.svg" alt="tierline: every gate tier wired, timed and checked" height="100">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/evocaslab/tierline/v0.3.0/brand/generated/animated-dark.svg">
+  <img src="https://raw.githubusercontent.com/evocaslab/tierline/v0.3.0/brand/generated/animated.svg" alt="tierline: every gate tier wired, timed and checked" height="100">
 </picture>
 </p>
 
 **Every gate tier wired, timed and checked.**
 
-[![CI](https://github.com/evocaslab/tierline/actions/workflows/ci.yml/badge.svg)](https://github.com/evocaslab/tierline/actions/workflows/ci.yml) [![pypi](https://img.shields.io/pypi/v/evocaslab-tierline)](https://pypi.org/project/evocaslab-tierline/)
+[![CI](https://github.com/evocaslab/tierline/actions/workflows/ci.yml/badge.svg)](https://github.com/evocaslab/tierline/actions/workflows/ci.yml) [![pypi](https://img.shields.io/pypi/v/evocaslab-tierline)](https://pypi.org/project/evocaslab-tierline/) [![uses tierline](https://img.shields.io/badge/uses-tierline-2b5b84)](https://github.com/evocaslab/tierline) [![uses dossier](https://img.shields.io/badge/uses-dossier-2b5b84)](https://github.com/evocaslab/dossier) [![uses OmmaScore](https://raw.githubusercontent.com/evocaslab/ommascore/main/brand/badges/uses-ommascore.svg)](https://github.com/evocaslab/ommascore)
 
 <!-- dossier:masthead:end -->
 
@@ -132,6 +132,8 @@ just release-check   # on a clean main: the tag equals the `version` in Cargo.to
 - PyPI and crates.io show `README.registry.md`, a generated copy of this file with absolute links. After editing this
   file or the version, rewrite it (the command is in `.pre-commit-config.yaml`, at the `dossier` hook).
 - Rules for changes: [AGENTS.md](https://github.com/evocaslab/tierline/blob/v0.3.0/AGENTS.md). The flow: [docs/dev-flow.md](https://github.com/evocaslab/tierline/blob/v0.3.0/docs/dev-flow.md).
+- The `uses` badges at the top are claims that dossier checks: each tool is run by a hook or the `ci` workflow, which
+  also has [OmmaScore](https://github.com/evocaslab/ommascore) give its verdict on the dossier checks.
 - Layout: [ARCHITECTURE.md](https://github.com/evocaslab/tierline/blob/v0.3.0/ARCHITECTURE.md). Releasing: [docs/RELEASING.md](https://github.com/evocaslab/tierline/blob/v0.3.0/docs/RELEASING.md).
 - Needs (tools and network): [needs.yaml](https://github.com/evocaslab/tierline/blob/v0.3.0/needs.yaml).
 

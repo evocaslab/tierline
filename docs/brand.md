@@ -44,11 +44,14 @@ Declared in `brand/brand.yaml`, from the masters in `brand/masters/`; `build` wr
 | --- | --- | --- |
 | `opening` | opening the tool, once | the mark |
 | `loading` | loading, repeats | the mark |
-| `animated` | README and demo, repeats: tiers light in turn, then one check | the mark and name |
+| `animated` | the README logo, repeats every 8 s: the tiers light in turn, then rest | the mark and name |
 | `progress-passed` | checks passed (a real result only) | the check |
 | `progress-failed` | a check failed (a real result only) | the cross |
 
 The progress animations play on a fixed timeline: they do not follow the progress of a run.
+
+The README logo is `generated/animated.svg` itself, not a `<source>`: PyPI drops `<source>` elements, and the file
+guards its own motion with `prefers-reduced-motion`.
 
 ## Colour
 

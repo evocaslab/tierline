@@ -9,13 +9,13 @@
     },
     {
       "path": "generated/animated-dark.svg",
-      "bytes": 2713,
-      "sha256": "6790c7101ecfff7a6ab6ea4150830186ff331c783b5650a322d14485dbc2465f"
+      "bytes": 2315,
+      "sha256": "9fc6c80bb28299f62aa69e1449e81fa664f38fbaa1c92351d934080c1b1dcf33"
     },
     {
       "path": "generated/animated.svg",
-      "bytes": 2713,
-      "sha256": "62afd2d44fd51a9dbd603c4d8719a31f16ee9752d2edba3978df0637f857c1a9"
+      "bytes": 2315,
+      "sha256": "f773349f6e24d39e07b3a6b682ac53c7b257ce64ecea1669e523401164ed1426"
     },
     {
       "path": "generated/banner-dark.svg",

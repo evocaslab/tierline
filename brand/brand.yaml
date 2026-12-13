@@ -116,19 +116,17 @@ assets:
     path: masters/run.svg
     mono: false
     label: {en: Run}
-    note: {en: "README and demo: tiers light in turn, then one check."}
+    note: {en: "README and demo: the tiers light in turn, then rest."}
     animation:
-      duration: 2.8
+      duration: 8
       loop: true
       parts:
-        - {target: "#tier0", preset: fade, opacity: 0.2, start: 0.1, duration: 0.25}
-        - {target: "#tier1", preset: fade, opacity: 0.2, start: 0.4, duration: 0.25}
-        - {target: "#tier2", preset: fade, opacity: 0.2, start: 0.7, duration: 0.25}
-        - {target: "#tier0", preset: fade-out, start: 1.35, duration: 0.2}
-        - {target: "#tier1", preset: fade-out, start: 1.35, duration: 0.2}
-        - {target: "#tier2", preset: fade-out, start: 1.35, duration: 0.2}
-        - {target: "#check", preset: fade, start: 1.55, duration: 0.25}
-        - {target: "#check", preset: fade-out, start: 2.55, duration: 0.25}
+        - {target: "#tier0", preset: fade-out, opacity: 0.25, start: 0.2, duration: 0.3}
+        - {target: "#tier1", preset: fade-out, opacity: 0.25, start: 0.2, duration: 0.3}
+        - {target: "#tier2", preset: fade-out, opacity: 0.25, start: 0.2, duration: 0.3}
+        - {target: "#tier0", preset: fade, opacity: 0.25, start: 0.8, duration: 0.3}
+        - {target: "#tier1", preset: fade, opacity: 0.25, start: 1.2, duration: 0.3}
+        - {target: "#tier2", preset: fade, opacity: 0.25, start: 1.6, duration: 0.3}
   - id: progress-passed
     form: animated
     path: masters/motion.svg
