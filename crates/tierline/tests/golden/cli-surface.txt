@@ -1,0 +1,220 @@
+$ tierline --help
+tierline: check a repo's development-flow tiers, budgets and gate wiring
+
+Usage: tierline <COMMAND>
+
+Commands:
+  check          Check one repo against the development flow; exit 1 with one line per broken rule
+  init           Write the smallest setup that passes `check` into a git repository that has none of it
+  budget         Print the time limit of a tier, in seconds
+  placement      Print every `[placement."<action>"]` row of dev-flow.toml, one line per action
+  offline        Print `offline` of dev-flow.toml: true or false
+  prepare        Print the `prepare` command lines of dev-flow.toml, one per line
+  proof          Prove the flow is followed: six conditions, each ok, fail or unknown; exit 1 unless all are ok
+  stats          How often the repo releases and, with a ship log, how fast branches land
+  agent-help     Print one page for a coding agent: commands, flags, exit codes and the JSON shapes
+  time           Run a command and stop it, with all it started, over twice the tier's time limit (exit 124)
+  backlog-files  Fail on any backlog item file (docs/backlog/B-*.md), for a repo whose items live elsewhere
+  help           Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help     Print help
+  -V, --version  Print version
+
+$ tierline check --help
+Check one repo against the development flow; exit 1 with one line per broken rule
+
+Usage: tierline check [OPTIONS] [DIR]
+
+Arguments:
+  [DIR]  The checkout to check [default: .]
+
+Options:
+      --warn                           Print failures as warnings and exit 0
+      --kind <KIND>                    The repo kind, instead of what the repo says [default: ""]
+      --registry-kind <REGISTRY_KIND>  A registry's kind mark, for the release rules of a repo that names no kind [default: ""]
+      --base <BASE>                    A ref: judge the changelog entry of the changes since it [default: ""]
+      --required <REQUIRED>            A required check of the default branch (repeatable)
+      --required-file <REQUIRED_FILE>  A saved answer of GitHub's `repos/<owner>/<repo>/rules/branches/<branch>`, for the required checks
+      --json                           One JSON object per finding
+      --format <FORMAT>                Another output: `ommascore` prints one `check-result/1` record per rule [possible values: ommascore]
+      --subject <SUBJECT>              The subject of the records, instead of `origin`'s owner/name (or the folder name)
+  -h, --help                           Print help
+
+$ tierline init --help
+Write the smallest setup that passes `check` into a git repository that has none of it
+
+Usage: tierline init [OPTIONS] [DIR]
+
+Arguments:
+  [DIR]  The root of a git repository [default: .]
+
+Options:
+      --kind <KIND>  The repo kind. A deployed kind also needs a smoke recipe and a `deploy-*` tag, so it is set up by hand [default: tool] [possible values: tool, library, desktop-app, notes]
+  -h, --help         Print help
+
+$ tierline budget --help
+Print the time limit of a tier, in seconds
+
+Usage: tierline budget [OPTIONS] <TIER>
+
+Arguments:
+  <TIER>  commit (T0), landing (T2), release or nightly
+
+Options:
+      --dir <DIR>  The repo folder [default: .]
+      --json       One JSON object
+  -h, --help       Print help
+
+$ tierline placement --help
+Print every `[placement."<action>"]` row of dev-flow.toml, one line per action
+
+Usage: tierline placement [OPTIONS]
+
+Options:
+      --dir <DIR>  The repo folder [default: .]
+      --json       One JSON object
+  -h, --help       Print help
+
+$ tierline offline --help
+Print `offline` of dev-flow.toml: true or false
+
+Usage: tierline offline [OPTIONS]
+
+Options:
+      --dir <DIR>  The repo folder [default: .]
+      --json       One JSON object
+  -h, --help       Print help
+
+$ tierline prepare --help
+Print the `prepare` command lines of dev-flow.toml, one per line
+
+Usage: tierline prepare [OPTIONS]
+
+Options:
+      --dir <DIR>  The repo folder [default: .]
+      --json       One JSON object
+  -h, --help       Print help
+
+$ tierline proof --help
+Prove the flow is followed: six conditions, each ok, fail or unknown; exit 1 unless all are ok
+
+Usage: tierline proof [OPTIONS] [DIR]
+
+Arguments:
+  [DIR]  The checkout to prove [default: .]
+
+Options:
+      --nightly-runs <NIGHTLY_RUNS>  A saved `gh run list --event schedule --status completed --json conclusion,createdAt,event,workflowName`
+      --runs <RUNS>                  Timed runs, JSON lines with `ts`, `tier`, `run_s` and optionally `repo`
+      --name <NAME>                  The repo's name in the `--runs` rows; default: the folder's name
+      --json                         One JSON object per condition
+  -h, --help                         Print help
+
+$ tierline stats --help
+How often the repo releases and, with a ship log, how fast branches land
+
+Usage: tierline stats [OPTIONS] [DIR]
+
+Arguments:
+  [DIR]  The checkout whose tags and history are read [default: .]
+
+Options:
+      --log <LOG>      The ship log, JSON lines: one per landing attempt, with `ts` and `repo`
+      --repo <REPO>    Only the log rows of this repo
+      --since <SINCE>  Only what happened from this day on (YYYY-MM-DD, UTC)
+      --json           One JSON object
+  -h, --help           Print help
+
+$ tierline agent-help --help
+Print one page for a coding agent: commands, flags, exit codes and the JSON shapes
+
+Usage: tierline agent-help
+
+Options:
+  -h, --help  Print help
+
+$ tierline time --help
+Run a command and stop it, with all it started, over twice the tier's time limit (exit 124)
+
+Usage: tierline time [OPTIONS] --tier <TIER> -- <COMMAND>...
+
+Arguments:
+  <COMMAND>...  The command, after `--`
+
+Options:
+      --tier <TIER>  commit (T0), landing (T2), release or nightly
+      --dir <DIR>    The repo folder whose dev-flow.toml counts [default: .]
+  -h, --help         Print help
+
+$ tierline backlog-files --help
+Fail on any backlog item file (docs/backlog/B-*.md), for a repo whose items live elsewhere
+
+Usage: tierline backlog-files [OPTIONS] [FILES]...
+
+Arguments:
+  [FILES]...  Paths to check (the hook passes them)
+
+Options:
+      --staged  Also check the files staged in git
+  -h, --help    Print help
+
+$ tierline agent-help
+tierline: check a repository's development flow offline (gate tiers, time budgets, wiring).
+
+Commands
+  tierline init [DIR] [--kind tool|library|desktop-app|notes]
+      Write the smallest setup that passes check into the root of a git repository. Changes no file: when one is
+      there already it writes nothing and exits 1.
+  tierline check [DIR] [--json] [--warn] [--base REF] [--kind K] [--registry-kind K]
+                 [--required NAME]... [--required-file FILE] [--format ommascore [--subject NAME]]
+      One line per broken rule. --warn reports and exits 0. --base also asks for a changelog entry.
+      --format ommascore: one check-result/1 record per rule instead (not with --json), for `ommascore verdict`.
+  tierline budget TIER [--dir DIR] [--json]
+      The time limit of a tier in seconds. TIER: commit (T0), landing (T2), release or nightly.
+  tierline placement [--dir DIR] [--json]
+      Every [placement."ACTION"] row of dev-flow.toml, one line per action (needs-merged-tree, scope, cacheable-by).
+  tierline offline [--dir DIR] [--json]
+      true or false: whether commit and landing checks download nothing (false when not declared).
+  tierline prepare [--dir DIR] [--json]
+      The `prepare` command lines of dev-flow.toml, one per line. The release limit is `budget release`.
+  tierline time --tier TIER [--dir DIR] -- COMMAND...
+      Run COMMAND, warn over the limit, stop it and all it started past twice the limit; a stop names the slowest step.
+      With `load-fair = true` in dev-flow.toml (default false) a wall second counts as (cpus/load)^2 seconds, at least
+      0.25, while the load is above the CPU count; a stuck run still stops at 8x the limit in wall time.
+  tierline backlog-files [--staged] [FILE]...
+      Fail on backlog item files (docs/backlog/B-*.md).
+  tierline proof [DIR] [--nightly-runs FILE] [--runs FILE] [--name NAME] [--json]
+      Whether the flow is really followed: t0, t2, t4, release, model, time; one line each. Exit 1 unless all are ok.
+      --nightly-runs: saved `gh run list --event schedule --status completed --json conclusion,createdAt,event,workflowName`.
+      --runs: JSON lines with ts, tier, run_s and optionally repo. --name: this repo in those rows (the folder name).
+  tierline stats [DIR] [--log FILE] [--repo NAME] [--since YYYY-MM-DD] [--json]
+      Release and deploy tags per week; with a ship log (JSON lines; ts and repo required) landing speed per repo.
+
+Exit codes
+  0  ok
+  1  a rule is broken, a condition is not ok, a refused file, or a budget the repository may not set
+  2  wrong usage, or a folder, tool or file that cannot be read
+  time passes on the command's own exit code (128 + signal when it is killed); 124 when it was stopped over the
+  limit, 127 when it cannot be started.
+
+JSON (--json on check, budget, placement, offline, prepare, proof and stats; time and backlog-files have none)
+  check, proof: one object per rule or condition and line:
+         {"schema_version":1,"rule":"tiers","state":"ok","message":"..."}
+         state is ok, fail or unknown; unknown is not a pass.
+  budget: {"schema_version":1,"tier":"landing","seconds":180.0,"source":"..."}
+  placement: {"schema_version":1,"placement":{"lint":{"scope":"all","needs-merged-tree":true}}}; keys not set are absent.
+  offline: {"schema_version":1,"offline":true}; prepare: {"schema_version":1,"prepare":["cmd",...]}.
+  A refused dev-flow.toml: one `tierline: dev-flow.toml: ...` line on stderr, exit 1.
+  stats: one object: {"schema_version":1,"tags":[...],"repos":[...],"failed_stages":[...]}; repos only with --log.
+  A breaking change to a shape raises schema_version.
+
+check-result/1 (check --format ommascore): one object per rule and line:
+  {"subject":"owner/name","check":"dev-flow-tiers","checker":"tierline X.Y.Z","outcome":"pass","weight":50,
+   "confidence":100,"evidence":"..."}
+  outcome is pass, fail, unknown or n-a; unknown is not a pass. evidence is absent when there is nothing to say.
+
+Environment
+  TIERLINE_ATLAS_BIN names the atlas binary; empty means none.
+
+check, budget, backlog-files, proof and stats write nothing. Everything works offline.
