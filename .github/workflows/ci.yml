@@ -36,7 +36,7 @@ jobs:
         with:
           tool: just,cargo-deny
       # This repo's own development flow: by the pinned published version, then by the code under test.
-      - run: pipx run --spec evocaslab-tierline==0.2.1 tierline check .
+      - run: pipx run --spec evocaslab-tierline==0.3.0 tierline check .
       - run: cargo run --locked -p evocaslab-tierline -- check .
       - run: cargo test --workspace --locked
       - run: cargo deny check
