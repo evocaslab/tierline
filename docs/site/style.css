@@ -1,0 +1,140 @@
+:root {
+  color-scheme: light dark;
+  --paper: #f6f7fb;
+  --surface: #fff;
+  --sunken: #e4e7f2;
+  --ink: #14151f;
+  --muted: #545868;
+  --border: #7b7f92;
+  --link: #17584b;
+  --fail: #9c1c1c;
+  --unknown: #6e4b00;
+  --ok: #17584b;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #111219;
+    --surface: #1a1c26;
+    --sunken: #262938;
+    --ink: #eceef8;
+    --muted: #a9aec4;
+    --border: #878ca3;
+    --link: #a4ead4;
+    --fail: #ff9b9b;
+    --unknown: #ffc857;
+    --ok: #7fe0c2;
+  }
+}
+
+body {
+  margin: 0 auto;
+  max-width: 62rem;
+  padding: 1rem;
+  background: var(--paper);
+  color: var(--ink);
+  font: 1rem/1.55 Inter, system-ui, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+}
+
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+}
+
+header h1,
+header p {
+  margin: 0;
+}
+
+header p {
+  color: var(--muted);
+}
+
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-inline-start: auto;
+}
+
+a {
+  color: var(--link);
+}
+
+fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  margin-block: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--surface);
+}
+
+legend {
+  font-weight: 700;
+}
+
+label {
+  cursor: pointer;
+  padding-block: 0.2rem;
+}
+
+:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+pre {
+  overflow-x: auto;
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+  background: var(--sunken);
+  white-space: pre-wrap;
+}
+
+.scroll {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--surface);
+}
+
+th,
+td {
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--border);
+  text-align: start;
+  vertical-align: top;
+}
+
+.state {
+  font-weight: 700;
+}
+
+.fail {
+  color: var(--fail);
+}
+
+.unknown {
+  color: var(--unknown);
+}
+
+.ok {
+  color: var(--ok);
+}
+
+.na {
+  color: var(--muted);
+}
+
+.why {
+  display: block;
+  color: var(--ink);
+  font-weight: 400;
+}

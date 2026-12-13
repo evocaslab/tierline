@@ -41,8 +41,9 @@ One process: the `tierline` binary. No service, database or stored state.
 - `crates/tierline/`: the binary. `report.rs` (`proof` and `stats`: reads the installed hook, the record files and
   the clock), `commands.rs` (arguments), `init.rs` (writes a new setup from the templates in `init/`), `checkout.rs` (reads the repository, runs `git`, `just`
   and the atlas binary), `limited.rs` (a timed run in a session of its own), `tree.rs` (the processes below a child, tool
-  time limits), `output.rs`.
+  time limits), `output.rs`, `records.rs` (the findings as `check-result/1` records).
 - `crates/tierline/tests/`: a fixture repository that passes every rule; each test breaks one thing.
+- `docs/site/`: the static docs page. `data.js` holds recorded runs, written and compared by `tests/docs_site.rs`.
 
 ## Invariants
 

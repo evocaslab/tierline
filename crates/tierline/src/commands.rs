@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use clap::Args;
+use clap::{Args, ValueEnum};
 use serde::Serialize;
 use tierline_core::budget::{self, KILL_FACTOR};
 use tierline_core::check::{Finding, Options, State, check as run_rules, required_from_rules};
@@ -12,6 +12,7 @@ use tierline_core::flow;
 use crate::checkout::{Disk, flow_file, tool_timeout};
 use crate::limited;
 use crate::output;
+use crate::records;
 use crate::tree::output_within;
 
 /// The version of the `--json` shapes; a breaking change to one of them raises it.
@@ -68,6 +69,25 @@ pub(crate) struct CheckArgs {
     /// One JSON object per finding.
     #[arg(long)]
     json: bool,
+    /// Another output: `ommascore` prints one `check-result/1` record per rule.
+    #[arg(long, value_enum, conflicts_with = "json")]
+    format: Option<Format>,
+    /// The subject of the records, instead of `origin`'s owner/name (or the folder name).
+    #[arg(long, requires = "format", value_parser = not_blank)]
+    subject: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum Format {
+    Ommascore,
+}
+
+fn not_blank(text: &str) -> Result<String, &'static str> {
+    if text.trim().is_empty() {
+        Err("the subject is empty")
+    } else {
+        Ok(text.to_owned())
+    }
 }
 
 pub(crate) fn check(args: &CheckArgs) -> Result<ExitCode, Failure> {
@@ -94,9 +114,20 @@ pub(crate) fn check(args: &CheckArgs) -> Result<ExitCode, Failure> {
         base: args.base.clone(),
         required,
     };
-    let findings = run_rules(&Disk { root }, &options);
+    let disk = Disk { root };
+    let findings = run_rules(&disk, &options);
     let failed: Vec<&Finding> = findings.iter().filter(|f| f.state == State::Fail).collect();
-    if args.json {
+    if matches!(args.format, Some(Format::Ommascore)) {
+        let subject = args
+            .subject
+            .clone()
+            .unwrap_or_else(|| records::subject_of(&disk, &disk.root));
+        for record in records::records(&subject, &findings) {
+            let line = serde_json::to_string(&record)
+                .map_err(|error| Failure::usage(error.to_string()))?;
+            output::line(&line);
+        }
+    } else if args.json {
         for finding in &findings {
             let versioned = Versioned {
                 schema_version: SCHEMA_VERSION,

@@ -13,6 +13,8 @@
 
 [![CI](https://github.com/evocaslab/tierline/actions/workflows/ci.yml/badge.svg)](https://github.com/evocaslab/tierline/actions/workflows/ci.yml) [![pypi](https://img.shields.io/pypi/v/evocaslab-tierline)](https://pypi.org/project/evocaslab-tierline/) [![uses tierline](https://img.shields.io/badge/uses-tierline-2b5b84)](https://github.com/evocaslab/tierline) [![uses dossier](https://img.shields.io/badge/uses-dossier-2b5b84)](https://github.com/evocaslab/dossier) [![uses OmmaScore](https://raw.githubusercontent.com/evocaslab/ommascore/main/brand/badges/uses-ommascore.svg)](https://github.com/evocaslab/ommascore)
 
+[Docs: try the check in your browser](https://docs.evocaslab.com/tierline/)
+
 <!-- dossier:masthead:end -->
 
 A command-line check of a repository's development flow: tiers from the commit to the periodic run, their time
@@ -70,6 +72,7 @@ version of the binary that wrote them, so that version has to be on PyPI for the
 tierline init [DIR] [--kind K]         # the smallest setup that passes check, into a repository without one
 tierline check [DIR]                   # one line per broken rule, exit 1; --warn, --json
 tierline check --base origin/main --required-file rules.json   # also judge the changelog and the required checks
+tierline check --format ommascore      # one check-result/1 record per rule, for `ommascore verdict`
 tierline budget landing                # the tier's time limit in seconds (dev-flow.toml over the defaults)
 tierline placement [--dir D] [--json]  # the [placement."<action>"] rows of dev-flow.toml, one line per action
 tierline offline                       # true or false: dev-flow.toml's offline
@@ -97,6 +100,18 @@ The method behind the rules, what each command enforces, and the formats of the 
 
 Everything works offline. `--required-file` takes the JSON of GitHub's "rules for a branch", fetched by the caller.
 `TIERLINE_ATLAS_BIN` names the atlas binary.
+
+### A verdict over the flow and other checks
+
+`tierline check --format ommascore` (since the release after 0.3.0; until then run it from source) prints one
+[`check-result/1`](https://github.com/evocaslab/ommascore) record per rule, named `dev-flow-<rule>`, with the outcome
+`pass`, `fail`, `unknown` or `n-a`, weight 50 and confidence 100. The subject is `origin`'s `owner/name`, else the
+folder name; `--subject NAME` sets it. The exit code is that of a plain `check`. tierline does not judge the records:
+[OmmaScore](https://github.com/evocaslab/ommascore) does, together with those of any other checker of that subject.
+
+```bash
+tierline check --format ommascore . | ommascore verdict --policy strict@1
+```
 
 ## Use with AI agents
 
@@ -130,9 +145,13 @@ just release-check   # on a clean main: the tag equals the `version` in Cargo.to
 
 - PyPI and crates.io show `README.registry.md`, a generated copy of this file with absolute links. After editing this
   file or the version, rewrite it (the command is in `.pre-commit-config.yaml`, at the `dossier` hook).
+- The docs page is `docs/site/` (published by the `Pages` workflow on a merge to `main`; open it locally with
+  `python -m http.server -d docs/site`). It shows recorded runs in `data.js`, which a test compares with the program;
+  rewrite it with `TIERLINE_WRITE_DOCS=1 cargo test --locked -p evocaslab-tierline --test docs_site`.
 - Rules for changes: [AGENTS.md](AGENTS.md). The flow: [docs/dev-flow.md](docs/dev-flow.md).
 - The `uses` badges at the top are claims that dossier checks: each tool is run by a hook or the `ci` workflow, which
-  also has [OmmaScore](https://github.com/evocaslab/ommascore) give its verdict on the dossier checks.
+  also has [OmmaScore](https://github.com/evocaslab/ommascore) give its `strict@1` verdict on the flow and dossier
+  checks.
 - Layout: [ARCHITECTURE.md](ARCHITECTURE.md). Releasing: [docs/RELEASING.md](docs/RELEASING.md).
 - Needs (tools and network): [needs.yaml](needs.yaml).
 
