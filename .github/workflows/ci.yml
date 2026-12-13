@@ -38,6 +38,15 @@ jobs:
       # This repo's own development flow: by the pinned published version, then by the code under test.
       - run: pipx run --spec evocaslab-tierline==0.3.0 tierline check .
       - run: cargo run --locked -p evocaslab-tierline -- check .
+      # The repo's documents, judged by OmmaScore: dossier writes check-result/1 records and ommascore gives the
+      # verdict (the job fails on reject or undecidable).
+      # v0.1.1, pinned by commit.
+      - run: cargo install --locked --git https://github.com/evocaslab/ommascore --rev eac87550aa9b6ded14506a5bc92758661cb409d9 ommascore
+      - name: OmmaScore verdict on the dossier checks
+        shell: bash
+        run: >-
+          pipx run --spec git+https://github.com/evocaslab/dossier@e732239f7596f1b3ad710a985354e3768950e310 dossier check --format check-result
+          | ommascore verdict --policy standard@1
       - run: cargo test --workspace --locked
       - run: cargo deny check
 
