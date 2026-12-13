@@ -27,11 +27,13 @@ Plain, exact, short sentences. Name the rule, the tier and the file; say what to
 
 ## Mark
 
-A navy rounded tile with three chevrons pointing right, one per tier: a change passes each tier in turn. Teal, mint,
-amber; strokes of 7 units on a 64 unit grid (9 in the small mark). Files: `logo-mark.svg` (full colour), `logo-mark-mono.svg` (one colour, `currentColor`),
-`logo-full.svg` (lockup with the wordmark in Inter bold, lower case), `favicon.svg`.
+A staircase of three slanted columns on a navy rounded tile, one per tier, each higher than the one before, and a
+check over the low side: a change passes each gate in turn, then it is done. Teal, mint and pale mint columns, an amber
+check of 7 units on a 64 unit grid (9 in the small mark). Files: `logo-mark.svg` (full colour), `logo-mark-mono.svg`
+(one colour, `currentColor`, no tile), `logo-full.svg` (lockup with the wordmark in Inter bold, lower case),
+`favicon.svg`.
 
-- Clear space: one chevron spacing (about a quarter of the tile) on every side.
+- Clear space: about a quarter of the tile on every side.
 - Minimum size: mark 16 px, lockup 120 px wide.
 - Do not stretch, recolour, outline, add shadows or put the mark on a busy photo; on dark use the generated dark files.
 
@@ -42,11 +44,13 @@ Declared in `brand/brand.yaml`, from the masters in `brand/masters/`; `build` wr
 
 | Id | Use | Motion off shows |
 | --- | --- | --- |
-| `opening` | opening the tool, once | the mark |
-| `loading` | loading, repeats | the mark |
-| `animated` | the README logo, repeats every 8 s: the tiers light in turn, then rest | the mark and name |
-| `progress-passed` | checks passed (a real result only) | the check |
-| `progress-failed` | a check failed (a real result only) | the cross |
+| `opening` | opening the tool, once: gate by gate, then the check is drawn | the mark |
+| `loading` | loading, repeats; the check waits in the idle colour | the mark |
+| `animated` | the README logo, repeats every 8 s: gate by gate, then rest | the mark and name |
+| `progress-passed` | checks passed (a real result only): the columns light in turn, the check comes last | the columns and the check |
+| `progress-failed` | a check failed (a real result only): a cross takes the check's place | two lit columns, one idle, the cross |
+
+Gate by gate: a column rises into place, a gold cap flashes on its top, then the next one; the check comes last.
 
 The progress animations play on a fixed timeline: they do not follow the progress of a run.
 
@@ -60,8 +64,9 @@ Flat fills, no gradients. Contrast is checked for every declared pair at AA.
 | Role | Light | Dark | Use |
 | --- | --- | --- | --- |
 | mark-tile | `#14324A` | `#1B4160` | the mark's tile |
-| tier-first, tier-second, tier-third | `#4E9C8C`, `#7FE0C2`, `#FFC857` | same | the chevrons |
-| mark-idle | `#3A5A72` | `#4A6C86` | a tier not yet run, progress animations only |
+| tier-first, tier-second, tier-third | `#4E9C8C`, `#7FE0C2`, `#C4F1E3` | same | the columns |
+| mark-check | `#FFC857` | same | the check and the cap flash |
+| mark-idle | `#3A5A72` | `#4A6C86` | a tier not yet run, progress animations; the check while loading |
 | mark-fail | `#FF6B6B` | same | the cross, `progress-failed` only |
 | primary | `#1F6F5F` | `#7FE0C2` | buttons |
 | on-primary | `#FEFEFE` | `#0B2530` | text on the accent |

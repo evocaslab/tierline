@@ -597,6 +597,54 @@
     "tier-third": {
       "light": {
         "truecolor": {
+          "hex": "#C4F1E3",
+          "fg": "38;2;196;241;227",
+          "bg": "48;2;196;241;227"
+        },
+        "xterm256": {
+          "index": 195,
+          "hex": "#D7FFFF",
+          "fg": "38;5;195",
+          "bg": "48;5;195"
+        },
+        "ansi16": {
+          "index": 14,
+          "name": "bright-cyan",
+          "hex": "#00FFFF",
+          "fg": "96"
+        },
+        "contrast": {
+          "dark": 13.53,
+          "light": 1.23
+        }
+      },
+      "dark": {
+        "truecolor": {
+          "hex": "#C4F1E3",
+          "fg": "38;2;196;241;227",
+          "bg": "48;2;196;241;227"
+        },
+        "xterm256": {
+          "index": 195,
+          "hex": "#D7FFFF",
+          "fg": "38;5;195",
+          "bg": "48;5;195"
+        },
+        "ansi16": {
+          "index": 14,
+          "name": "bright-cyan",
+          "hex": "#00FFFF",
+          "fg": "96"
+        },
+        "contrast": {
+          "dark": 13.53,
+          "light": 1.23
+        }
+      }
+    },
+    "mark-check": {
+      "light": {
+        "truecolor": {
           "hex": "#FFC857",
           "fg": "38;2;255;200;87",
           "bg": "48;2;255;200;87"
