@@ -14,8 +14,8 @@ needs:
      why: every command is a recipe, check: command, fix: "just setup-just (or: bash scripts/setup/setup-just.sh)"}
   - {kind: tool, name: prek, contexts: [develop], level: required, why: runs the gate hooks (.pre-commit-config.yaml),
      check: command, fix: just setup-hooks}
-  - {kind: tool, name: gh, contexts: [develop, release], level: required,
-     why: "pull requests and issues", check: command,
+  - {kind: tool, name: gh, contexts: [develop, release, ci], level: required,
+     why: "pull requests and issues; the ci workflow reads the branch's required checks", check: command,
      fix: "install GitHub CLI, then: gh auth login && gh auth setup-git"}
   - {kind: tool, name: node, contexts: [develop], level: optional, fallback: skip the markdownlint hook locally,
      why: the markdownlint hook runs on Node, check: command, fix: install Node (fnm)}
@@ -31,7 +31,7 @@ needs:
      why: "advisories, licenses, bans and sources of the Rust dependencies (just q-deny)", check: command,
      fix: "cargo install --locked cargo-deny"}
   - {kind: tool, name: ommascore, contexts: [ci], level: required,
-     why: gives the verdict on the dossier check records in the ci workflow, check: command,
+     why: gives the verdict on the flow and dossier check records in the ci workflow, check: command,
      fix: "cargo install --locked --git https://github.com/evocaslab/ommascore --tag v0.1.1 ommascore"}
   - {kind: network, hosts: [pypi.org, files.pythonhosted.org, github.com, index.crates.io, static.crates.io],
      contexts: [develop, test, release], level: required,

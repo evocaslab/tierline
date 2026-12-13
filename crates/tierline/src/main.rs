@@ -5,6 +5,7 @@ mod commands;
 mod init;
 mod limited;
 mod output;
+mod records;
 mod report;
 mod tree;
 

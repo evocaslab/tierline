@@ -5,8 +5,9 @@ Commands
       Write the smallest setup that passes check into the root of a git repository. Changes no file: when one is
       there already it writes nothing and exits 1.
   tierline check [DIR] [--json] [--warn] [--base REF] [--kind K] [--registry-kind K]
-                 [--required NAME]... [--required-file FILE]
+                 [--required NAME]... [--required-file FILE] [--format ommascore [--subject NAME]]
       One line per broken rule. --warn reports and exits 0. --base also asks for a changelog entry.
+      --format ommascore: one check-result/1 record per rule instead (not with --json), for `ommascore verdict`.
   tierline budget TIER [--dir DIR] [--json]
       The time limit of a tier in seconds. TIER: commit (T0), landing (T2), release or nightly.
   tierline placement [--dir DIR] [--json]
@@ -43,6 +44,11 @@ JSON (--json on check, budget, placement, offline, prepare, proof and stats; tim
   A refused dev-flow.toml: one `tierline: dev-flow.toml: ...` line on stderr, exit 1.
   stats: one object: {"schema_version":1,"tags":[...],"repos":[...],"failed_stages":[...]}; repos only with --log.
   A breaking change to a shape raises schema_version.
+
+check-result/1 (check --format ommascore): one object per rule and line:
+  {"subject":"owner/name","check":"dev-flow-tiers","checker":"tierline X.Y.Z","outcome":"pass","weight":50,
+   "confidence":100,"evidence":"..."}
+  outcome is pass, fail, unknown or n-a; unknown is not a pass. evidence is absent when there is nothing to say.
 
 Environment
   TIERLINE_ATLAS_BIN names the atlas binary; empty means none.
