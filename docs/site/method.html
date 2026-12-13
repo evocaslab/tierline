@@ -1,0 +1,290 @@
+<!doctype html>
+<!-- Written by scripts/docs/site.py from docs/methodology/dev-flow.md; change that file and run `just docs-site`. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="The method tierline checks: short branches, checks in tiers, one build promoted by tag.">
+    <link rel="canonical" href="https://docs.evocaslab.com/tierline/method.html">
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="style.css">
+    <title>tierline: the development flow</title>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to the content</a>
+    <svg class="sprite" aria-hidden="true" focusable="false"><symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6c-2-1.5-5-2-8-1.5v14c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5v-14c-3-.5-6 0-8 1.5zM12 6v14"/></symbol><symbol id="i-bot" viewBox="0 0 24 24"><path d="M6 9h12v10H6zM12 9V5M10 13h.01M14 13h.01"/></symbol><symbol id="i-box" viewBox="0 0 24 24"><path d="M12 3l8 4v10l-8 4-8-4V7zM4 7l8 4 8-4M12 11v10"/></symbol><symbol id="i-break" viewBox="0 0 24 24"><path d="M13 3L5 13h6l-1 8 8-10h-6z"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="M5 13l4 4 10-10"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 7v5l3 2"/></symbol><symbol id="i-code" viewBox="0 0 24 24"><path d="M9 7l-5 5 5 5M15 7l5 5-5 5"/></symbol><symbol id="i-cross" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol><symbol id="i-dash" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol><symbol id="i-desktop" viewBox="0 0 24 24"><path d="M3 5h18v11H3zM9 20h6M12 16v4"/></symbol><symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol><symbol id="i-globe" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M3 12h18M12 3c4 4 4 14 0 18c-4-4-4-14 0-18"/></symbol><symbol id="i-hook" viewBox="0 0 24 24"><path d="M13 4v10a4 4 0 0 1-8 0v-2M13 4h4"/></symbol><symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 4l9 5-9 5-9-5zM3 14l9 5 9-5"/></symbol><symbol id="i-library" viewBox="0 0 24 24"><path d="M5 4v16M10 4v16M14 5l5 14"/></symbol><symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></symbol><symbol id="i-notes" viewBox="0 0 24 24"><path d="M7 3h7l4 4v14H7zM14 3v4h4M10 12h5M10 16h5"/></symbol><symbol id="i-page" viewBox="0 0 24 24"><path d="M5 4h14v16H5zM5 9h14"/></symbol><symbol id="i-phone" viewBox="0 0 24 24"><path d="M8 3h8v18H8zM11 18h2"/></symbol><symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></symbol><symbol id="i-question" viewBox="0 0 24 24"><path d="M9 9a3 3 0 1 1 4 2.8c-.8.3-1 .9-1 1.7M12 18h.01"/></symbol><symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 4l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/></symbol><symbol id="i-tag" viewBox="0 0 24 24"><path d="M4 12V4h8l8 8-8 8zM8 8h.01"/></symbol><symbol id="i-terminal" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM7 9l3 3-3 3M13 15h4"/></symbol><symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"/></symbol><symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4l9 16H3zM12 10v4M12 17h.01"/></symbol></svg>
+    <header>
+      <img src="logo.svg" alt="" width="56" height="56">
+      <p class="brand"><a href="index.html">tierline</a> <span>Every gate tier wired, timed and checked.</span></p>
+      <nav aria-label="Site">
+        <ul>
+        <li><a href="index.html"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-play"/></svg>Try it</a></li>
+        <li><a href="start.html"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-download"/></svg>Get started</a></li>
+        <li><a href="method.html" aria-current="page"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-book"/></svg>The method</a></li>
+        <li><a href="tiers.html"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-layers"/></svg>Gate tiers</a></li>
+        <li><a href="https://github.com/evocaslab/tierline"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-code"/></svg>Source</a></li>
+        </ul>
+      </nav>
+    </header>
+    <main id="main" tabindex="-1">
+<h1>The development flow tierline checks</h1>
+<figure class="diagram"><picture><source media="(max-width: 40rem)" srcset="diagrams/dev-flow-tall.svg"><img src="diagrams/dev-flow.svg" alt="This repository's flow: a work item is branched, passes T0 at commit, T1 at push and the T2 landing gate, and reaches main. From main, T3 runs after the merge, T4 runs periodically and files new work, and a tag releases."></picture><figcaption>The flow of this repository, generated from its Atlas model in docs/architecture/dev-flow/. <a href="diagrams/dev-flow.svg">Open the diagram alone</a>.</figcaption></figure>
+<p>One flow for a small team: short branches off a trunk that is always releasable, checks in tiers, one build promoted by
+tag. This page is the method; <a href="tiers.html">gate-tiers.md</a> says what belongs in each tier. The last column of every
+table here names what the tool enforces; &quot;not enforced&quot; means it is on you.</p>
+<pre tabindex="0"><code class="language-text">item -&gt; short branch -&gt; T0 commit -&gt; T1 push -&gt; T2 landing gate -&gt; main (always releasable)
+main -&gt; T3 after merge (full end-to-end) -&gt; one build, stamped -&gt; release gate on that build -&gt; tag -&gt; deploy
+T4 periodic on main -&gt; files work items; a red one blocks a release, not a landing
+</code></pre>
+<h2 id="rules"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-list"/></svg>Rules</h2>
+<div class="scroll" tabindex="0" role="group" aria-label="Table"><table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>Why</th>
+<th>Enforced by</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Work on a branch, merge to the trunk within a day or two</td>
+<td>small batches conflict less and are easier to review</td>
+<td>not enforced</td>
+</tr>
+<tr>
+<td>Gate the branch merged with the trunk, not the branch alone</td>
+<td>two green branches can be red together</td>
+<td>not enforced</td>
+</tr>
+<tr>
+<td>The trunk is always releasable; unfinished work sits behind a flag</td>
+<td>a release never waits for a clean-up</td>
+<td>not enforced</td>
+</tr>
+<tr>
+<td>Build once; promote the same build; roll back by deploying the previous tag</td>
+<td>what was tested is what runs</td>
+<td><code>check</code> asks a deployed repository for <code>deploy-*</code> tags and release and smoke recipes</td>
+</tr>
+<tr>
+<td>A failed check is fixed at its cause, never skipped</td>
+<td>a skipped check stops meaning anything</td>
+<td><code>check</code> (<code>wiring</code>) refuses a hook or CI job that runs the check with <code>--warn</code> or <code>SKIP</code></td>
+</tr>
+<tr>
+<td>Every tier exists or says &quot;none&quot;</td>
+<td>a tier that is silently missing protects nothing</td>
+<td><code>check</code> (<code>tiers</code>)</td>
+</tr>
+<tr>
+<td>The flow is followed, not only declared</td>
+<td>configuration that is not installed does nothing</td>
+<td><code>proof</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>A separate staging environment is worth its upkeep only when the production-like run cannot be had otherwise: data
+migrations that cannot be rehearsed on a copy, integrations with no test mode, or users who must accept a change before
+it goes live. Not enforced.</p>
+<h2 id="time-budgets"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-clock"/></svg>Time budgets</h2>
+<div class="scroll" tabindex="0" role="group" aria-label="Table"><table>
+<thead>
+<tr>
+<th>Tier</th>
+<th>Default limit</th>
+<th>Change it with</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>commit (T0)</td>
+<td>15 s</td>
+<td><code>[budgets] commit</code> (only tighter) or <code>[[override]]</code></td>
+</tr>
+<tr>
+<td>landing (T2)</td>
+<td>180 s</td>
+<td><code>[budgets] landing</code> or <code>[[override]]</code></td>
+</tr>
+<tr>
+<td>release</td>
+<td>1800 s</td>
+<td><code>[budgets] release</code> or <code>[[override]]</code></td>
+</tr>
+<tr>
+<td>nightly (T4)</td>
+<td>7200 s</td>
+<td><code>[budgets] nightly</code> or <code>[[override]]</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><code>budget</code> prints the limit that applies. <code>time --tier TIER -- CMD</code> runs a command, warns over the limit and stops it,
+with everything it started, past twice the limit (exit 124). <code>proof</code> (<code>time</code>) judges recorded commit and landing runs of
+the last 7 days: the median must be within the limit and the 90th percentile within twice the limit. <code>time</code> does not
+record runs itself; the caller's wrapper does.</p>
+<h2 id="dev-flowtoml"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-code"/></svg><code>dev-flow.toml</code></h2>
+<p>At the repository root. A file that is wrong is refused with one line; the built-in values are never used instead.</p>
+<pre tabindex="0"><code class="language-toml">kind = &quot;web-app&quot;          # desktop-app, library, tool, bot, client-app, static-site, web-app or notes
+tool = &quot;0.3.0&quot;            # the pinned tierline version of the hook and the CI job
+
+[tiers]                   # T0 to T4: one line of text each, for people
+T0 = &quot;git commit&quot;
+T2 = &quot;just q-check&quot;
+
+[budgets]                 # seconds; only tighter than the defaults
+commit = 10
+
+[[override]]              # a looser limit needs a reason
+tier = &quot;landing&quot;
+limit = 300
+reason = &quot;the integration tests need a database container&quot;
+
+[diagram]                 # optional
+current-by = &quot;model-current&quot; # a hook that fails when the model is out of date
+</code></pre>
+<p><code>check</code> (<code>diagram</code>) asks the model to be no older than the hooks and workflows, by commit dates. A commit that only
+moves pins does not count: an action's SHA or version tag with its version comment (<code>uses:</code>), a hook <code>rev</code>, and the
+versions in <code>additional_dependencies</code>. A change of the model that is staged counts as newer than every commit, so the
+commit that changes the flow can carry it. A repo whose hooks
+change often and whose model is generated or compared by its own hook names that hook in <code>current-by</code>: the hook must
+exist in a commit or landing stage, and the dates are then not compared.</p>
+<p>The keys <code>prepare</code>, <code>offline</code> and <code>[placement.&lt;action&gt;]</code> are optional. <code>check</code> only checks their shape; the commands
+<code>prepare</code>, <code>offline</code> and <code>placement</code> print them for the scripts that run the flow.
+<code>check</code> (<code>agents</code>) asks for a repo kind (<code>--kind</code>, else this file, else a <code>dev-flow: &lt;kind&gt;</code> line in <code>AGENTS.md</code>) and
+asks <code>AGENTS.md</code> to link the flow.</p>
+<p><code>tierline init</code> writes a first version of all of this into a repository that has none of it.</p>
+<h2 id="proving-the-flow"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-check"/></svg>Proving the flow</h2>
+<p><code>tierline proof</code> answers six questions from the checkout and the records you pass. Each is <code>ok</code>, <code>fail</code> or <code>unknown</code>,
+and <code>unknown</code> is not a pass.</p>
+<div class="scroll" tabindex="0" role="group" aria-label="Table"><table>
+<thead>
+<tr>
+<th>Condition</th>
+<th><code>ok</code> means</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>t0</code></td>
+<td>commit-stage hooks are configured; the installed pre-commit hook is executable and runs <code>hook-impl</code></td>
+</tr>
+<tr>
+<td><code>t2</code></td>
+<td><code>just q-check</code> exists</td>
+</tr>
+<tr>
+<td><code>t4</code></td>
+<td>every daily workflow named &quot;nightly&quot; has a green scheduled run no older than 36 hours (<code>--nightly-runs</code>)</td>
+</tr>
+<tr>
+<td><code>release</code></td>
+<td><code>just release</code> runs the gate before anything else, or there is no release recipe and no release tag</td>
+</tr>
+<tr>
+<td><code>model</code></td>
+<td><code>AGENTS.md</code> links a <code>dev-flow.md</code> page of the repository that exists, and <code>docs/architecture/dev-flow/atlas.yaml</code> exists</td>
+</tr>
+<tr>
+<td><code>time</code></td>
+<td>commit and landing each have 5 or more runs in 7 days, within budget, and no row is unreadable (<code>--runs</code>)</td>
+</tr>
+</tbody>
+</table></div>
+<p>The readings of scripts are narrow on purpose; what they cannot follow is not <code>ok</code>.</p>
+<ul>
+<li><code>t0</code>: the folder is the top of its clone. The hook is the shim of <code>prek</code> (its last command is <code>hook-impl</code>) or the
+template of <code>pre-commit</code>, with no <code>exit 0</code> in it.</li>
+<li><code>release</code>: the gate is <code>just q-check</code>, <code>just q-gate-cached</code>, <code>just q-passed</code> or <code>gate*.sh passed</code>. It is the first
+dependency of the <code>release</code> recipe, or its first command, or the first command of the script the recipe runs first.
+Only comments, <code>set</code>, plain variable assignments and <code>cd</code> may stand before it. In a script, <code>set -e</code> must be on
+before the call. The call may end in <code>|| exit</code> with a status from 1 to 255 or <code>$?</code>, and nothing else.</li>
+<li><code>release</code> without a recipe: a shallow clone, or one set not to fetch tags, is <code>unknown</code>.</li>
+<li><code>model</code>: a link to a page outside the repository is <code>unknown</code>.</li>
+<li><code>t4</code>: only runs with <code>event</code> equal to <code>schedule</code> count; a record without <code>event</code> is <code>unknown</code>.</li>
+</ul>
+<p>The tool reads no network. Save the nightly's runs first and pass the file:</p>
+<pre tabindex="0"><code class="language-bash">gh run list --workflow nightly --event schedule --status completed --json conclusion,createdAt,event,workflowName &gt; nightly.json
+</code></pre>
+<p><code>--runs</code> takes JSON lines, one per timed run: <code>ts</code> (ISO 8601), <code>tier</code> (<code>commit</code> or <code>landing</code>), <code>run_s</code> (seconds) and
+optionally <code>repo</code>; a row that names another repository is not counted. A broken line, a row without <code>tier</code>, and a row
+of the tier without a readable past <code>ts</code> or a <code>run_s</code> of 0 or more make <code>time</code> <code>unknown</code>.</p>
+<h2 id="measuring-speed"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-clock"/></svg>Measuring speed</h2>
+<p><code>tierline stats</code> counts release (<code>v*</code>) and deploy (<code>deploy-*</code>) tags per week. With <code>--log</code> it also reads a ship log:
+JSON lines, one per attempt to land a branch.</p>
+<div class="scroll" tabindex="0" role="group" aria-label="Table"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ts</code></td>
+<td>required; the attempt's end, ISO 8601</td>
+</tr>
+<tr>
+<td><code>repo</code></td>
+<td>required; the repository's name</td>
+</tr>
+<tr>
+<td><code>branch</code></td>
+<td>the branch; attempts of one branch are one piece of work until it ships, then the name starts anew</td>
+</tr>
+<tr>
+<td><code>shipped</code></td>
+<td><code>true</code> when this attempt landed it</td>
+</tr>
+<tr>
+<td><code>total_s</code></td>
+<td>seconds of the attempt</td>
+</tr>
+<tr>
+<td><code>lander_s</code></td>
+<td>seconds it waited for the landing lane</td>
+</tr>
+<tr>
+<td><code>gate_s</code></td>
+<td>seconds of the gate run</td>
+</tr>
+<tr>
+<td><code>failed_stage</code></td>
+<td>where it stopped; <code>merge</code>, <code>land</code> and <code>held</code> count as congestion, the rest as the branch's own</td>
+</tr>
+<tr>
+<td><code>gated_twice</code></td>
+<td><code>true</code> when one attempt ran the gate twice</td>
+</tr>
+<tr>
+<td><code>tree</code></td>
+<td>the git tree that landed, to find the branch's last commit</td>
+</tr>
+</tbody>
+</table></div>
+<p>It reports attempts, failures, median and 90th percentile minutes to land, lane minutes, waiting, and the minutes from
+the last commit to the landing. The history of other repositories is not read, so those last columns are <code>n/a</code> for them.
+A number that needs a field which one attempt of the repository lacks (or gives as negative) is <code>n/a</code> (<code>null</code> in JSON),
+never 0.
+These are local measures of delivery speed, not the DORA metrics, though they answer related questions.</p>
+<h2 id="sources"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-book"/></svg>Sources</h2>
+<p>The flow and its limits are a house method built on published practice; the numbers in the tables are defaults chosen
+for a small team, not research results. Pages read 2026-12-06:</p>
+<ul>
+<li>DORA: <a href="https://dora.dev/capabilities/trunk-based-development/">trunk-based development</a>,
+<a href="https://dora.dev/capabilities/working-in-small-batches/">working in small batches</a>,
+<a href="https://dora.dev/capabilities/continuous-delivery/">continuous delivery</a>,
+<a href="https://dora.dev/guides/dora-metrics/">software delivery metrics</a>.</li>
+<li><a href="https://trunkbaseddevelopment.com/">Trunk Based Development</a>: short-lived branches and feature flags.</li>
+<li>Martin Fowler: <a href="https://martinfowler.com/bliki/DeploymentPipeline.html">Deployment Pipeline</a>,
+<a href="https://martinfowler.com/articles/feature-toggles.html">Feature Toggles</a>.</li>
+<li><a href="https://sre.google/workbook/canarying-releases/">Canarying releases</a>, Google SRE Workbook.</li>
+<li><a href="https://12factor.net/dev-prod-parity">Dev/prod parity</a>, The Twelve-Factor App.</li>
+</ul>
+    </main>
+    <footer>
+      <p>MIT or Apache-2.0. <a href="https://github.com/evocaslab/tierline/blob/main/CHANGELOG.md">Changelog</a></p>
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- The tierline mark. It draws its three chevrons once, about 1.5 s; with reduced motion it is still. -->
+  <style>
+    @media (prefers-reduced-motion: no-preference) {
+      path { stroke-dasharray: 41; animation: draw 0.5s ease-out both; }
+      path:nth-of-type(2) { animation-delay: 0.45s; }
+      path:nth-of-type(3) { animation-delay: 0.9s; }
+    }
+    @keyframes draw {
+      from { stroke-dashoffset: 41; opacity: 0; }
+      1% { opacity: 1; }
+      to { stroke-dashoffset: 0; }
+    }
+  </style>
+  <rect width="64" height="64" rx="14" fill="#14324A"/>
+  <g fill="none" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke="#4E9C8C" d="M10 18l14 14-14 14"/>
+    <path stroke="#7FE0C2" d="M25 18l14 14-14 14"/>
+    <path stroke="#FFC857" d="M40 18l14 14-14 14"/>
+  </g>
+</svg>

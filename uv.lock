@@ -9,6 +9,7 @@ exclude-newer-span = "P7D"
 [manifest.dependency-groups]
 dev = [
     { name = "basedpyright", specifier = ">=1.37.4" },
+    { name = "markdown-it-py", specifier = ">=4" },
     { name = "prek", specifier = ">=0.6.0" },
     { name = "pydantic", specifier = ">=2.14.4" },
     { name = "pytest", specifier = ">=9.2.0" },

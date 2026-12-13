@@ -29,6 +29,32 @@ const KIND_NOTES = {
 const WORDS = { fail: "fails", unknown: "unknown", ok: "passes", "n.a.": "does not apply" };
 const RANK = ["n.a.", "ok", "unknown", "fail"];
 
+const KIND_ICONS = {
+  tool: "terminal",
+  library: "library",
+  "desktop-app": "desktop",
+  notes: "notes",
+  "web-app": "globe",
+  bot: "bot",
+  "client-app": "phone",
+  "static-site": "page",
+};
+const BREAK_ICONS = { nothing: "check", "no-hook": "hook", warn: "warn", tier: "layers", release: "tag", model: "trash" };
+const STATE_ICONS = { fail: "cross", unknown: "question", ok: "check", "n.a.": "dash" };
+
+// A drawing from the page's own set. It is decoration: the words beside it say the same.
+function icon(name) {
+  const space = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(space, "svg");
+  svg.setAttribute("class", "icon");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("focusable", "false");
+  const use = document.createElementNS(space, "use");
+  use.setAttribute("href", `#i-${name}`);
+  svg.append(use);
+  return svg;
+}
+
 function element(name, text, className) {
   const node = document.createElement(name);
   node.textContent = text;
@@ -38,7 +64,7 @@ function element(name, text, className) {
   return node;
 }
 
-function choices(box, name, options) {
+function choices(box, name, icons, options) {
   for (const [value, text] of options) {
     const input = document.createElement("input");
     input.type = "radio";
@@ -46,7 +72,7 @@ function choices(box, name, options) {
     input.value = value;
     input.checked = value === options[0][0];
     const label = document.createElement("label");
-    label.append(input, ` ${text}`);
+    label.append(input, icon(icons[value]), text);
     box.append(label);
   }
 }
@@ -60,6 +86,7 @@ function ruleRow([rule, asks], findings) {
   const result = element("td", WORDS[state], `state ${state === "n.a." ? "na" : state}`);
   // What a passing rule says (a kind, a version) explains nothing here.
   const messages = own.filter((finding) => state !== "ok" && finding.state === state && finding.message);
+  result.prepend(icon(STATE_ICONS[state]), " ");
   for (const { message } of messages) {
     result.append(element("span", message, "why"));
   }
@@ -79,8 +106,13 @@ function show() {
   document.querySelector("#rules").replaceChildren(...RULES.map((rule) => ruleRow(rule, run.findings)));
 }
 
-choices(document.querySelector("#kinds"), "kind", data.kinds.map(({ kind }) => [kind, kind]));
-choices(document.querySelector("#breaks"), "break", data.breaks.map(({ id, label }) => [id, label]));
+choices(document.querySelector("#kinds"), "kind", KIND_ICONS, data.kinds.map(({ kind }) => [kind, kind]));
+choices(
+  document.querySelector("#breaks"),
+  "break",
+  BREAK_ICONS,
+  data.breaks.map(({ id, label }) => [id, label]),
+);
 for (const cell of document.querySelectorAll("[data-budget]")) {
   cell.textContent = `${data.budgets[cell.dataset.budget]} s`;
 }
