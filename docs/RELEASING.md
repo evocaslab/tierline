@@ -43,6 +43,24 @@ the secret and revoke the token:
 gh secret delete CARGO_REGISTRY_TOKEN --env crates-io --repo evocaslab/tierline
 ```
 
+## Which number to bump
+
+[Semantic Versioning 2.0.0](https://semver.org/). Public surface: the CLI (commands, flags, exit codes, `--json`
+shapes), the `tierline.toml` and `dev-flow.toml` formats, and the Rust API of the two crates. A change in what a limit
+or a check counts is a change of behaviour, so it counts as breaking.
+
+| Change | Before 1.0 | From 1.0 |
+| --- | --- | --- |
+| Breaks something in the public surface | minor (0.3.x to 0.4.0) | major |
+| New feature, nothing breaks | patch | minor |
+| Fix, nothing breaks | patch | patch |
+
+The `CHANGELOG.md` section of a release groups its entries under the [Keep a Changelog](https://keepachangelog.com/)
+headings `### Added`, `### Changed`, `### Fixed` and `### Removed`. When a release is breaking, a line starting with
+`Breaking:` under the version says what stops working and what to do. Sections up to 0.3.0 keep their older form.
+
+Pick the number by hand from this table: nothing checks it yet beyond `scripts/release/versions.sh`.
+
 ## Each release
 
 1. On a branch, bump `[workspace.package] version` and the `tierline_core` version in `Cargo.toml`, run
