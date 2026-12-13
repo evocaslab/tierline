@@ -25,7 +25,7 @@ pub const KINDS: [&str; 8] = [
 pub const BUDGETS: [&str; 4] = ["commit", "landing", "release", "nightly"];
 
 const TIERS: [&str; 5] = ["T0", "T1", "T2", "T3", "T4"];
-const KEYS: [&str; 9] = [
+const KEYS: [&str; 10] = [
     "kind",
     "tool",
     "tiers",
@@ -35,6 +35,7 @@ const KEYS: [&str; 9] = [
     "offline",
     "placement",
     "diagram",
+    "load-fair",
 ];
 const OVERRIDE_KEYS: [&str; 3] = ["tier", "limit", "reason"];
 const PLACEMENT_KEYS: [&str; 3] = ["needs-merged-tree", "scope", "cacheable-by"];
@@ -68,6 +69,8 @@ pub struct FlowFile {
     pub diagram_current_by: String,
     /// `offline`: commit and landing checks download nothing; `false` when not declared.
     pub offline: bool,
+    /// `load-fair`: `time` counts a second of a loaded machine for less; `false` when not declared.
+    pub load_fair: bool,
     /// The `prepare` command lines, in file order.
     pub prepare: Vec<String>,
     /// The `[placement."<action>"]` rows by action name.
@@ -247,8 +250,10 @@ pub fn parse(content: &str) -> Result<FlowFile, FlowError> {
     let empty = Value::Table(Table::new());
     let tiers = table(data.get("tiers").unwrap_or(&empty), "tiers", &TIERS)?;
     let budget_table = table(data.get("budgets").unwrap_or(&empty), "budgets", &BUDGETS)?;
-    if data.get("offline").is_some_and(|v| !v.is_bool()) {
-        return invalid("offline must be true or false");
+    for key in ["offline", "load-fair"] {
+        if data.get(key).is_some_and(|v| !v.is_bool()) {
+            return invalid(format!("{key} must be true or false"));
+        }
     }
     for (name, value) in tiers {
         text(value, &format!("tiers.{name}"))?;
@@ -295,6 +300,10 @@ pub fn parse(content: &str) -> Result<FlowFile, FlowError> {
             .get("offline")
             .and_then(Value::as_bool)
             .unwrap_or(false),
+        load_fair: data
+            .get("load-fair")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
         prepare,
         placement,
     })
@@ -331,6 +340,12 @@ mod tests {
         assert_eq!(file.budgets.get("commit"), Some(&10.0));
         assert_eq!(file.overrides.get("landing"), Some(&300.0));
         assert_eq!(file.diagram_current_by, "model");
+        assert!(!file.load_fair);
+        assert!(
+            parse("kind = \"tool\"\nload-fair = true\n")
+                .unwrap()
+                .load_fair
+        );
     }
 
     #[test]
@@ -354,6 +369,7 @@ mod tests {
             ("[tiers]\nT9 = \"x\"", "tiers has unknown keys: T9"),
             ("[budgets]\nx = 1", "budgets has unknown keys: x"),
             ("offline = 1", "offline must be true or false"),
+            ("load-fair = 1", "load-fair must be true or false"),
             ("[tiers]\nT0 = \" \"", "tiers.T0 must be a non-empty string"),
             (
                 "[budgets]\ncommit = true",

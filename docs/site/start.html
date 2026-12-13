@@ -123,6 +123,16 @@ tierline agent-help                    # one page for agents: commands, exit cod
 <a href="method.html">the development flow</a> and <a href="tiers.html">the gate tiers</a>.</p>
 <p>Everything works offline. <code>--required-file</code> takes the JSON of GitHub's &quot;rules for a branch&quot;, fetched by the caller.
 <code>TIERLINE_ATLAS_BIN</code> names the atlas binary.</p>
+<h3 id="time-limits-on-a-loaded-machine">Time limits on a loaded machine</h3>
+<p><code>load-fair = true</code> in <code>dev-flow.toml</code> (default <code>false</code>; since the release after 0.3.0, and 0.3.0 itself refuses the key)
+makes <code>tierline time</code> count load-fair. While the 1-minute load is above the CPU count, a wall second counts as
+<code>(cpus / load)^2</code> seconds, never less than 0.25. The warning and the stop (twice the limit) then go by the counted
+seconds, so a stuck run is still stopped at 8 times the limit in wall time. The messages name both the wall and the
+counted (&quot;fair&quot;) seconds; when the load cannot be read, wall seconds are counted and the message says so. The limits
+themselves do not change.</p>
+<p>A time-limit stop, with or without <code>load-fair</code>, names the step that ran longest (from the process table; <code>unknown</code>
+where there is none) and reminds you that a gate which already passed on this tree needs no second run: carry the PASS
+record and re-ship.</p>
 <h3 id="a-verdict-over-the-flow-and-other-checks">A verdict over the flow and other checks</h3>
 <p><code>tierline check --format ommascore</code> (since the release after 0.3.0; until then run it from source) prints one
 <a href="https://github.com/evocaslab/ommascore"><code>check-result/1</code></a> record per rule, named <code>dev-flow-&lt;rule&gt;</code>, with the outcome

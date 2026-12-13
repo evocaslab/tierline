@@ -5,6 +5,24 @@ use crate::flow::{BUDGETS, FlowFile};
 /// A run over this many times its limit is stopped.
 pub const KILL_FACTOR: f64 = 2.0;
 
+/// With `load-fair`, a run is stopped at this many times its limit in wall time, whatever the load.
+pub const STUCK_FACTOR: f64 = 8.0;
+
+/// The least a wall second counts for with `load-fair`: with it, [`KILL_FACTOR`] counted limits are never more
+/// than [`STUCK_FACTOR`] limits of wall time.
+pub const FAIR_FLOOR: f64 = KILL_FACTOR / STUCK_FACTOR;
+
+/// How many seconds one wall second counts for with `load-fair`: `(cpus / load)^2` and at least [`FAIR_FLOOR`] on a
+/// machine whose load is above its CPU count, else 1.
+#[must_use]
+pub fn fair_share(load: f64, cpus: f64) -> f64 {
+    if cpus > 0.0 && load > cpus {
+        (cpus / load).powi(2).max(FAIR_FLOOR)
+    } else {
+        1.0
+    }
+}
+
 /// Where a limit comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Source {
@@ -133,6 +151,25 @@ mod tests {
             why,
             "dev-flow.toml: budgets.commit = 20 is looser than the shared 15 s: use [[override]] with a reason"
         );
+    }
+
+    #[test]
+    fn a_loaded_second_counts_for_less_down_to_the_floor() {
+        for (load, cpus, share) in [
+            (0.0, 32.0, 1.0),
+            (32.0, 32.0, 1.0),
+            (40.0, 32.0, 0.64),
+            (48.0, 32.0, 4.0 / 9.0),
+            (64.0, 32.0, 0.25),
+            (500.0, 32.0, 0.25),
+            (f64::INFINITY, 32.0, 0.25),
+            (f64::NAN, 32.0, 1.0),
+            (8.0, 0.0, 1.0),
+        ] {
+            let got = fair_share(load, cpus);
+            assert!((got - share).abs() < 1e-9, "{load} on {cpus}: {got}");
+        }
+        assert!((KILL_FACTOR / FAIR_FLOOR - STUCK_FACTOR).abs() < 1e-9);
     }
 
     #[test]

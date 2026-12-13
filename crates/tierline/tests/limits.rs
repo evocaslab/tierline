@@ -200,6 +200,98 @@ fn time_warns_over_the_limit() {
     assert!(lines(&done.stderr)[0].starts_with("warning: over the commit time limit of 0.8 s"));
 }
 
+/// A repo with a commit limit, `load-fair` as given.
+fn limited_repo(limit: &str, load_fair: bool) -> Fixture {
+    let repo = Fixture::empty();
+    repo.write(
+        "dev-flow.toml",
+        &format!("kind = \"tool\"\nload-fair = {load_fair}\n[budgets]\ncommit = {limit}\n"),
+    );
+    repo
+}
+
+/// `time` of `script` with a fake `"<load> <cpus>"` reading: the exit code, the wall time and stderr as one text.
+fn under_load(repo: &Fixture, load: &str, script: &str) -> (Option<i32>, Duration, String) {
+    let started = Instant::now();
+    let done = repo.run_with(
+        &["time", "--tier", "commit", "--", "sh", "-c", script],
+        &[("TIERLINE_LOAD", load), ("TIERLINE_GRACE", "0.2")],
+    );
+    (
+        done.status.code(),
+        started.elapsed(),
+        lines(&done.stderr).join("\n"),
+    )
+}
+
+#[test]
+fn without_load_fair_the_load_changes_nothing() {
+    let (code, took, said) = under_load(&limited_repo("0.3", false), "1000 1", "sleep 30");
+    assert_eq!(code, Some(124), "{said}");
+    assert!(took < Duration::from_secs(10), "{took:?}");
+    assert!(said.contains("s counted)"), "{said}");
+    assert!(!said.contains("fair"), "{said}");
+}
+
+#[test]
+fn load_fair_counts_a_wall_second_by_the_load() {
+    let repo = limited_repo("0.6", true);
+    // at most one load per CPU: wall seconds, so twice the limit stops it
+    let (code, _, said) = under_load(&repo, "4 4", "sleep 30");
+    assert_eq!(code, Some(124), "{said}");
+    assert!(said.contains("s wall, "), "{said}");
+    // (4 / 5.66)^2 = 0.5: over the limit, under twice it
+    let (code, _, said) = under_load(&repo, "5.66 4", "sleep 1.5");
+    assert_eq!(code, Some(0), "{said}");
+    assert!(
+        said.starts_with("warning: over the commit time limit of 0.6 s ("),
+        "{said}"
+    );
+    assert!(said.contains("s wall, "), "{said}");
+    assert!(said.ends_with("s fair counted)"), "{said}");
+    // (4 / 8)^2 = 0.25: within the limit although the wall time is over it
+    let (code, _, said) = under_load(&repo, "8 4", "sleep 1.5");
+    assert_eq!(code, Some(0), "{said}");
+    assert!(
+        said.starts_with("note: within the commit time limit"),
+        "{said}"
+    );
+}
+
+#[test]
+fn a_stuck_run_is_stopped_at_eight_limits_of_wall_time() {
+    // without the floor a second would count for a millionth
+    let (code, took, said) = under_load(&limited_repo("0.3", true), "1000 1", "sleep 30; true");
+    assert_eq!(code, Some(124), "{said}");
+    assert!(took >= Duration::from_millis(2400), "{took:?}");
+    assert!(took < Duration::from_secs(10), "{took:?}");
+    assert!(said.contains("s fair counted)"), "{said}");
+}
+
+#[test]
+fn a_stop_names_the_slowest_step_and_what_to_do_with_a_pass() {
+    if !cfg!(target_os = "linux") {
+        return;
+    }
+    let (code, _, said) = under_load(&limited_repo("0.8", true), "1 4", "sleep 30; true");
+    assert_eq!(code, Some(124), "{said}");
+    assert!(said.contains("slowest step: sleep 30 ("), "{said}");
+    assert!(
+        said.contains("carry the PASS record: re-ship without rerunning the gate"),
+        "{said}"
+    );
+}
+
+#[test]
+fn an_unreadable_load_counts_wall_seconds_and_says_so() {
+    let (code, _, said) = under_load(&limited_repo("0.3", true), "none", "sleep 30");
+    assert_eq!(code, Some(124), "{said}");
+    assert!(
+        said.contains("load unknown: wall seconds counted"),
+        "{said}"
+    );
+}
+
 #[test]
 fn backlog_files_fail_when_listed_or_staged() {
     let repo = Fixture::empty();

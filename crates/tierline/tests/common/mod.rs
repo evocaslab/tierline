@@ -232,6 +232,14 @@ impl Fixture {
         self.command(args).output().unwrap()
     }
 
+    /// [`Self::run`] with extra environment variables.
+    pub fn run_with(&self, args: &[&str], envs: &[(&str, &str)]) -> Output {
+        self.command(args)
+            .envs(envs.iter().copied())
+            .output()
+            .unwrap()
+    }
+
     /// The failure lines of `check` with a base and the required check, and its exit code.
     pub fn check(&self) -> (Vec<String>, i32) {
         let done = self.run(&["check", "--base", "HEAD", "--required", "dev-flow"]);
