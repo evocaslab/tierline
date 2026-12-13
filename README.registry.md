@@ -14,6 +14,8 @@
 
 [![CI](https://github.com/evocaslab/tierline/actions/workflows/ci.yml/badge.svg)](https://github.com/evocaslab/tierline/actions/workflows/ci.yml) [![pypi](https://img.shields.io/pypi/v/evocaslab-tierline)](https://pypi.org/project/evocaslab-tierline/) [![uses tierline](https://img.shields.io/badge/uses-tierline-2b5b84)](https://github.com/evocaslab/tierline) [![uses dossier](https://img.shields.io/badge/uses-dossier-2b5b84)](https://github.com/evocaslab/dossier) [![uses OmmaScore](https://raw.githubusercontent.com/evocaslab/ommascore/main/brand/badges/uses-ommascore.svg)](https://github.com/evocaslab/ommascore)
 
+[Docs: try the check in your browser](https://docs.evocaslab.com/tierline/)
+
 <!-- dossier:masthead:end -->
 
 A command-line check of a repository's development flow: tiers from the commit to the periodic run, their time
@@ -144,6 +146,9 @@ just release-check   # on a clean main: the tag equals the `version` in Cargo.to
 
 - PyPI and crates.io show `README.registry.md`, a generated copy of this file with absolute links. After editing this
   file or the version, rewrite it (the command is in `.pre-commit-config.yaml`, at the `dossier` hook).
+- The docs page is `docs/site/` (published by the `Pages` workflow on a merge to `main`; open it locally with
+  `python -m http.server -d docs/site`). It shows recorded runs in `data.js`, which a test compares with the program;
+  rewrite it with `TIERLINE_WRITE_DOCS=1 cargo test --locked -p evocaslab-tierline --test docs_site`.
 - Rules for changes: [AGENTS.md](https://github.com/evocaslab/tierline/blob/v0.3.0/AGENTS.md). The flow: [docs/dev-flow.md](https://github.com/evocaslab/tierline/blob/v0.3.0/docs/dev-flow.md).
 - The `uses` badges at the top are claims that dossier checks: each tool is run by a hook or the `ci` workflow, which
   also has [OmmaScore](https://github.com/evocaslab/ommascore) give its `strict@1` verdict on the flow and dossier

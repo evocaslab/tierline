@@ -34,5 +34,7 @@ masthead:
   repo: evocaslab/tierline
   registry: pypi:evocaslab-tierline
   badges: [ci, version]
+  links:
+    - {text: "Docs: try the check in your browser", url: "https://docs.evocaslab.com/tierline/"}
   # "uses X" badges: dossier refuses one for a checker no hook or workflow here runs.
   uses: [tierline, dossier, ommascore]
