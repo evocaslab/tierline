@@ -1,0 +1,6 @@
+id: t2
+kind: component
+name: "T2 landing gate"
+tags: [tier, final]
+lane: Land
+description: "just q-check on the merged tree."

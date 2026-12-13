@@ -1,0 +1,6 @@
+id: t0
+kind: component
+name: "T0 commit"
+tags: [tier, initial]
+lane: Commit
+description: "The pre-commit hooks. Blocks the commit."

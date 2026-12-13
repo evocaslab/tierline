@@ -35,9 +35,29 @@ repos:
         pass_filenames: false
 ```
 
+## Start a repository
+
+`tierline init` writes the smallest setup that passes `tierline check` into a git repository:
+
+```bash
+git init -b main demo && cd demo
+tierline init                 # --kind tool (default), library, desktop-app or notes
+prek install                  # or: pre-commit install
+git add -A && git commit -m "chore: set up the development flow"
+tierline check                # prints no broken rule, exit 0
+```
+
+It writes `AGENTS.md`, `dev-flow.toml`, `.pre-commit-config.yaml` (the `dev-flow` hook), a `justfile` with the landing
+gate `q-check` and a `release` recipe, `.github/workflows/dev-flow.yml`, `docs/dev-flow.md` and a small model in
+`docs/architecture/dev-flow/`. It needs `just` and `git`. It changes no file: when one of these (or a `Justfile`,
+`.justfile` or `.pre-commit-config.yml`) is there, it lists them and writes nothing. The hook and the workflow pin the
+version of the binary that wrote them, so that version has to be on PyPI for them to install. The deployed kinds
+(`web-app`, `bot`, `client-app`, `static-site`) need a smoke recipe and a `deploy-*` tag, and are set up by hand.
+
 ## Use
 
 ```bash
+tierline init [DIR] [--kind K]         # the smallest setup that passes check, into a repository without one
 tierline check [DIR]                   # one line per broken rule, exit 1; --warn, --json
 tierline check --base origin/main --required-file rules.json   # also judge the changelog and the required checks
 tierline budget landing                # the tier's time limit in seconds (dev-flow.toml over the defaults)

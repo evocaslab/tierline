@@ -2,6 +2,7 @@
 
 mod checkout;
 mod commands;
+mod init;
 mod limited;
 mod output;
 mod report;
@@ -24,6 +25,8 @@ struct Cli {
 enum Command {
     /// Check one repo against the development flow; exit 1 with one line per broken rule.
     Check(commands::CheckArgs),
+    /// Write the smallest setup that passes `check` into a git repository that has none of it.
+    Init(init::InitArgs),
     /// Print the time limit of a tier, in seconds.
     Budget {
         /// commit (T0), landing (T2), release or nightly.
@@ -100,6 +103,7 @@ enum Command {
 fn main() -> ExitCode {
     let done = match Cli::parse().command {
         Command::Check(args) => commands::check(&args),
+        Command::Init(args) => init::init(&args),
         Command::Proof(args) => report::proof(&args),
         Command::Stats(args) => report::stats(&args),
         Command::AgentHelp => Ok(commands::agent_help()),

@@ -71,8 +71,12 @@ commit that changes the flow can carry it. A repo whose hooks
 change often and whose model is generated or compared by its own hook names that hook in `current-by`: the hook must
 exist in a commit or landing stage, and the dates are then not compared.
 
-The keys `prepare`, `offline` and `[placement.<action>]` are accepted and shape-checked, and no command reads them.
-`check` (`agents`) asks `AGENTS.md` and this file to name the same kind and `AGENTS.md` to link the flow.
+The keys `prepare`, `offline` and `[placement.<action>]` are optional. `check` only checks their shape; the commands
+`prepare`, `offline` and `placement` print them for the scripts that run the flow.
+`check` (`agents`) asks for a repo kind (`--kind`, else this file, else a `dev-flow: <kind>` line in `AGENTS.md`) and
+asks `AGENTS.md` to link the flow.
+
+`tierline init` writes a first version of all of this into a repository that has none of it.
 
 ## Proving the flow
 

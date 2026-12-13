@@ -1,0 +1,6 @@
+id: dev-flow
+title: "Commit to landing: the tiers that run"
+include: ["kind = component"]
+style: flow
+direction: LR
+legend: true

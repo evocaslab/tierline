@@ -1,6 +1,9 @@
 tierline: check a repository's development flow offline (gate tiers, time budgets, wiring).
 
 Commands
+  tierline init [DIR] [--kind tool|library|desktop-app|notes]
+      Write the smallest setup that passes check into the root of a git repository. Changes no file: when one is
+      there already it writes nothing and exits 1.
   tierline check [DIR] [--json] [--warn] [--base REF] [--kind K] [--registry-kind K]
                  [--required NAME]... [--required-file FILE]
       One line per broken rule. --warn reports and exits 0. --base also asks for a changelog entry.

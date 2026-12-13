@@ -1,0 +1,20 @@
+# The development-flow check. The history is needed to tell whether the flow's model is current.
+name: dev-flow
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  dev-flow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      # `check` reads the justfile with `just`.
+      - run: pipx install rust-just==1.59.0
+      - run: pipx run --spec evocaslab-tierline==@VERSION@ tierline check .
