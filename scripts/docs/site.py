@@ -26,6 +26,7 @@ from typing import Annotated, Final
 
 import typer
 from markdown_it import MarkdownIt
+from markdown_it.renderer import RendererHTML
 from markdown_it.token import Token
 
 ROOT: Final = Path(__file__).resolve().parents[2]
@@ -227,7 +228,7 @@ def markdown(text: str, source: str) -> str:
     parser = MarkdownIt("commonmark", {"html": False}).enable("table")
     tokens = parser.parse(text)
     decorate(tokens, source)
-    html = parser.renderer.render(tokens, parser.options, {})
+    html = RendererHTML().render(tokens, parser.options, {})
     # A wide table or code block scrolls by itself and takes the keyboard focus, so it can be scrolled without a mouse.
     html = html.replace("<table>", '<div class="scroll" tabindex="0" role="group" aria-label="Table"><table>')
     html = html.replace("</table>", "</table></div>")
@@ -254,7 +255,7 @@ def sprite() -> str:
 
 
 def menu(current: Page) -> str:
-    items = []
+    items = list[str]()
     for page in PAGES:
         here = ' aria-current="page"' if page == current else ""
         items.append(f'        <li><a href="{page.file}"{here}>{icon(page.icon)}{page.menu}</a></li>')
