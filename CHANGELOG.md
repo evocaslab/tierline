@@ -2,6 +2,21 @@
 
 Released versions. What is not released yet is in `docs/changelog/`, one file per landed branch.
 
+## [0.3.1] - 2026-12-14
+
+### Added
+
+- `load-fair = true` in `dev-flow.toml` (default `false`) makes `tierline time` count load-fair seconds on a machine
+  loaded above its CPU count. 0.3.0 refuses the key. A time-limit stop names the slowest step.
+- `tierline check --format ommascore [--subject NAME]` prints one `check-result/1` record per rule, for
+  `ommascore verdict`.
+
+### Changed
+
+- New mark, three slanted columns with a check, replaces the three chevrons. The README logo is animated, on GitHub,
+  PyPI and crates.io, and the README shows "uses" badges.
+- The docs site has a menu and pages: try the check, get started, the method and the gate tiers.
+
 ## [0.3.0] - 2026-12-13
 
 The first publication of 0.2.1 failed (a transient signing-service error in its PyPI step), so this release was
