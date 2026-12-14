@@ -45,7 +45,7 @@ build-provenance attestations.</p>
         name: dev-flow
         language: python
         entry: tierline check
-        additional_dependencies: [&quot;evocaslab-tierline==0.3.0&quot;]
+        additional_dependencies: [&quot;evocaslab-tierline==0.3.1&quot;]
         pass_filenames: false
 </code></pre>
 <h2 id="start-a-repository"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-spark"/></svg>Start a repository</h2>
@@ -124,7 +124,7 @@ tierline agent-help                    # one page for agents: commands, exit cod
 <p>Everything works offline. <code>--required-file</code> takes the JSON of GitHub's &quot;rules for a branch&quot;, fetched by the caller.
 <code>TIERLINE_ATLAS_BIN</code> names the atlas binary.</p>
 <h3 id="time-limits-on-a-loaded-machine">Time limits on a loaded machine</h3>
-<p><code>load-fair = true</code> in <code>dev-flow.toml</code> (default <code>false</code>; since the release after 0.3.0, and 0.3.0 itself refuses the key)
+<p><code>load-fair = true</code> in <code>dev-flow.toml</code> (default <code>false</code>; since 0.3.1, and 0.3.0 refuses the key)
 makes <code>tierline time</code> count load-fair. While the 1-minute load is above the CPU count, a wall second counts as
 <code>(cpus / load)^2</code> seconds, never less than 0.25. The warning and the stop (twice the limit) then go by the counted
 seconds, so a stuck run is still stopped at 8 times the limit in wall time. The messages name both the wall and the
@@ -134,7 +134,7 @@ themselves do not change.</p>
 where there is none) and reminds you that a gate which already passed on this tree needs no second run: carry the PASS
 record and re-ship.</p>
 <h3 id="a-verdict-over-the-flow-and-other-checks">A verdict over the flow and other checks</h3>
-<p><code>tierline check --format ommascore</code> (since the release after 0.3.0; until then run it from source) prints one
+<p><code>tierline check --format ommascore</code> (since 0.3.1) prints one
 <a href="https://github.com/evocaslab/ommascore"><code>check-result/1</code></a> record per rule, named <code>dev-flow-&lt;rule&gt;</code>, with the outcome
 <code>pass</code>, <code>fail</code>, <code>unknown</code> or <code>n-a</code>, weight 50 and confidence 100. The subject is <code>origin</code>'s <code>owner/name</code>, else the
 folder name; <code>--subject NAME</code> sets it. The exit code is that of a plain <code>check</code>. tierline does not judge the records:

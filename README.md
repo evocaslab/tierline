@@ -43,7 +43,7 @@ repos:
         name: dev-flow
         language: python
         entry: tierline check
-        additional_dependencies: ["evocaslab-tierline==0.3.0"]
+        additional_dependencies: ["evocaslab-tierline==0.3.1"]
         pass_filenames: false
 ```
 
@@ -103,7 +103,7 @@ Everything works offline. `--required-file` takes the JSON of GitHub's "rules fo
 
 ### Time limits on a loaded machine
 
-`load-fair = true` in `dev-flow.toml` (default `false`; since the release after 0.3.0, and 0.3.0 itself refuses the key)
+`load-fair = true` in `dev-flow.toml` (default `false`; since 0.3.1, and 0.3.0 refuses the key)
 makes `tierline time` count load-fair. While the 1-minute load is above the CPU count, a wall second counts as
 `(cpus / load)^2` seconds, never less than 0.25. The warning and the stop (twice the limit) then go by the counted
 seconds, so a stuck run is still stopped at 8 times the limit in wall time. The messages name both the wall and the
@@ -116,7 +116,7 @@ record and re-ship.
 
 ### A verdict over the flow and other checks
 
-`tierline check --format ommascore` (since the release after 0.3.0; until then run it from source) prints one
+`tierline check --format ommascore` (since 0.3.1) prints one
 [`check-result/1`](https://github.com/evocaslab/ommascore) record per rule, named `dev-flow-<rule>`, with the outcome
 `pass`, `fail`, `unknown` or `n-a`, weight 50 and confidence 100. The subject is `origin`'s `owner/name`, else the
 folder name; `--subject NAME` sets it. The exit code is that of a plain `check`. tierline does not judge the records:
