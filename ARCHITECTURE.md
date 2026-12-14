@@ -1,11 +1,12 @@
 # Architecture
 
-Reviewed against the code on 2026-12-13.
+Reviewed against the code on 2026-12-14.
 
 `tierline` is a command-line program. A developer or a CI job runs it in a repository to check the development flow:
 the tiers, their time budgets and the gate wiring. It works offline; `check`, `budget`, `backlog-files`, `proof` and
 `stats` write nothing to the repository, `init` adds the files of a new setup and changes none, and `time` runs the
-command it is given.
+command it is given. When asked, `time` also reads the caller's log files and queue folders to leave waits out of the
+counted seconds, and writes a result file.
 
 ## Context
 
@@ -37,11 +38,12 @@ One process: the `tierline` binary. No service, database or stored state.
     holds the conditions of `tierline proof`, `check/script.rs` what can be shown from a script or a hook.
   - `text.rs` writes out control characters of text that came from a repository or a log.
   - `flow.rs` reads and validates `dev-flow.toml`; `budget.rs` gives the time limits and the weight of a loaded second;
-    `steps.rs` names the running steps from a process table; `backlog.rs` picks item files.
+    `steps.rs` names the running steps from a process table and says when a queued run only waits; `backlog.rs` picks
+    item files.
   - `stats.rs` turns tags, a ship log and git history into the speed report; `time.rs` reads dates and timestamps.
 - `crates/tierline/`: the binary. `report.rs` (`proof` and `stats`: reads the installed hook, the record files and
   the clock), `commands.rs` (arguments), `init.rs` (writes a new setup from the templates in `init/`), `checkout.rs` (reads the repository, runs `git`, `just`
-  and the atlas binary), `limited.rs` (a timed run in a session of its own), `load.rs` (the machine's load and CPU count), `tree.rs` (the processes below a child, tool
+  and the atlas binary), `limited.rs` (a timed run in a session of its own), `load.rs` (the machine's load and CPU count), `waits.rs` (the wait markers of logs and the queue tickets), `tree.rs` (the processes below a child, tool
   time limits), `output.rs`, `records.rs` (the findings as `check-result/1` records).
 - `crates/tierline/tests/`: a fixture repository that passes every rule; each test breaks one thing.
 - `docs/site/`: the static docs site, committed. `scripts/docs/site.py` writes its pages from `docs/site-src/`, the

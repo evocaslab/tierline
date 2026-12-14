@@ -14,6 +14,7 @@ use crate::limited;
 use crate::output;
 use crate::records;
 use crate::tree::output_within;
+use crate::waits::Waits;
 
 /// The version of the `--json` shapes; a breaking change to one of them raises it.
 pub(crate) const SCHEMA_VERSION: u32 = 1;
@@ -82,9 +83,9 @@ enum Format {
     Ommascore,
 }
 
-fn not_blank(text: &str) -> Result<String, &'static str> {
+pub(crate) fn not_blank(text: &str) -> Result<String, &'static str> {
     if text.trim().is_empty() {
-        Err("the subject is empty")
+        Err("the text is empty")
     } else {
         Ok(text.to_owned())
     }
@@ -270,24 +271,77 @@ pub(crate) fn agent_help() -> ExitCode {
     ExitCode::SUCCESS
 }
 
-pub(crate) fn time(tier: &str, dir: &Path, command: &[String]) -> Result<ExitCode, Failure> {
+#[derive(Debug, Args)]
+pub(crate) struct TimeArgs {
+    /// commit (T0), landing (T2), release or nightly.
+    #[arg(long)]
+    tier: String,
+    /// The repo folder whose dev-flow.toml counts.
+    #[arg(long, default_value = ".")]
+    dir: PathBuf,
+    #[command(flatten)]
+    waits: Waits,
+    /// Write one JSON object about the finished run to this file: `run_s` (the counted seconds), `wall_s`,
+    /// `waited_s`, `stopped` and `slowest_step`.
+    #[arg(long, value_name = "FILE")]
+    result: Option<PathBuf>,
+    /// The command, after `--`.
+    #[arg(last = true, required = true)]
+    command: Vec<String>,
+}
+
+/// The `--result` file of a finished run; a write that fails is said and changes no exit code.
+fn write_result(path: &Path, tier: &str, done: &limited::Done) {
+    let slowest = done
+        .slowest
+        .as_ref()
+        .map(|(step, seconds)| serde_json::json!({"name": step, "seconds": seconds}));
+    let object = serde_json::json!({
+        "schema_version": SCHEMA_VERSION,
+        "tier": tier,
+        "run_s": done.counted,
+        "wall_s": done.wall,
+        "waited_s": done.waited,
+        "stopped": done.stopped,
+        "slowest_step": slowest,
+    });
+    if let Err(error) = std::fs::write(path, format!("{object}\n")) {
+        output::error(&format!(
+            "tierline: --result {}: {error}",
+            tierline_core::text::printable(&path.display().to_string())
+        ));
+    }
+}
+
+pub(crate) fn time(args: &TimeArgs) -> Result<ExitCode, Failure> {
     let Limit {
         name,
         seconds: limit,
         source,
         load_fair,
-    } = limit_of(tier, dir)?;
-    let done = limited::run(command, limit * KILL_FACTOR, load_fair)?;
+    } = limit_of(&args.tier, &args.dir)?;
+    let done = limited::run(&args.command, limit * KILL_FACTOR, load_fair, &args.waits)?;
+    if let Some(path) = &args.result {
+        write_result(path, name, &done);
+    }
     let took = done.took.as_secs_f64();
-    let (wall, fair) = (done.wall, done.counted);
+    let (wall, counted, waited) = (done.wall, done.counted, done.waited);
     let unknown = if done.load_unknown {
         ", load unknown: wall seconds counted"
     } else {
         ""
     };
-    let both = format!("{wall:.1} s wall, {fair:.1} s fair counted{unknown}");
+    // whether the counted seconds can differ from the wall seconds, so that the messages name both
+    let detailed = load_fair || args.waits.given();
+    let left_out = if args.waits.given() {
+        format!("{waited:.1} s waited, ")
+    } else {
+        String::new()
+    };
+    let fair = if load_fair { "fair " } else { "" };
+    let both = format!("{wall:.1} s wall, {left_out}{counted:.1} s {fair}counted{unknown}");
     if done.stopped {
-        let counted = if load_fair {
+        let counted = if detailed {
             both
         } else {
             format!("{took:.0} s counted")
@@ -303,15 +357,20 @@ pub(crate) fn time(tier: &str, dir: &Path, command: &[String]) -> Result<ExitCod
             tierline_core::text::printable(&slowest),
             source.name()
         ));
-    } else if load_fair && fair > limit {
+    } else if detailed && counted > limit {
         output::error(&format!(
             "warning: over the {name} time limit of {limit} s ({both})"
         ));
-    } else if load_fair && wall > limit {
+    } else if detailed && wall > limit {
+        let why = if waited > 0.0 {
+            "without its waits"
+        } else {
+            "under load"
+        };
         output::error(&format!(
-            "note: within the {name} time limit of {limit} s under load ({both})"
+            "note: within the {name} time limit of {limit} s {why} ({both})"
         ));
-    } else if !load_fair && took > limit {
+    } else if !detailed && took > limit {
         output::error(&format!(
             "warning: over the {name} time limit of {limit} s ({took:.1} s)"
         ));

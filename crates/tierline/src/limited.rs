@@ -9,6 +9,7 @@ use tierline_core::budget::fair_share;
 use crate::commands::Failure;
 use crate::load;
 use crate::tree::{seconds_from_env, steps_of};
+use crate::waits::Waits;
 
 /// The exit code of a stopped run, as `timeout(1)` uses it.
 const STOPPED_CODE: u8 = 124;
@@ -27,28 +28,49 @@ pub(crate) struct Done {
     pub took: Duration,
     /// Wall time until the command ended or was to be stopped.
     pub wall: f64,
-    /// The seconds counted against the limit: `wall`, or less on a loaded machine with `load-fair`.
+    /// The seconds counted against the limit: `wall`, less the waits, and less on a loaded machine with `load-fair`.
     pub counted: f64,
+    /// The wall seconds the run waited.
+    pub waited: f64,
     /// `load-fair` was asked for and the load could not be read, at least once.
     pub load_unknown: bool,
-    /// The step that ran longest and its wall seconds; only kept for a stopped run.
+    /// The step that ran longest and its wall seconds.
     pub slowest: Option<(String, f64)>,
 }
 
 /// The time a run has used, sample by sample.
-#[derive(Default)]
-struct Clock {
+struct Clock<'a> {
     load_fair: bool,
+    waits: &'a Waits,
     share: f64,
     wall: f64,
     counted: f64,
+    waited: f64,
     load_unknown: bool,
-    /// When the load and the steps were last looked at, in wall seconds.
+    /// When the load and the steps were last looked at, in wall seconds, and what was counted then.
     looked: f64,
+    counted_then: f64,
     steps: BTreeMap<String, f64>,
 }
 
-impl Clock {
+impl<'a> Clock<'a> {
+    fn new(load_fair: bool, waits: &'a Waits) -> Self {
+        let mut clock = Self {
+            load_fair,
+            waits,
+            share: 1.0,
+            wall: 0.0,
+            counted: 0.0,
+            waited: 0.0,
+            load_unknown: false,
+            looked: 0.0,
+            counted_then: 0.0,
+            steps: BTreeMap::new(),
+        };
+        clock.load();
+        clock
+    }
+
     fn load(&mut self) {
         self.share = 1.0;
         if self.load_fair {
@@ -65,33 +87,53 @@ impl Clock {
         self.wall = wall;
     }
 
-    /// Give the time since the last look to the steps running now, and read the load again.
+    /// Give the time since the last look to the steps running now, or take it off the count when the run waits now;
+    /// then read the load again.
     fn look(&mut self, child: &std::process::Child) {
         let spent = self.wall - self.looked;
         self.looked = self.wall;
-        for name in steps_of(child) {
-            *self.steps.entry(name).or_default() += spent;
+        match steps_of(child, &self.waits.queued()) {
+            Some(names) if !self.waits.open_in_a_log() => {
+                for name in names {
+                    *self.steps.entry(name).or_default() += spent;
+                }
+            }
+            _ => {
+                self.waited += spent;
+                self.counted = self.counted_then;
+            }
         }
+        self.counted_then = self.counted;
         self.load();
     }
 
-    fn slowest(self) -> Option<(String, f64)> {
-        self.steps.into_iter().max_by(|a, b| a.1.total_cmp(&b.1))
+    fn done(self, code: u8, stopped: bool, took: Duration) -> Done {
+        Done {
+            code,
+            stopped,
+            took,
+            wall: self.wall,
+            counted: self.counted,
+            waited: self.waited,
+            load_unknown: self.load_unknown,
+            slowest: self.steps.into_iter().max_by(|a, b| a.1.total_cmp(&b.1)),
+        }
     }
 }
 
 /// Run `argv`, stopping it once more than `kill_after` seconds are counted. With `load_fair` a second of a loaded
-/// machine counts for less ([`fair_share`]).
-pub(crate) fn run(argv: &[String], kill_after: f64, load_fair: bool) -> Result<Done, Failure> {
+/// machine counts for less ([`fair_share`]), and what `waits` calls a wait counts for nothing.
+pub(crate) fn run(
+    argv: &[String],
+    kill_after: f64,
+    load_fair: bool,
+    waits: &Waits,
+) -> Result<Done, Failure> {
     let Some((program, rest)) = argv.split_first() else {
         return Err(Failure::usage("no command after `--`"));
     };
     let signals = platform::Signals::watch()?;
-    let mut clock = Clock {
-        load_fair,
-        ..Clock::default()
-    };
-    clock.load();
+    let mut clock = Clock::new(load_fair, waits);
     let mut command: Command = platform::command(program, rest)?;
     let started = Instant::now();
     let mut child = command.spawn().map_err(|error| Failure {
@@ -106,33 +148,17 @@ pub(crate) fn run(argv: &[String], kill_after: f64, load_fair: bool) -> Result<D
         let ended = child.try_wait().map_err(cannot_wait)?;
         clock.advance(started.elapsed().as_secs_f64());
         if let Some(status) = ended {
-            return Ok(Done {
-                code: code_of(status),
-                stopped: false,
-                took: started.elapsed(),
-                wall: clock.wall,
-                counted: clock.counted,
-                load_unknown: clock.load_unknown,
-                slowest: None,
-            });
+            return Ok(clock.done(code_of(status), false, started.elapsed()));
         }
         signals.forward(&child);
-        let over = clock.counted > kill_after;
-        if over || clock.wall - clock.looked >= SAMPLE.as_secs_f64() {
+        if clock.counted > kill_after || clock.wall - clock.looked >= SAMPLE.as_secs_f64() {
             clock.look(&child);
         }
-        if over {
+        // a look can find that the run waits, and take the time since the last one off again
+        if clock.counted > kill_after {
             let grace = seconds_from_env("TIERLINE_GRACE", GRACE);
             platform::stop(&mut child, grace).map_err(cannot_wait)?;
-            return Ok(Done {
-                code: STOPPED_CODE,
-                stopped: true,
-                took: started.elapsed(),
-                wall: clock.wall,
-                counted: clock.counted,
-                load_unknown: clock.load_unknown,
-                slowest: clock.slowest(),
-            });
+            return Ok(clock.done(STOPPED_CODE, true, started.elapsed()));
         }
         std::thread::sleep(POLL);
     }

@@ -133,6 +133,28 @@ themselves do not change.</p>
 <p>A time-limit stop, with or without <code>load-fair</code>, names the step that ran longest (from the process table; <code>unknown</code>
 where there is none) and reminds you that a gate which already passed on this tree needs no second run: carry the PASS
 record and re-ship.</p>
+<h3 id="waits-that-do-not-count">Waits that do not count</h3>
+<p>A run that waits for its turn (a lock, a seat, a queue) is not slow. <code>tierline time</code> leaves waits out of the counted
+seconds only when told how to see them:</p>
+<ul>
+<li><code>--wait-log FILE</code> (repeatable) with <code>--wait-open TEXT</code> and <code>--wait-done TEXT</code>: the run waits while, in any such log,
+the last <code>open</code> text comes after the last <code>done</code> text. A log that is not there says nothing.</li>
+<li><code>--wait-queue DIR</code> (repeatable): a file in <code>DIR</code> whose name ends in <code>-&lt;pid&gt;</code>, for a process of the run, says that
+this process waits. The run waits only while it runs nothing else: a <code>tee</code> or <code>cat</code> next to the waiter or one of its
+ancestors (as in <code>stage 2&gt;&amp;1 | tee log</code>) does not count as running. A part of <code>DIR</code> that is just <code>*</code> stands for every
+subfolder. It needs a process table, so it sees nothing on Windows.</li>
+</ul>
+<p>The process tree and the logs are read about twice a second, so a wait is measured to that precision. Waited seconds
+count neither against the limit nor against the 8x wall ceiling of <code>load-fair</code>; a warning or a stop then names the wall,
+waited and counted seconds, and a run over the limit only by its waits gets a <code>note</code>.</p>
+<p><code>--result FILE</code> writes one JSON object about a finished run, stopped or not, for a caller that records it (not written
+when the command cannot start):</p>
+<pre tabindex="0"><code class="language-bash">tierline time --tier landing --wait-log gate.log --wait-open &quot;waiting for a seat&quot; --wait-done &quot;seat taken&quot; \
+    --wait-queue /run/my-gate/queue --result result.json -- just q-check
+</code></pre>
+<pre tabindex="0"><code class="language-json">{&quot;run_s&quot;:41.2,&quot;schema_version&quot;:1,&quot;slowest_step&quot;:{&quot;name&quot;:&quot;cargo nextest&quot;,&quot;seconds&quot;:30.0},&quot;stopped&quot;:false,&quot;tier&quot;:&quot;landing&quot;,&quot;wall_s&quot;:95.6,&quot;waited_s&quot;:54.4}
+</code></pre>
+<p><code>run_s</code> is the counted seconds, the field <code>proof --runs</code> reads together with <code>tier</code>; the caller adds <code>ts</code> and <code>repo</code>.</p>
 <h3 id="a-verdict-over-the-flow-and-other-checks">A verdict over the flow and other checks</h3>
 <p><code>tierline check --format ommascore</code> (since 0.3.1) prints one
 <a href="https://github.com/evocaslab/ommascore"><code>check-result/1</code></a> record per rule, named <code>dev-flow-&lt;rule&gt;</code>, with the outcome
