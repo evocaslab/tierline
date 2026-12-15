@@ -70,7 +70,7 @@ version of the binary that wrote them, so that version has to be on PyPI for the
 
 ```bash
 tierline init [DIR] [--kind K]         # the smallest setup that passes check, into a repository without one
-tierline check [DIR]                   # one line per broken rule, exit 1; --warn, --json
+tierline check [DIR]                   # one line per broken rule, exit 1; --warn, --json, --skip RULE
 tierline check --base origin/main --required-file rules.json   # also judge the changelog and the required checks
 tierline check --format ommascore      # one check-result/1 record per rule, for `ommascore verdict`
 tierline budget landing                # the tier's time limit in seconds (dev-flow.toml over the defaults)
