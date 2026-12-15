@@ -6,7 +6,9 @@ use std::process::ExitCode;
 use clap::{Args, ValueEnum};
 use serde::Serialize;
 use tierline_core::budget::{self, KILL_FACTOR};
-use tierline_core::check::{Finding, Options, State, check as run_rules, required_from_rules};
+use tierline_core::check::{
+    Finding, Options, RULES, State, check as run_rules, required_from_rules,
+};
 use tierline_core::flow;
 
 use crate::checkout::{Disk, flow_file, tool_timeout};
@@ -66,6 +68,9 @@ pub(crate) struct CheckArgs {
     /// A saved answer of GitHub's `repos/<owner>/<repo>/rules/branches/<branch>`, for the required checks.
     #[arg(long, conflicts_with = "required")]
     required_file: Option<PathBuf>,
+    /// Leave one rule out (repeatable): agents, tiers, release, changelog, diagram, ci, no-vendored or wiring.
+    #[arg(long, value_name = "RULE", value_parser = clap::builder::PossibleValuesParser::new(RULES))]
+    skip: Vec<String>,
     /// One JSON object per finding.
     #[arg(long)]
     json: bool,
@@ -113,6 +118,7 @@ pub(crate) fn check(args: &CheckArgs) -> Result<ExitCode, Failure> {
         registry_kind: args.registry_kind.clone(),
         base: args.base.clone(),
         required,
+        skip: args.skip.clone(),
     };
     let disk = Disk { root };
     let findings = run_rules(&disk, &options);

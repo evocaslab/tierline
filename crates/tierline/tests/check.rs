@@ -45,6 +45,20 @@ fn the_good_repo_passes_every_rule() {
 }
 
 #[test]
+fn a_skipped_rule_is_not_run_and_a_wrong_name_is_refused() {
+    let repo = Fixture::good();
+    std::fs::remove_file(repo.root().join("AGENTS.md")).unwrap();
+    repo.fails_with("dev-flow agents: no AGENTS.md");
+    let done = repo.run(&["check", "--json", "--skip", "agents"]);
+    assert!(
+        !String::from_utf8_lossy(&done.stdout).contains(r#""rule":"agents""#),
+        "{done:?}"
+    );
+    let done = repo.run(&["check", "--skip", "nope"]);
+    assert_eq!(done.status.code(), Some(2), "{done:?}");
+}
+
+#[test]
 fn agents_needs_a_kind_and_the_link() {
     let repo = Fixture::good();
     repo.write("dev-flow.toml", "kind = \"app\"\n");
