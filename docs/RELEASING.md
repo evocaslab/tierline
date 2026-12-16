@@ -84,4 +84,7 @@ Pick the number by hand from this table: nothing checks it yet beyond `scripts/r
    (`just q-check` refuses a `dev-flow` mismatch). Change the Atlas model in `docs/architecture/dev-flow/` in the same
    commit.
 
+The `binaries` job also attaches one archive per target and proves `cargo binstall` fetches it; name `cargo binstall`
+in the README only after that job passed for a release.
+
 A published version cannot be replaced: yank a bad one on PyPI and crates.io and release the next patch.
