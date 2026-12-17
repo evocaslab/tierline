@@ -275,6 +275,21 @@ fn a_pin_only_commit_leaves_the_model_current() {
 }
 
 #[test]
+fn a_version_move_in_a_run_line_leaves_the_model_current() {
+    let repo = pinned();
+    repo.replace(
+        CI_PATH,
+        "    steps:\n",
+        "    steps:\n      - run: pipx run --spec tool==0.3.1 tool check .\n",
+    );
+    repo.write(MODEL_PATH, "atlas: 0\n# with run\n");
+    repo.commit("run", "2030-01-03T00:00:00Z");
+    repo.replace(CI_PATH, "tool==0.3.1", "tool==0.3.2");
+    repo.commit("bump", LATER);
+    repo.passes();
+}
+
+#[test]
 fn a_flow_change_beside_a_pin_change_still_fails() {
     let failing = [
         (CI_PATH, "    steps:\n", "    steps:\n      - run: echo\n"),
