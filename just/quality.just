@@ -27,10 +27,10 @@ q-clippy:
 q-deny:
     cargo deny check
 
-# Run the bulwark (ommascan) public-preset static scan; set BULWARK_RULES to its rules folder
+# Run the ommascan public-preset static scan; set OMMASCAN_RULES to its rules folder
 [group('quality')]
-q-bulwark:
-    ommascan scan static . --rules "${BULWARK_RULES:?set BULWARK_RULES to the ommascan rules folder}" --preset public --format result
+q-ommascan:
+    ommascan scan static . --rules "${OMMASCAN_RULES:?set OMMASCAN_RULES to the ommascan rules folder}" --preset public --format result
 
 # Exit 0 if the current clean tree passed `just q-check` (in any worktree)
 [group('quality')]

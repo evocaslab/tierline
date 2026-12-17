@@ -265,7 +265,7 @@ just dev-wheel        # the PyPI wheel of this platform, in dist/
 just q-fast      # edit loop: fmt, clippy, ruff, ty on changed files
 just q-check     # full gate: fmt, clippy -D warnings, doc, nextest + doc tests, cargo-deny, script checks
 just q-clippy    # clippy only; q-test runs the tests, q-deny the supply-chain check (network)
-just q-bulwark   # optional static security scan; set BULWARK_RULES to a rules folder
+just q-ommascan   # optional static security scan; set OMMASCAN_RULES to a rules folder
 just release-check   # on a clean main: the tag equals the `version` in Cargo.toml
 ```
 
