@@ -10,6 +10,7 @@ pub mod flow;
 mod pattern;
 pub mod record;
 pub mod select;
+pub mod shard;
 pub mod stats;
 pub mod steps;
 pub mod text;

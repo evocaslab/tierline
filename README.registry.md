@@ -75,6 +75,7 @@ tierline check [DIR]                   # one line per broken rule, exit 1; --war
 tierline check --base origin/main --required-file rules.json   # also judge the changelog and the required checks
 tierline check --format ommascore      # one check-result/1 record per rule, for `ommascore verdict`
 tierline select --base origin/main     # the hooks the changes need, and the commands that run them (JSON)
+tierline shard --times times.jsonl --budget 420 --cores 16   # split the hooks into shards by their measured time
 tierline record add --tier landing --result pass       # a tier record as a git note on HEAD
 tierline record check HEAD --tier landing              # exit 0 when the records prove a pass of the tree
 tierline record merge refs/notes/remotes/origin/tierline   # join the fetched records with the local ones
@@ -143,6 +144,44 @@ full-on = ["^codegen/", "^tests/fixtures/"]   # regular expressions, added to th
 Version 0.3.3 and older refuse a `dev-flow.toml` with `[select]`. The manifest of a remote hook is not read (no
 network): set `stages` in the config for a hook that does not belong to every stage. A hook that reads files outside
 its `files` needs a `full-on` entry or a wider pattern, and a periodic full run catches what slips through.
+
+### Split the hooks into shards
+
+`tierline shard [DIR]` splits the hooks of `.pre-commit-config.yaml` into shards that can run side by side, from times
+you measured. It runs no hook. `FILE` of `--times` is JSON lines, one per hook id:
+
+```json
+{"hook":"clippy","s":310.5,"cores":8}
+{"hook":"ruff","s":4.2,"cores":1}
+```
+
+`s` is the seconds of one call (your p50 or p90); `cores` is 1 when absent.
+
+```bash
+tierline shard --times times.jsonl --budget 420 --cores 16   # the fewest shards that meet 420 s
+tierline shard --times times.jsonl --shards 3 --cores 16     # 3 shards; add --budget to judge them
+tierline shard --times times.jsonl --shards 3 --cores 16 --deferred docs links   # without what `select` skipped
+```
+
+```json
+{"schema_version":1,"budget_s":420.0,"cores":16,"makespan_s":310.5,"within_budget":true,"shards":[{"hooks":["clippy"],"predicted_s":310.5,"command":[["prek","run","--all-files","clippy"]]},{"hooks":["ruff"],"predicted_s":4.2,"command":[["prek","run","--all-files","ruff"]]}],"unmeasured":[]}
+```
+
+The longest hooks are placed first, each in the shard with the least work. Run the shards side by side and the
+`command` vectors of a shard in order; a shard keeps the hooks in config order. `--stage` and `--runner` are those of
+`select`. `--deferred` takes the `skipped` list of a `select` run with the same stages. The exit code is 0 also when
+the budget is not met.
+
+- `--budget` without `--shards` takes the fewest shards within it, at most `--cores` divided by the most cores one hook
+  needs. `--shards` is kept as asked, except that no shard is empty.
+- A hook without a time counts as the largest measured one and is listed under `unmeasured`.
+- `within_budget` is `true` only when every hook is measured, `makespan_s` fits and the cores hold the shards. With no
+  time at all `makespan_s` is `null`.
+- A times line that is not such a row is refused (exit 2), and so is a config that does not name every hook (none,
+  unreadable, `prek.toml`, nested).
+
+Shards of one checkout share its files and build locks: hooks that rewrite files or use one build folder can wait for
+or break each other, and order holds only inside a shard.
 
 ### Tier records as git notes
 
