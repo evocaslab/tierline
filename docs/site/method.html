@@ -155,6 +155,8 @@ exist in a commit or landing stage, and the dates are then not compared.</p>
 The optional key <code>load-fair = true</code> (default <code>false</code>) makes <code>tierline time</code> count a wall second of a machine whose load
 is above its CPU count as <code>(cpus / load)^2</code> seconds, never less than 0.25, so that other work on the machine does not
 fail a run; a stuck run is still stopped at 8 times the limit in wall time.
+The optional table <code>[select]</code> has one key, <code>full-on</code>: regular expressions of paths whose change makes <code>tierline select</code>
+ask for every hook, added to the built-in ones (hook configs, <code>dev-flow.toml</code>, <code>.gitmodules</code>, lockfiles).
 <code>check</code> (<code>agents</code>) asks for a repo kind (<code>--kind</code>, else this file, else a <code>dev-flow: &lt;kind&gt;</code> line in <code>AGENTS.md</code>) and
 asks <code>AGENTS.md</code> to link the flow.</p>
 <p><code>tierline init</code> writes a first version of all of this into a repository that has none of it.</p>

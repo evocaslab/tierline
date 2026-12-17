@@ -1,0 +1,190 @@
+//! `select` on real git repos.
+
+#![cfg(unix)]
+#![expect(
+    clippy::unwrap_used,
+    reason = "a fixture that cannot be built fails its test"
+)]
+
+mod common;
+
+use common::{Fixture, lines};
+use serde_json::{Value, json};
+
+const CONFIG: &str = "\
+exclude: ^vendor/
+repos:
+  - repo: local
+    hooks:
+      - {id: py, name: py, language: system, entry: ruff, files: '\\.py$'}
+      - {id: docs, name: docs, language: system, entry: md, files: ^docs/}
+      - {id: always, name: a, language: system, entry: x, files: ^none/, always_run: true}
+      - {id: push, name: p, language: system, entry: x, files: ^src/, stages: [pre-push]}
+      - {id: odd, name: o, language: system, entry: x, files: '(?<!a)b', stages: [manual]}
+      - {id: exe, name: e, language: system, entry: x, files: ^src/, types: [executable], stages: [manual]}
+";
+
+/// A repo with the config and two files on `main`, and a branch to change.
+fn repo() -> Fixture {
+    let repo = Fixture::empty();
+    repo.write(".pre-commit-config.yaml", CONFIG);
+    repo.write(
+        "docs/a.md",
+        "a page that is long enough to be found again after a move\n",
+    );
+    repo.write("src/app.py", "print()\n");
+    repo.commit("base", "2030-01-01T00:00:00Z");
+    repo.git(&["switch", "-q", "-c", "work"]);
+    repo
+}
+
+fn commit(repo: &Fixture) {
+    repo.commit("work", "2030-01-02T00:00:00Z");
+}
+
+fn select(repo: &Fixture, more: &[&str]) -> Value {
+    let args = [&["select", "--base", "main"], more].concat();
+    let done = repo.run(&args);
+    assert_eq!(done.status.code(), Some(0), "{done:?}");
+    let out = lines(&done.stdout);
+    assert_eq!(out.len(), 1);
+    serde_json::from_str(&out[0]).unwrap()
+}
+
+fn ids(answer: &Value, key: &str) -> Vec<String> {
+    answer[key]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| {
+            item["id"]
+                .as_str()
+                .or_else(|| item.as_str())
+                .unwrap()
+                .to_owned()
+        })
+        .collect()
+}
+
+#[test]
+fn a_deletion_alone_selects_its_hook() {
+    let repo = repo();
+    std::fs::remove_file(repo.root().join("docs/a.md")).unwrap();
+    commit(&repo);
+    let answer = select(&repo, &[]);
+    assert_eq!(answer["schema_version"], 1);
+    assert_eq!(answer["mode"], "selective");
+    assert_eq!(answer["reason"], Value::Null);
+    assert_eq!(answer["base"], repo.git_out(&["rev-parse", "main"]));
+    assert_eq!(answer["head"], repo.git_out(&["rev-parse", "HEAD"]));
+    assert_eq!(ids(&answer, "selected"), ["docs", "always"]);
+    assert_eq!(ids(&answer, "skipped"), ["py", "push"]);
+    assert_eq!(
+        answer["command"],
+        json!([["prek", "run", "--all-files", "docs", "always"]])
+    );
+}
+
+#[test]
+fn a_rename_counts_on_both_sides() {
+    let repo = repo();
+    repo.git(&["mv", "docs/a.md", "src/a.py"]);
+    commit(&repo);
+    let answer = select(&repo, &[]);
+    assert_eq!(ids(&answer, "selected"), ["py", "docs", "always", "push"]);
+}
+
+#[test]
+fn the_top_level_exclude_and_the_stages_count() {
+    let repo = repo();
+    repo.write("vendor/x.py", "x\n");
+    commit(&repo);
+    assert_eq!(ids(&select(&repo, &[]), "selected"), ["always"]);
+    repo.write("src/app.py", "print(1)\n");
+    commit(&repo);
+    let answer = select(&repo, &["--stage", "pre-push", "--runner", "pre-commit"]);
+    assert_eq!(ids(&answer, "selected"), ["py", "always", "push"]);
+    assert_eq!(
+        answer["command"][2],
+        json!([
+            "pre-commit",
+            "run",
+            "--all-files",
+            "--hook-stage",
+            "pre-push",
+            "push"
+        ])
+    );
+}
+
+#[test]
+fn a_pattern_or_a_type_nobody_can_decide_is_unknown() {
+    let repo = repo();
+    repo.write("src/app.py", "print(1)\n");
+    commit(&repo);
+    let answer = select(&repo, &["--stage", "manual"]);
+    assert_eq!(ids(&answer, "unknown"), ["odd", "exe"]);
+}
+
+#[test]
+fn work_that_is_not_committed_counts() {
+    let repo = repo();
+    repo.write("docs/new.md", "new\n");
+    repo.write("src/app.py", "print(1)\n");
+    let answer = select(&repo, &[]);
+    assert_eq!(ids(&answer, "selected"), ["py", "docs", "always", "push"]);
+}
+
+#[test]
+fn full_on_of_dev_flow_toml_runs_everything_and_check_takes_the_table() {
+    let repo = Fixture::good();
+    repo.replace(
+        "dev-flow.toml",
+        "tool = \"0.1.0\"\n",
+        "tool = \"0.1.0\"\n[select]\nfull-on = [\"^gen/\"]\n",
+    );
+    repo.commit("table", "2030-01-01T00:00:00Z");
+    repo.passes();
+    repo.git(&["branch", "old"]);
+    repo.write("gen/x", "x\n");
+    commit(&repo);
+    let done = repo.run(&["select", "--base", "old"]);
+    let answer: Value = serde_json::from_str(&lines(&done.stdout)[0]).unwrap();
+    assert_eq!(answer["mode"], "full");
+    assert_eq!(answer["reason"], "full-on: gen/x");
+    assert_eq!(answer["command"][0], json!(["prek", "run", "--all-files"]));
+}
+
+#[test]
+fn no_merge_base_runs_everything() {
+    let repo = repo();
+    for base in ["nowhere", "-x"] {
+        let done = repo.run(&["select", &format!("--base={base}")]);
+        let answer: Value = serde_json::from_str(&lines(&done.stdout)[0]).unwrap();
+        assert_eq!(answer["mode"], "full");
+        assert_eq!(answer["base"], Value::Null);
+    }
+    repo.git(&["switch", "-q", "--orphan", "alone"]);
+    repo.write(".pre-commit-config.yaml", CONFIG);
+    commit(&repo);
+    let answer = select(&repo, &[]);
+    assert_eq!(answer["mode"], "full");
+    assert!(
+        answer["reason"]
+            .as_str()
+            .unwrap()
+            .starts_with("no merge base")
+    );
+}
+
+#[test]
+fn wrong_usage_exits_2() {
+    let repo = repo();
+    for args in [
+        &["select"][..],
+        &["select", "--base", "main", "docs"],
+        &["select", "--base", "main", "--stage", "push"],
+    ] {
+        assert_eq!(repo.run(args).status.code(), Some(2), "{args:?}");
+    }
+}
