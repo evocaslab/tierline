@@ -77,7 +77,7 @@ Pick the number by hand from this table: nothing checks it yet beyond `scripts/r
 
 3. Watch `gh run watch`, then check `uvx --from evocaslab-tierline tierline --version` and
    `cargo install --locked evocaslab-tierline`. The links in `README.registry.md` answer only once the tag is there:
-   the same `dossier` command with `registry --live` asks them.
+   the `verify` job asks them (`dossier registry --live`) and publishes nothing when one is dead.
 
 4. When the new version is on PyPI, move this repo's own pin to it: `tool` in `dev-flow.toml`, the `dev-flow` and
    `no-backlog-files` hooks in `.pre-commit-config.yaml` and the `pipx run` step in `.github/workflows/ci.yml`
