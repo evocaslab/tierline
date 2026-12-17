@@ -2,6 +2,20 @@
 
 Released versions. What is not released yet is in `docs/changelog/`, one file per landed branch.
 
+## [0.3.3] - 2026-12-17
+
+### Added
+
+- `tierline time` can leave waits out of the counted seconds: `--wait-log FILE` with `--wait-open TEXT` and
+  `--wait-done TEXT`, and `--wait-queue DIR`. Without these flags nothing changes.
+- `tierline time --result FILE` writes one JSON object: counted, wall and waited seconds, whether the run was stopped,
+  and the slowest step.
+
+### Fixed
+
+- `tierline check` no longer calls the dev-flow model old after a commit that only moves a `name==X.Y.Z` pin inside a
+  workflow `run:` command.
+
 ## [0.3.2] - 2026-12-17
 
 ### Added
