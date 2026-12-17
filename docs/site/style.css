@@ -262,3 +262,59 @@ td {
   color: var(--ink);
   font-weight: 400;
 }
+
+main {
+  /* A wide table or code block scrolls in its own box instead of stretching the grid column. */
+  min-width: 0;
+}
+
+/* Phone and tablet: one column, no side list. */
+.toc {
+  display: none;
+}
+
+/* Wide screens: a sticky list of the page's sections beside the text. */
+@media (min-width: 64rem) {
+  .page {
+    display: grid;
+    grid-template-columns: 14rem minmax(0, 1fr);
+    gap: 2.5rem;
+    align-items: start;
+  }
+
+  /* A page without a list (no `.toc` before it) keeps the whole width. */
+  .page > main:only-child {
+    grid-column: 1 / -1;
+  }
+
+  .toc {
+    display: block;
+    position: sticky;
+    inset-block-start: 1rem;
+    max-height: calc(100vh - 2rem);
+    overflow-y: auto;
+    margin: 1.5rem 0 0;
+    font-size: 0.9rem;
+  }
+
+  .toc p {
+    margin: 0 0 0.25rem;
+    font-weight: 700;
+  }
+
+  .toc ul {
+    display: block;
+    margin: 0;
+    padding: 0;
+  }
+
+  .toc a {
+    display: flex;
+    min-height: 1.75rem;
+    padding-block: 0.15rem;
+  }
+
+  .toc .level-3 {
+    padding-inline-start: 1rem;
+  }
+}

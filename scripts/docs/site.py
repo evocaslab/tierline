@@ -143,6 +143,9 @@ PAGES: Final = (
     ),
 )
 
+# One heading is no list.
+LIST_FROM: Final = 2
+
 # The icon of a section, by its heading's anchor; any other section has the plain page.
 SECTION_ICONS: Final = {
     "book": "M12 6c-2-1.5-5-2-8-1.5v14c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5v-14c-3-.5-6 0-8 1.5zM12 6v14",
@@ -247,6 +250,22 @@ def body(page: Page) -> str:
     return html
 
 
+def contents(html: str) -> str:
+    """The table of contents of a page, from its `h2` and `h3`; none for a page with fewer than two."""
+    found = re.finditer(r'(?s)<h([23]) id="([^"]+)"[^>]*>(.*?)</h\1>', html)
+    headings = [(str(one[1]), str(one[2]), str(one[3])) for one in found]
+    if len(headings) < LIST_FROM:
+        return ""
+    items = "\n".join(
+        f'        <li class="level-{level}"><a href="#{anchor}">{re.sub(r"<[^>]+>", "", text).strip()}</a></li>'
+        for level, anchor, text in headings
+    )
+    return (
+        '    <nav class="toc" aria-labelledby="toc-title">\n      <p id="toc-title">On this page</p>\n'
+        f"      <ul>\n{items}\n      </ul>\n    </nav>\n"
+    )
+
+
 def sprite() -> str:
     symbols = "".join(
         f'<symbol id="i-{name}" viewBox="0 0 24 24"><path d="{path}"/></symbol>' for name, path in sorted(ICONS.items())
@@ -266,6 +285,7 @@ def menu(current: Page) -> str:
 def render(page: Page) -> str:
     script = f'\n    <script type="module" src="{page.script}"></script>' if page.script else ""
     canonical = PUBLISHED if page.file == "index.html" else f"{PUBLISHED}{page.file}"
+    content = body(page).rstrip()
     return f"""<!doctype html>
 <!-- Written by scripts/docs/site.py from {page.source}; change that file and run `just docs-site`. -->
 <html lang="en">
@@ -292,9 +312,11 @@ def render(page: Page) -> str:
         </ul>
       </nav>
     </header>
-    <main id="main" tabindex="-1">
-{body(page).rstrip()}
+    <div class="page">
+{contents(content)}    <main id="main" tabindex="-1">
+{content}
     </main>
+    </div>
     <footer>
       <p>MIT or Apache-2.0. <a href="{REPOSITORY}/blob/main/CHANGELOG.md">Changelog</a></p>
     </footer>
