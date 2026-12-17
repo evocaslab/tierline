@@ -68,6 +68,7 @@ tierline check [DIR]                   # one line per broken rule, exit 1; --war
 tierline check --base origin/main --required-file rules.json   # also judge the changelog and the required checks
 tierline check --format ommascore      # one check-result/1 record per rule, for `ommascore verdict`
 tierline select --base origin/main     # the hooks the changes need, and the commands that run them (JSON)
+tierline shard --times times.jsonl --budget 420 --cores 16   # split the hooks into shards by their measured time
 tierline record add --tier landing --result pass       # a tier record as a git note on HEAD
 tierline record check HEAD --tier landing              # exit 0 when the records prove a pass of the tree
 tierline record merge refs/notes/remotes/origin/tierline   # join the fetched records with the local ones
@@ -155,6 +156,34 @@ full-on = [&quot;^codegen/&quot;, &quot;^tests/fixtures/&quot;]   # regular expr
 <p>Version 0.3.3 and older refuse a <code>dev-flow.toml</code> with <code>[select]</code>. The manifest of a remote hook is not read (no
 network): set <code>stages</code> in the config for a hook that does not belong to every stage. A hook that reads files outside
 its <code>files</code> needs a <code>full-on</code> entry or a wider pattern, and a periodic full run catches what slips through.</p>
+<h3 id="split-the-hooks-into-shards">Split the hooks into shards</h3>
+<p><code>tierline shard [DIR]</code> splits the hooks of <code>.pre-commit-config.yaml</code> into shards that can run side by side, from times
+you measured. It runs no hook. <code>FILE</code> of <code>--times</code> is JSON lines, one per hook id:</p>
+<pre tabindex="0"><code class="language-json">{&quot;hook&quot;:&quot;clippy&quot;,&quot;s&quot;:310.5,&quot;cores&quot;:8}
+{&quot;hook&quot;:&quot;ruff&quot;,&quot;s&quot;:4.2,&quot;cores&quot;:1}
+</code></pre>
+<p><code>s</code> is the seconds of one call (your p50 or p90); <code>cores</code> is 1 when absent.</p>
+<pre tabindex="0"><code class="language-bash">tierline shard --times times.jsonl --budget 420 --cores 16   # the fewest shards that meet 420 s
+tierline shard --times times.jsonl --shards 3 --cores 16     # 3 shards; add --budget to judge them
+tierline shard --times times.jsonl --shards 3 --cores 16 --deferred docs links   # without what `select` skipped
+</code></pre>
+<pre tabindex="0"><code class="language-json">{&quot;schema_version&quot;:1,&quot;budget_s&quot;:420.0,&quot;cores&quot;:16,&quot;makespan_s&quot;:310.5,&quot;within_budget&quot;:true,&quot;shards&quot;:[{&quot;hooks&quot;:[&quot;clippy&quot;],&quot;predicted_s&quot;:310.5,&quot;command&quot;:[[&quot;prek&quot;,&quot;run&quot;,&quot;--all-files&quot;,&quot;clippy&quot;]]},{&quot;hooks&quot;:[&quot;ruff&quot;],&quot;predicted_s&quot;:4.2,&quot;command&quot;:[[&quot;prek&quot;,&quot;run&quot;,&quot;--all-files&quot;,&quot;ruff&quot;]]}],&quot;unmeasured&quot;:[]}
+</code></pre>
+<p>The longest hooks are placed first, each in the shard with the least work. Run the shards side by side and the
+<code>command</code> vectors of a shard in order; a shard keeps the hooks in config order. <code>--stage</code> and <code>--runner</code> are those of
+<code>select</code>. <code>--deferred</code> takes the <code>skipped</code> list of a <code>select</code> run with the same stages. The exit code is 0 also when
+the budget is not met.</p>
+<ul>
+<li><code>--budget</code> without <code>--shards</code> takes the fewest shards within it, at most <code>--cores</code> divided by the most cores one hook
+needs. <code>--shards</code> is kept as asked, except that no shard is empty.</li>
+<li>A hook without a time counts as the largest measured one and is listed under <code>unmeasured</code>.</li>
+<li><code>within_budget</code> is <code>true</code> only when every hook is measured, <code>makespan_s</code> fits and the cores hold the shards. With no
+time at all <code>makespan_s</code> is <code>null</code>.</li>
+<li>A times line that is not such a row is refused (exit 2), and so is a config that does not name every hook (none,
+unreadable, <code>prek.toml</code>, nested).</li>
+</ul>
+<p>Shards of one checkout share its files and build locks: hooks that rewrite files or use one build folder can wait for
+or break each other, and order holds only inside a shard.</p>
 <h3 id="tier-records-as-git-notes">Tier records as git notes</h3>
 <p>A record says that a tier passed or failed on a commit and its tree, so that a run made on one machine can be checked
 on another. Records are JSON lines (<code>tier-record/1</code>) in the notes of <code>refs/notes/tierline</code> (<code>--ref</code> names another).</p>

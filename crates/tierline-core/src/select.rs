@@ -183,6 +183,8 @@ struct Hook {
 }
 
 struct Config {
+    /// A `repo: meta` hook is listed.
+    meta: bool,
     files: Option<Pattern>,
     exclude: Option<Pattern>,
     hooks: Vec<Hook>,
@@ -259,10 +261,9 @@ fn config(text: &str) -> Result<Config, String> {
         .and_then(Yaml::as_vec)
         .ok_or_else(bad)?;
     let mut hooks = Vec::new();
+    let mut meta = false;
     for repo in repos {
-        if yaml::text(yaml::get(repo, "repo")) == "meta" {
-            return Err("the hook config has a `repo: meta` hook".to_owned());
-        }
+        meta |= yaml::text(yaml::get(repo, "repo")) == "meta";
         let listed = yaml::get(repo, "hooks")
             .and_then(Yaml::as_vec)
             .ok_or_else(bad)?;
@@ -271,23 +272,98 @@ fn config(text: &str) -> Result<Config, String> {
         }
     }
     Ok(Config {
+        meta,
         files: optional_pattern(yaml::get(&data, "files")).ok_or_else(bad)?,
         exclude: optional_pattern(yaml::get(&data, "exclude")).ok_or_else(bad)?,
         hooks,
     })
 }
 
-/// Why the changes or the files of the repo ask for everything.
-fn full_reason(request: &Request<'_>) -> Option<String> {
-    let nested = request.files.iter().find(|path| {
+/// A config beside the root one, whose hooks are not read here.
+fn other_config(files: &[String]) -> Option<String> {
+    let nested = files.iter().find(|path| {
         path.rsplit_once('/')
             .is_some_and(|(_, name)| CONFIG_NAMES.contains(&name))
     });
     if let Some(path) = nested {
         return Some(format!("nested hook config: {path}"));
     }
-    if request.files.iter().any(|path| path == "prek.toml") {
-        return Some("prek.toml is not read".to_owned());
+    files
+        .iter()
+        .any(|path| path == "prek.toml")
+        .then(|| "prek.toml is not read".to_owned())
+}
+
+/// An id that a runner would read as an option or as a selector of another kind.
+fn odd_id(hooks: &[Hook]) -> Option<String> {
+    hooks
+        .iter()
+        .find(|hook| hook.id.starts_with('-') || hook.id.contains([':', '/']))
+        .map(|hook| format!("a hook id cannot be passed on: {}", hook.id))
+}
+
+/// A hook id of the asked stages, with each stage a call of it is needed in.
+#[derive(Debug)]
+pub(crate) struct Staged<'a> {
+    pub id: String,
+    pub stages: Vec<&'a str>,
+}
+
+/// Every hook id of the asked stages in config order, or why the config does not name them all.
+pub(crate) fn staged<'a>(
+    text: Option<&str>,
+    files: &[String],
+    stages: &[&'a str],
+) -> Result<Vec<Staged<'a>>, String> {
+    let config = config(text.ok_or("there is no hook config")?)?;
+    if let Some(why) = other_config(files).or_else(|| odd_id(&config.hooks)) {
+        return Err(why);
+    }
+    let mut out: Vec<Staged<'a>> = Vec::new();
+    for hook in &config.hooks {
+        let Some(stage) = slot(hook, stages) else {
+            continue;
+        };
+        match out.iter_mut().find(|found| found.id == hook.id) {
+            Some(found) if found.stages.contains(&stage) => {}
+            Some(found) => found.stages.push(stage),
+            None => out.push(Staged {
+                id: hook.id.clone(),
+                stages: vec![stage],
+            }),
+        }
+    }
+    Ok(out)
+}
+
+/// The calls that run the ids of `hooks`, pairs of (id, stage): the stages in the asked order.
+pub(crate) fn commands(
+    runner: Runner,
+    stages: &[&str],
+    hooks: &[(&str, &str)],
+) -> Vec<Vec<String>> {
+    let mut command = Vec::new();
+    for stage in stages {
+        let mut ids: Vec<&str> = Vec::new();
+        for &(id, at) in hooks {
+            if at == *stage && !ids.contains(&id) {
+                ids.push(id);
+            }
+        }
+        match runner {
+            // a call without ids would run everything
+            Runner::Prek if !ids.is_empty() => command.push(call(runner, stage, &ids)),
+            Runner::Prek => {}
+            Runner::PreCommit => command.extend(ids.iter().map(|id| call(runner, stage, &[id]))),
+        }
+    }
+    command
+}
+
+/// Why the changes or the files of the repo ask for everything.
+fn full_reason(request: &Request<'_>) -> Option<String> {
+    if let Some(why) = other_config(request.files) {
+        return Some(why);
     }
     if let Some(change) = request.changes.iter().find(|change| change.submodule) {
         return Some(format!("a submodule changed: {}", change.path));
@@ -451,29 +527,18 @@ fn selective(request: &Request<'_>, config: &Config) -> Selection {
     }
     let runs = |id: &str| known(&out.selected, id) || known(&out.unknown, id);
     let mut skipped: Vec<String> = Vec::new();
-    let mut command = Vec::new();
     for (hook, ..) in &scoped {
         if !runs(&hook.id) && !skipped.contains(&hook.id) {
             skipped.push(hook.id.clone());
         }
     }
-    for stage in request.stages {
-        let mut ids: Vec<&str> = Vec::new();
-        for (hook, at, _) in &scoped {
-            // every hook of a picked id runs, so each of their stages is called
-            if at == stage && runs(&hook.id) && !ids.contains(&hook.id.as_str()) {
-                ids.push(&hook.id);
-            }
-        }
-        match request.runner {
-            // a call without ids would run everything
-            Runner::Prek if !ids.is_empty() => command.push(call(request.runner, stage, &ids)),
-            Runner::Prek => {}
-            Runner::PreCommit => {
-                command.extend(ids.iter().map(|id| call(request.runner, stage, &[id])));
-            }
-        }
-    }
+    // every hook of a picked id runs, so each of their stages is called
+    let picked: Vec<(&str, &str)> = scoped
+        .iter()
+        .filter(|(hook, ..)| runs(&hook.id))
+        .map(|&(hook, stage, _)| (hook.id.as_str(), stage))
+        .collect();
+    let command = commands(request.runner, request.stages, &picked);
     out.skipped = skipped;
     out.command = command;
     out
@@ -485,7 +550,14 @@ pub fn select(request: &Request<'_>) -> Selection {
     let read = request
         .config
         .ok_or_else(|| "there is no hook config".to_owned())
-        .and_then(config);
+        .and_then(config)
+        .and_then(|config| {
+            if config.meta {
+                Err("the hook config has a `repo: meta` hook".to_owned())
+            } else {
+                Ok(config)
+            }
+        });
     let config = match read {
         Ok(config) => config,
         Err(why) => {
@@ -493,19 +565,11 @@ pub fn select(request: &Request<'_>) -> Selection {
             return full(request, None, reason);
         }
     };
-    // an id that a runner would read as an option or as a selector of another kind
-    let odd = || {
-        config
-            .hooks
-            .iter()
-            .find(|hook| hook.id.starts_with('-') || hook.id.contains([':', '/']))
-            .map(|hook| format!("a hook id cannot be passed on: {}", hook.id))
-    };
     let reason = request
         .full
         .clone()
         .or_else(|| full_reason(request))
-        .or_else(odd);
+        .or_else(|| odd_id(&config.hooks));
     match reason {
         Some(reason) => full(request, Some(&config.hooks), reason),
         None => selective(request, &config),

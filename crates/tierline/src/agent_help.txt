@@ -13,6 +13,11 @@ Commands
       The hooks of .pre-commit-config.yaml that the changes since merge-base(REF, HEAD) need, work not yet committed
       included, and the commands that run them: one JSON object (below), no --json. Runs no hook. DIR is the root of
       the checkout. Default stages: pre-commit and pre-push. mode `full` with a reason when the diff cannot decide.
+  tierline shard [DIR] --times FILE --cores N (--shards N | --budget SECONDS) [--stage S]... [--runner R]
+                 [--deferred ID...]
+      Split the hook ids of the asked stages into shards that can run side by side, longest measured time first:
+      one JSON object (below). Runs no hook. FILE: JSON lines {"hook":"ruff","s":4.2,"cores":1}. --deferred: the
+      `skipped` hooks of `select`. Exit 0 also when the budget is not met: read within_budget.
   tierline record add --tier TIER --result pass|fail [--commit REF] [--deferred ID...] [--run-s S] [--ran N]
                       [--machine NAME] [--dir DIR] [--ref REF]
       Append one tier-record/1 line to the note of the commit (default HEAD) and print it. TIER: commit, push,
@@ -72,6 +77,12 @@ JSON (--json on check, budget, placement, offline, prepare, proof and stats; bac
          "skipped":["docs"],"command":[["prek","run","--all-files","ruff","x"]]}
          base is the merge base. mode is selective or full; unknown hooks run too. Run every argument vector of
          command in order, each must pass; an empty command means nothing has to run.
+  shard: {"schema_version":1,"budget_s":420.0,"cores":16,"makespan_s":388.0,"within_budget":true,
+         "shards":[{"hooks":["clippy","ruff"],"predicted_s":388.0,"command":[["prek","run","--all-files",
+         "clippy","ruff"]]}],"unmeasured":[]}
+         Run the shards side by side and every command of a shard in order. within_budget is null without
+         --budget; true only when every hook is measured, the makespan fits and the cores hold the shards.
+         An unmeasured hook counts as the largest measured time; with no time at all makespan_s is null.
   record add: the line it wrote: {"schema":"tier-record/1","commit":"<sha>","tree":"<sha>","tier":"landing",
          "result":"pass","tool":"tierline X.Y.Z","ts":"...","run_s":312.5,"deferred":[],"ran":41}
   record check: {"schema_version":1,"commit":"<sha>","tree":"<sha>","tier":"landing","ok":false,"reason":"...",
@@ -93,5 +104,5 @@ check-result/1 (check --format ommascore): one object per rule and line:
 Environment
   TIERLINE_ATLAS_BIN names the atlas binary; empty means none.
 
-check, select, budget, backlog-files, proof, stats and record check write nothing; record add and record merge
+check, select, shard, budget, backlog-files, proof, stats and record check write nothing; record add and record merge
 write only the notes ref. Everything works offline.
