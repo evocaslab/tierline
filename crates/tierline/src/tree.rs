@@ -75,7 +75,13 @@ fn kill(child: &mut Child) -> io::Result<()> {
 }
 
 #[cfg(unix)]
-pub(crate) use unix::{Tree, steps_of};
+pub(crate) use unix::{Tree, command_lines, steps_of};
+
+/// Without a process table no command line is seen.
+#[cfg(not(unix))]
+pub(crate) fn command_lines(_child: &Child) -> Vec<String> {
+    Vec::new()
+}
 
 /// Without a process table no step is named and no queued process is found.
 #[cfg(not(unix))]
@@ -157,6 +163,15 @@ mod unix {
             &table,
             queued,
         )
+    }
+
+    /// The command lines of `child` and every process below it, the arguments joined by spaces.
+    pub(crate) fn command_lines(child: &Child) -> Vec<String> {
+        Tree::of(child)
+            .seen
+            .into_values()
+            .map(|line| line.trim_end_matches('\0').replace('\0', " "))
+            .collect()
     }
 
     /// A child and every process seen below it.
