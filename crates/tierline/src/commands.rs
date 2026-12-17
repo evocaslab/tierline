@@ -209,7 +209,7 @@ pub(crate) fn budget(tier: &str, dir: &Path, json: bool) -> Result<ExitCode, Fai
 }
 
 /// The valid `dev-flow.toml` of `dir` (the empty one when there is none), or a refusal as one line, exit 1.
-fn flow_of(dir: &Path) -> Result<flow::FlowFile, Failure> {
+pub(crate) fn flow_of(dir: &Path) -> Result<flow::FlowFile, Failure> {
     if !dir.is_dir() {
         return Err(Failure::usage(format!("{} is not a folder", dir.display())));
     }

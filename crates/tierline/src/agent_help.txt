@@ -9,6 +9,10 @@ Commands
       One line per broken rule. --skip leaves a rule out (agents, tiers, release, changelog, diagram, ci,
       no-vendored, wiring). --warn reports and exits 0. --base also asks for a changelog entry.
       --format ommascore: one check-result/1 record per rule instead (not with --json), for `ommascore verdict`.
+  tierline select [DIR] --base REF [--stage pre-commit|manual|pre-push]... [--runner prek|pre-commit]
+      The hooks of .pre-commit-config.yaml that the changes since merge-base(REF, HEAD) need, work not yet committed
+      included, and the commands that run them: one JSON object (below), no --json. Runs no hook. DIR is the root of
+      the checkout. Default stages: pre-commit and pre-push. mode `full` with a reason when the diff cannot decide.
   tierline budget TIER [--dir DIR] [--json]
       The time limit of a tier in seconds. TIER: commit (T0), landing (T2), release or nightly.
   tierline placement [--dir DIR] [--json]
@@ -46,6 +50,11 @@ JSON (--json on check, budget, placement, offline, prepare, proof and stats; bac
   check, proof: one object per rule or condition and line:
          {"schema_version":1,"rule":"tiers","state":"ok","message":"..."}
          state is ok, fail or unknown; unknown is not a pass.
+  select: {"schema_version":1,"base":"<sha>","head":"<sha>","mode":"selective","reason":null,
+         "selected":[{"id":"ruff","why":"files: src/app.py"}],"unknown":[{"id":"x","why":"types: bin/tool"}],
+         "skipped":["docs"],"command":[["prek","run","--all-files","ruff","x"]]}
+         base is the merge base. mode is selective or full; unknown hooks run too. Run every argument vector of
+         command in order, each must pass; an empty command means nothing has to run.
   budget: {"schema_version":1,"tier":"landing","seconds":180.0,"source":"..."}
   time --result: {"schema_version":1,"tier":"landing","run_s":41.2,"wall_s":95.6,"waited_s":54.4,"stopped":false,
          "slowest_step":{"name":"...","seconds":30.0}}; run_s is the counted seconds; slowest_step may be null.
@@ -63,4 +72,4 @@ check-result/1 (check --format ommascore): one object per rule and line:
 Environment
   TIERLINE_ATLAS_BIN names the atlas binary; empty means none.
 
-check, budget, backlog-files, proof and stats write nothing. Everything works offline.
+check, select, budget, backlog-files, proof and stats write nothing. Everything works offline.

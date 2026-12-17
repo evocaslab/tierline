@@ -8,6 +8,7 @@ mod load;
 mod output;
 mod records;
 mod report;
+mod select;
 mod tree;
 mod waits;
 
@@ -30,6 +31,8 @@ enum Command {
     Check(commands::CheckArgs),
     /// Write the smallest setup that passes `check` into a git repository that has none of it.
     Init(init::InitArgs),
+    /// Name the hooks that the changes since a base need, and the commands that run them (one JSON object).
+    Select(select::SelectArgs),
     /// Print the time limit of a tier, in seconds.
     Budget {
         /// commit (T0), landing (T2), release or nightly.
@@ -97,6 +100,7 @@ fn main() -> ExitCode {
     let done = match Cli::parse().command {
         Command::Check(args) => commands::check(&args),
         Command::Init(args) => init::init(&args),
+        Command::Select(args) => select::select(&args),
         Command::Proof(args) => report::proof(&args),
         Command::Stats(args) => report::stats(&args),
         Command::AgentHelp => Ok(commands::agent_help()),

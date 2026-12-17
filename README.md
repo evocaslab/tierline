@@ -73,6 +73,7 @@ tierline init [DIR] [--kind K]         # the smallest setup that passes check, i
 tierline check [DIR]                   # one line per broken rule, exit 1; --warn, --json, --skip RULE
 tierline check --base origin/main --required-file rules.json   # also judge the changelog and the required checks
 tierline check --format ommascore      # one check-result/1 record per rule, for `ommascore verdict`
+tierline select --base origin/main     # the hooks the changes need, and the commands that run them (JSON)
 tierline budget landing                # the tier's time limit in seconds (dev-flow.toml over the defaults)
 tierline placement [--dir D] [--json]  # the [placement."<action>"] rows of dev-flow.toml, one line per action
 tierline offline                       # true or false: dev-flow.toml's offline
@@ -100,6 +101,43 @@ The method behind the rules, what each command enforces, and the formats of the 
 
 Everything works offline. `--required-file` takes the JSON of GitHub's "rules for a branch", fetched by the caller.
 `TIERLINE_ATLAS_BIN` names the atlas binary.
+
+### Run only the hooks a change needs
+
+`tierline select [DIR] --base REF` reads `.pre-commit-config.yaml` and the changes since `merge-base(REF, HEAD)`, work
+not yet committed included, and prints which hooks they concern. It runs none of them. `DIR` is the root of the
+checkout.
+
+```bash
+tierline select --base origin/main                        # stages pre-commit and pre-push, commands for prek
+tierline select --base origin/main --stage pre-commit --runner pre-commit   # one call per hook id
+```
+
+```json
+{"schema_version":1,"base":"<sha>","head":"<sha>","mode":"selective","reason":null,"selected":[{"id":"ruff","why":"files: src/app.py"}],"unknown":[],"skipped":["docs"],"command":[["prek","run","--all-files","ruff"]]}
+```
+
+Run every argument vector of `command` in order; each must pass, and an empty list means nothing has to run. The named
+hooks run on all files: the selection picks hooks, not files. `--stage` (repeatable) is `pre-commit`, `manual` or
+`pre-push`. A deleted file and both names of a rename count as touched. A hook is selected when:
+
+- it has `always_run`, or has no `files` and anything changed;
+- a touched path passes the `files`/`exclude` of the config and of the hook, and its `types` (decided by extension);
+- a touched path is named in its `entry` or `args`.
+
+A hook the config cannot decide (a pattern that only Python can read, a type that needs the file's content) is listed
+under `unknown` and runs too. `mode` is `full`, with a `reason`, and every hook runs when there is no merge base, the
+config cannot be read, is `prek.toml`, is nested or has a `repo: meta` hook, a submodule changed, or a changed path is
+a hook config, `dev-flow.toml`, `.gitmodules`, a lockfile or matches `[select] full-on`:
+
+```toml
+[select]
+full-on = ["^codegen/", "^tests/fixtures/"]   # regular expressions, added to the built-in ones
+```
+
+Version 0.3.3 and older refuse a `dev-flow.toml` with `[select]`. The manifest of a remote hook is not read (no
+network): set `stages` in the config for a hook that does not belong to every stage. A hook that reads files outside
+its `files` needs a `full-on` entry or a wider pattern, and a periodic full run catches what slips through.
 
 ### Time limits on a loaded machine
 

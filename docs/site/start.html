@@ -67,6 +67,7 @@ version of the binary that wrote them, so that version has to be on PyPI for the
 tierline check [DIR]                   # one line per broken rule, exit 1; --warn, --json, --skip RULE
 tierline check --base origin/main --required-file rules.json   # also judge the changelog and the required checks
 tierline check --format ommascore      # one check-result/1 record per rule, for `ommascore verdict`
+tierline select --base origin/main     # the hooks the changes need, and the commands that run them (JSON)
 tierline budget landing                # the tier's time limit in seconds (dev-flow.toml over the defaults)
 tierline placement [--dir D] [--json]  # the [placement.&quot;&lt;action&gt;&quot;] rows of dev-flow.toml, one line per action
 tierline offline                       # true or false: dev-flow.toml's offline
@@ -123,6 +124,33 @@ tierline agent-help                    # one page for agents: commands, exit cod
 <a href="method.html">the development flow</a> and <a href="tiers.html">the gate tiers</a>.</p>
 <p>Everything works offline. <code>--required-file</code> takes the JSON of GitHub's &quot;rules for a branch&quot;, fetched by the caller.
 <code>TIERLINE_ATLAS_BIN</code> names the atlas binary.</p>
+<h3 id="run-only-the-hooks-a-change-needs">Run only the hooks a change needs</h3>
+<p><code>tierline select [DIR] --base REF</code> reads <code>.pre-commit-config.yaml</code> and the changes since <code>merge-base(REF, HEAD)</code>, work
+not yet committed included, and prints which hooks they concern. It runs none of them. <code>DIR</code> is the root of the
+checkout.</p>
+<pre tabindex="0"><code class="language-bash">tierline select --base origin/main                        # stages pre-commit and pre-push, commands for prek
+tierline select --base origin/main --stage pre-commit --runner pre-commit   # one call per hook id
+</code></pre>
+<pre tabindex="0"><code class="language-json">{&quot;schema_version&quot;:1,&quot;base&quot;:&quot;&lt;sha&gt;&quot;,&quot;head&quot;:&quot;&lt;sha&gt;&quot;,&quot;mode&quot;:&quot;selective&quot;,&quot;reason&quot;:null,&quot;selected&quot;:[{&quot;id&quot;:&quot;ruff&quot;,&quot;why&quot;:&quot;files: src/app.py&quot;}],&quot;unknown&quot;:[],&quot;skipped&quot;:[&quot;docs&quot;],&quot;command&quot;:[[&quot;prek&quot;,&quot;run&quot;,&quot;--all-files&quot;,&quot;ruff&quot;]]}
+</code></pre>
+<p>Run every argument vector of <code>command</code> in order; each must pass, and an empty list means nothing has to run. The named
+hooks run on all files: the selection picks hooks, not files. <code>--stage</code> (repeatable) is <code>pre-commit</code>, <code>manual</code> or
+<code>pre-push</code>. A deleted file and both names of a rename count as touched. A hook is selected when:</p>
+<ul>
+<li>it has <code>always_run</code>, or has no <code>files</code> and anything changed;</li>
+<li>a touched path passes the <code>files</code>/<code>exclude</code> of the config and of the hook, and its <code>types</code> (decided by extension);</li>
+<li>a touched path is named in its <code>entry</code> or <code>args</code>.</li>
+</ul>
+<p>A hook the config cannot decide (a pattern that only Python can read, a type that needs the file's content) is listed
+under <code>unknown</code> and runs too. <code>mode</code> is <code>full</code>, with a <code>reason</code>, and every hook runs when there is no merge base, the
+config cannot be read, is <code>prek.toml</code>, is nested or has a <code>repo: meta</code> hook, a submodule changed, or a changed path is
+a hook config, <code>dev-flow.toml</code>, <code>.gitmodules</code>, a lockfile or matches <code>[select] full-on</code>:</p>
+<pre tabindex="0"><code class="language-toml">[select]
+full-on = [&quot;^codegen/&quot;, &quot;^tests/fixtures/&quot;]   # regular expressions, added to the built-in ones
+</code></pre>
+<p>Version 0.3.3 and older refuse a <code>dev-flow.toml</code> with <code>[select]</code>. The manifest of a remote hook is not read (no
+network): set <code>stages</code> in the config for a hook that does not belong to every stage. A hook that reads files outside
+its <code>files</code> needs a <code>full-on</code> entry or a wider pattern, and a periodic full run catches what slips through.</p>
 <h3 id="time-limits-on-a-loaded-machine">Time limits on a loaded machine</h3>
 <p><code>load-fair = true</code> in <code>dev-flow.toml</code> (default <code>false</code>; since 0.3.1, and 0.3.0 refuses the key)
 makes <code>tierline time</code> count load-fair. While the 1-minute load is above the CPU count, a wall second counts as
