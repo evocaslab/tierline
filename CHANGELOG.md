@@ -2,6 +2,19 @@
 
 Released versions. What is not released yet is in `docs/changelog/`, one file per landed branch.
 
+## [0.3.2] - 2026-12-17
+
+### Added
+
+- `tierline check --skip RULE` (repeatable) leaves a rule out of the run and of every output format, so a repo that does
+  not follow one house rule can still use the others. An unknown name exits 2.
+- The GitHub release carries one binary archive per target (Linux gnu and musl, macOS, Windows), with checksums and
+  build attestations, for `cargo binstall`.
+
+### Changed
+
+- The docs site uses a wider layout on wide screens.
+
 ## [0.3.1] - 2026-12-14
 
 ### Added

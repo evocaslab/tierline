@@ -5,8 +5,8 @@
 
 <p align="center">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/evocaslab/tierline/v0.3.1/brand/generated/animated-dark.svg">
-  <img src="https://raw.githubusercontent.com/evocaslab/tierline/v0.3.1/brand/generated/animated.svg" alt="tierline: every gate tier wired, timed and checked" height="100">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/evocaslab/tierline/v0.3.2/brand/generated/animated-dark.svg">
+  <img src="https://raw.githubusercontent.com/evocaslab/tierline/v0.3.2/brand/generated/animated.svg" alt="tierline: every gate tier wired, timed and checked" height="100">
 </picture>
 </p>
 
@@ -44,7 +44,7 @@ repos:
         name: dev-flow
         language: python
         entry: tierline check
-        additional_dependencies: ["evocaslab-tierline==0.3.1"]
+        additional_dependencies: ["evocaslab-tierline==0.3.2"]
         pass_filenames: false
 ```
 
@@ -71,7 +71,7 @@ version of the binary that wrote them, so that version has to be on PyPI for the
 
 ```bash
 tierline init [DIR] [--kind K]         # the smallest setup that passes check, into a repository without one
-tierline check [DIR]                   # one line per broken rule, exit 1; --warn, --json
+tierline check [DIR]                   # one line per broken rule, exit 1; --warn, --json, --skip RULE
 tierline check --base origin/main --required-file rules.json   # also judge the changelog and the required checks
 tierline check --format ommascore      # one check-result/1 record per rule, for `ommascore verdict`
 tierline budget landing                # the tier's time limit in seconds (dev-flow.toml over the defaults)
@@ -97,7 +97,7 @@ tierline agent-help                    # one page for agents: commands, exit cod
 | `wiring` | the hook and the CI job that run the check exist, can fail (no `--warn`, no `SKIP`) and pin the `tool` version of `dev-flow.toml` |
 
 The method behind the rules, what each command enforces, and the formats of the files `proof` and `stats` read:
-[the development flow](https://github.com/evocaslab/tierline/blob/v0.3.1/docs/methodology/dev-flow.md) and [the gate tiers](https://github.com/evocaslab/tierline/blob/v0.3.1/docs/methodology/gate-tiers.md).
+[the development flow](https://github.com/evocaslab/tierline/blob/v0.3.2/docs/methodology/dev-flow.md) and [the gate tiers](https://github.com/evocaslab/tierline/blob/v0.3.2/docs/methodology/gate-tiers.md).
 
 Everything works offline. `--required-file` takes the JSON of GitHub's "rules for a branch", fetched by the caller.
 `TIERLINE_ATLAS_BIN` names the atlas binary.
@@ -160,7 +160,7 @@ tierline check --format ommascore . | ommascore verdict --policy strict@1
 ## Use with AI agents
 
 A coding agent can check a repository with `tierline check --json` (each object carries `schema_version`);
-`tierline agent-help` prints the commands, the exit codes and the JSON shapes. The skill [`skills/tierline/SKILL.md`](https://github.com/evocaslab/tierline/blob/v0.3.1/skills/tierline/SKILL.md) (it needs `tierline` 0.1.0 or newer on `PATH`):
+`tierline agent-help` prints the commands, the exit codes and the JSON shapes. The skill [`skills/tierline/SKILL.md`](https://github.com/evocaslab/tierline/blob/v0.3.2/skills/tierline/SKILL.md) (it needs `tierline` 0.1.0 or newer on `PATH`):
 
 ```bash
 npx skills add evocaslab/tierline
@@ -197,15 +197,15 @@ just release-check   # on a clean main: the tag equals the `version` in Cargo.to
   current and axe finds no WCAG 2.2 AA fault (needs Node and Chrome or Chromium).
 - The page "Try it" shows recorded runs in `data.js`, which a test compares with the program; rewrite it with
   `TIERLINE_WRITE_DOCS=1 cargo test --locked -p evocaslab-tierline --test docs_site`.
-- Rules for changes: [AGENTS.md](https://github.com/evocaslab/tierline/blob/v0.3.1/AGENTS.md). The flow: [docs/dev-flow.md](https://github.com/evocaslab/tierline/blob/v0.3.1/docs/dev-flow.md).
+- Rules for changes: [AGENTS.md](https://github.com/evocaslab/tierline/blob/v0.3.2/AGENTS.md). The flow: [docs/dev-flow.md](https://github.com/evocaslab/tierline/blob/v0.3.2/docs/dev-flow.md).
 - The `uses` badges at the top are claims that dossier checks: each tool is run by a hook or the `ci` workflow, which
   also has [OmmaScore](https://github.com/evocaslab/ommascore) give its `strict@1` verdict on the flow and dossier
   checks.
-- Layout: [ARCHITECTURE.md](https://github.com/evocaslab/tierline/blob/v0.3.1/ARCHITECTURE.md). Releasing: [docs/RELEASING.md](https://github.com/evocaslab/tierline/blob/v0.3.1/docs/RELEASING.md).
+- Layout: [ARCHITECTURE.md](https://github.com/evocaslab/tierline/blob/v0.3.2/ARCHITECTURE.md). Releasing: [docs/RELEASING.md](https://github.com/evocaslab/tierline/blob/v0.3.2/docs/RELEASING.md).
 
 ## Needs
 
-Tools and network, generated from [needs.yaml](https://github.com/evocaslab/tierline/blob/v0.3.1/needs.yaml).
+Tools and network, generated from [needs.yaml](https://github.com/evocaslab/tierline/blob/v0.3.2/needs.yaml).
 
 <!-- needs:begin (generated by needs render; do not edit) -->
 | Need | Contexts | Level | Why |
@@ -230,4 +230,4 @@ Tools and network, generated from [needs.yaml](https://github.com/evocaslab/tier
 
 ## License
 
-MIT or Apache-2.0, at your option: [LICENSE](https://github.com/evocaslab/tierline/blob/v0.3.1/LICENSE).
+MIT or Apache-2.0, at your option: [LICENSE](https://github.com/evocaslab/tierline/blob/v0.3.2/LICENSE).

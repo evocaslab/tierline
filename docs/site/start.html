@@ -45,7 +45,7 @@ build-provenance attestations.</p>
         name: dev-flow
         language: python
         entry: tierline check
-        additional_dependencies: [&quot;evocaslab-tierline==0.3.1&quot;]
+        additional_dependencies: [&quot;evocaslab-tierline==0.3.2&quot;]
         pass_filenames: false
 </code></pre>
 <h2 id="start-a-repository"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-spark"/></svg>Start a repository</h2>
@@ -64,7 +64,7 @@ version of the binary that wrote them, so that version has to be on PyPI for the
 (<code>web-app</code>, <code>bot</code>, <code>client-app</code>, <code>static-site</code>) need a smoke recipe and a <code>deploy-*</code> tag, and are set up by hand.</p>
 <h2 id="use"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-terminal"/></svg>Use</h2>
 <pre tabindex="0"><code class="language-bash">tierline init [DIR] [--kind K]         # the smallest setup that passes check, into a repository without one
-tierline check [DIR]                   # one line per broken rule, exit 1; --warn, --json
+tierline check [DIR]                   # one line per broken rule, exit 1; --warn, --json, --skip RULE
 tierline check --base origin/main --required-file rules.json   # also judge the changelog and the required checks
 tierline check --format ommascore      # one check-result/1 record per rule, for `ommascore verdict`
 tierline budget landing                # the tier's time limit in seconds (dev-flow.toml over the defaults)

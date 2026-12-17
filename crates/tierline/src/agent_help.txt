@@ -5,8 +5,9 @@ Commands
       Write the smallest setup that passes check into the root of a git repository. Changes no file: when one is
       there already it writes nothing and exits 1.
   tierline check [DIR] [--json] [--warn] [--base REF] [--kind K] [--registry-kind K]
-                 [--required NAME]... [--required-file FILE] [--format ommascore [--subject NAME]]
-      One line per broken rule. --warn reports and exits 0. --base also asks for a changelog entry.
+                 [--required NAME]... [--required-file FILE] [--format ommascore [--subject NAME]] [--skip RULE]...
+      One line per broken rule. --skip leaves a rule out (agents, tiers, release, changelog, diagram, ci,
+      no-vendored, wiring). --warn reports and exits 0. --base also asks for a changelog entry.
       --format ommascore: one check-result/1 record per rule instead (not with --json), for `ommascore verdict`.
   tierline budget TIER [--dir DIR] [--json]
       The time limit of a tier in seconds. TIER: commit (T0), landing (T2), release or nightly.
