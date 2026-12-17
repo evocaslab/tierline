@@ -268,6 +268,29 @@ tierline time --tier landing --wait-log gate.log --wait-open "waiting for a seat
 
 `run_s` is the counted seconds, the field `proof --runs` reads together with `tier`; the caller adds `ts` and `repo`.
 
+### A caller with its own limits
+
+A script that already has its limits, or runs one landing in several steps, gives them to `time`:
+
+- `--limit S`: the limit in seconds, instead of the one of `dev-flow.toml`; it may be looser than the shared limit.
+  `load-fair` still comes from `dev-flow.toml`, and a refused file is still refused.
+- `--spent S`: counted seconds that earlier steps of the same run used. They count against the limit, the warning and
+  the stop (a step after all the time is used gets about half a second, to show a wait it starts with). The `run_s` of
+  `--result` stays this step's own seconds: add it to `S` for the next step. Each step still has its own 8x wall
+  ceiling under `load-fair`.
+- `--warn-only`: never stop; say once on stderr, while the run goes on, that it is over twice the limit.
+- `--keep-if-exists FILE`: once `FILE` exists (say the script has started to publish), never stop, and warn as with
+  `--warn-only`. The file is looked for about twice a second, and once more with the run paused before a stop. A file
+  left by an earlier run keeps the run from the start: remove it first.
+- `--long TEXT=S` (repeatable): when a process of the run has `TEXT` in its command line (arguments joined by spaces),
+  the limit is at least `S` from then on. It only raises the limit, also one of `--limit` or of an `[[override]]`.
+  `--result` then has `long_seen`: give the longer limit with `--limit` to the next step. A step shorter than the
+  half second between two looks can be missed, and on Windows no command line is seen.
+
+```bash
+tierline time --tier landing --limit 180 --spent 41.2 --long "cargo test=420" --result step.json -- just q-check
+```
+
 ### A verdict over the flow and other checks
 
 `tierline check --format ommascore` (since 0.3.1) prints one

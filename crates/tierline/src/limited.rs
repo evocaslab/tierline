@@ -1,14 +1,17 @@
 //! Run a command with a time limit, and stop it and everything it started when it is over.
 
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::process::{Command, ExitStatus};
 use std::time::{Duration, Instant};
 
-use tierline_core::budget::fair_share;
+use clap::Args;
+use tierline_core::budget::{KILL_FACTOR, fair_share};
 
-use crate::commands::Failure;
+use crate::commands::{Failure, not_blank};
 use crate::load;
-use crate::tree::{seconds_from_env, steps_of};
+use crate::output;
+use crate::tree::{command_lines, seconds_from_env, steps_of};
 use crate::waits::Waits;
 
 /// The exit code of a stopped run, as `timeout(1)` uses it.
@@ -18,6 +21,46 @@ const POLL: Duration = Duration::from_millis(50);
 const SAMPLE: Duration = Duration::from_millis(500);
 /// Seconds between INT, TERM and KILL; `TIERLINE_GRACE` sets another.
 const GRACE: f64 = 5.0;
+
+/// What a caller that knows more than `dev-flow.toml`, or times one run in several steps, adds to `time`.
+#[derive(Debug, Default, Args)]
+pub(crate) struct Caller {
+    /// The limit in seconds, instead of the one of dev-flow.toml (`load-fair` still comes from there).
+    #[arg(long, value_name = "S", value_parser = over_zero)]
+    pub limit: Option<f64>,
+    /// Counted seconds that earlier steps of the same run used: they count against the limit and the stop.
+    #[arg(long, value_name = "S", value_parser = from_zero)]
+    pub spent: Option<f64>,
+    /// Never stop the run; say once that it is over twice its limit.
+    #[arg(long)]
+    pub warn_only: bool,
+    /// Once this file exists, never stop the run, as with --warn-only.
+    #[arg(long = "keep-if-exists", value_name = "FILE")]
+    pub keep: Option<PathBuf>,
+    /// When a process of the run has TEXT in its command line, the limit is at least S from then on (repeatable).
+    #[arg(long = "long", value_name = "TEXT=S", value_parser = long_mark)]
+    pub longs: Vec<(String, f64)>,
+}
+
+fn from_zero(text: &str) -> Result<f64, &'static str> {
+    text.parse()
+        .ok()
+        .filter(|seconds: &f64| seconds.is_finite() && *seconds >= 0.0)
+        .ok_or("not a number of seconds")
+}
+
+fn over_zero(text: &str) -> Result<f64, &'static str> {
+    from_zero(text)
+        .ok()
+        .filter(|&seconds| seconds > 0.0)
+        .ok_or("not a number of seconds above 0")
+}
+
+/// `TEXT=S`, split at the last `=`.
+fn long_mark(text: &str) -> Result<(String, f64), &'static str> {
+    let (mark, seconds) = text.rsplit_once('=').ok_or("not TEXT=S")?;
+    Ok((not_blank(mark)?, over_zero(seconds)?))
+}
 
 /// What a limited run ended with.
 #[derive(Debug)]
@@ -36,10 +79,20 @@ pub(crate) struct Done {
     pub load_unknown: bool,
     /// The step that ran longest and its wall seconds.
     pub slowest: Option<(String, f64)>,
+    /// The limit at the end: the given one, or a longer one of a `--long` mark that was seen.
+    pub limit: f64,
+    /// A `--long` mark was seen.
+    pub long_seen: bool,
 }
 
 /// The time a run has used, sample by sample.
 struct Clock<'a> {
+    caller: &'a Caller,
+    given: f64,
+    /// The longest limit of the --long marks seen.
+    long: Option<f64>,
+    /// The --keep-if-exists file was seen.
+    kept: bool,
     load_fair: bool,
     waits: &'a Waits,
     share: f64,
@@ -54,8 +107,12 @@ struct Clock<'a> {
 }
 
 impl<'a> Clock<'a> {
-    fn new(load_fair: bool, waits: &'a Waits) -> Self {
+    fn new(caller: &'a Caller, limit: f64, load_fair: bool, waits: &'a Waits) -> Self {
         let mut clock = Self {
+            caller,
+            given: limit,
+            long: None,
+            kept: false,
             load_fair,
             waits,
             share: 1.0,
@@ -81,6 +138,20 @@ impl<'a> Clock<'a> {
         }
     }
 
+    /// The limit now: the given one, or a longer one of a mark.
+    fn limit(&self) -> f64 {
+        self.long.map_or(self.given, |long| long.max(self.given))
+    }
+
+    /// The counted seconds above which the run is over twice its limit. After earlier steps a run still gets its
+    /// first look, so that a wait it starts with is seen.
+    fn kill_after(&self) -> f64 {
+        let whole = self.limit() * KILL_FACTOR;
+        self.caller
+            .spent
+            .map_or(whole, |spent| (whole - spent).max(SAMPLE.as_secs_f64()))
+    }
+
     /// Count up to `wall` seconds since the start.
     fn advance(&mut self, wall: f64) {
         self.counted = (wall - self.wall).mul_add(self.share, self.counted);
@@ -88,27 +159,59 @@ impl<'a> Clock<'a> {
     }
 
     /// Give the time since the last look to the steps running now, or take it off the count when the run waits now;
-    /// then read the load again.
-    fn look(&mut self, child: &std::process::Child) {
+    /// then read the load again. Returns whether the run waits.
+    fn look(&mut self, child: &std::process::Child) -> bool {
         let spent = self.wall - self.looked;
         self.looked = self.wall;
-        match steps_of(child, &self.waits.queued()) {
-            Some(names) if !self.waits.open_in_a_log() => {
-                for name in names {
-                    *self.steps.entry(name).or_default() += spent;
+        self.kept = self.kept || self.caller.keep.as_ref().is_some_and(|file| file.exists());
+        if !self.caller.longs.is_empty() {
+            let lines = command_lines(child);
+            for (mark, seconds) in &self.caller.longs {
+                if lines.iter().any(|line| line.contains(mark.as_str())) {
+                    self.long = Some(self.long.map_or(*seconds, |long| long.max(*seconds)));
                 }
             }
-            _ => {
-                self.waited += spent;
-                self.counted = self.counted_then;
+        }
+        let names = steps_of(child, &self.waits.queued()).filter(|_| !self.waits.open_in_a_log());
+        let waiting = names.is_none();
+        if let Some(names) = names {
+            for name in names {
+                *self.steps.entry(name).or_default() += spent;
             }
+        } else {
+            self.waited += spent;
+            self.counted = self.counted_then;
         }
         self.counted_then = self.counted;
         self.load();
+        waiting
+    }
+
+    fn slowest(&self) -> Option<(String, f64)> {
+        self.steps
+            .iter()
+            .max_by(|a, b| a.1.total_cmp(b.1))
+            .map(|(step, seconds)| (step.clone(), *seconds))
+    }
+
+    /// Why a run over twice its limit is not to be stopped, `None` when it is to be.
+    fn kept_because(&mut self, child: &std::process::Child) -> Option<String> {
+        if self.caller.warn_only {
+            return Some("--warn-only".to_owned());
+        }
+        let file = self.caller.keep.as_ref()?;
+        self.kept = self.kept || platform::exists_while_paused(child, file);
+        self.kept.then(|| {
+            let file = tierline_core::text::printable(&file.display().to_string());
+            format!("{file} exists")
+        })
     }
 
     fn done(self, code: u8, stopped: bool, took: Duration) -> Done {
         Done {
+            slowest: self.slowest(),
+            limit: self.limit(),
+            long_seen: self.long.is_some(),
             code,
             stopped,
             took,
@@ -116,16 +219,18 @@ impl<'a> Clock<'a> {
             counted: self.counted,
             waited: self.waited,
             load_unknown: self.load_unknown,
-            slowest: self.steps.into_iter().max_by(|a, b| a.1.total_cmp(&b.1)),
         }
     }
 }
 
-/// Run `argv`, stopping it once more than `kill_after` seconds are counted. With `load_fair` a second of a loaded
-/// machine counts for less ([`fair_share`]), and what `waits` calls a wait counts for nothing.
+/// Run `argv`, stopping it once it is over twice the `limit` of the tier `name`, unless `caller` says to keep it.
+/// With `load_fair` a second of a loaded machine counts for less ([`fair_share`]), and what `waits` calls a wait
+/// counts for nothing.
 pub(crate) fn run(
     argv: &[String],
-    kill_after: f64,
+    name: &str,
+    limit: f64,
+    caller: &Caller,
     load_fair: bool,
     waits: &Waits,
 ) -> Result<Done, Failure> {
@@ -133,7 +238,8 @@ pub(crate) fn run(
         return Err(Failure::usage("no command after `--`"));
     };
     let signals = platform::Signals::watch()?;
-    let mut clock = Clock::new(load_fair, waits);
+    let mut clock = Clock::new(caller, limit, load_fair, waits);
+    let mut warned = false;
     let mut command: Command = platform::command(program, rest)?;
     let started = Instant::now();
     let mut child = command.spawn().map_err(|error| Failure {
@@ -151,17 +257,37 @@ pub(crate) fn run(
             return Ok(clock.done(code_of(status), false, started.elapsed()));
         }
         signals.forward(&child);
-        if clock.counted > kill_after || clock.wall - clock.looked >= SAMPLE.as_secs_f64() {
-            clock.look(&child);
-        }
-        // a look can find that the run waits, and take the time since the last one off again
-        if clock.counted > kill_after {
+        let over = !warned && clock.counted > clock.kill_after();
+        let waiting =
+            (over || clock.wall - clock.looked >= SAMPLE.as_secs_f64()) && clock.look(&child);
+        // a look can find that the run waits, and take the time since the last one off again, or a longer limit
+        if !warned && !waiting && clock.counted > clock.kill_after() {
+            if let Some(why) = clock.kept_because(&child) {
+                warned = true;
+                let slowest = slowest_text(clock.slowest());
+                output::error(&format!(
+                    "warning: over twice the {name} time limit of {} s, not stopped ({why}); slowest step: {slowest}",
+                    clock.limit()
+                ));
+                continue;
+            }
             let grace = seconds_from_env("TIERLINE_GRACE", GRACE);
             platform::stop(&mut child, grace).map_err(cannot_wait)?;
             return Ok(clock.done(STOPPED_CODE, true, started.elapsed()));
         }
         std::thread::sleep(POLL);
     }
+}
+
+/// The slowest step of a message.
+pub(crate) fn slowest_text(slowest: Option<(String, f64)>) -> String {
+    slowest.map_or_else(
+        || "unknown".to_owned(),
+        |(step, seconds)| {
+            let text = format!("{step} ({seconds:.1} s)");
+            tierline_core::text::printable(&text)
+        },
+    )
 }
 
 fn code_of(status: ExitStatus) -> u8 {
@@ -174,6 +300,7 @@ pub(crate) use platform::in_new_session;
 #[cfg(unix)]
 mod platform {
     use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
+    use std::path::Path;
     use std::process::{Child, Command, ExitStatus};
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -278,6 +405,16 @@ mod platform {
             .or_else(|| status.signal().map(|signal| 128 + signal))
     }
 
+    /// Whether `file` exists, asked with the run paused, so that no step it guards starts between the answer and
+    /// what follows.
+    pub(super) fn exists_while_paused(child: &Child, file: &Path) -> bool {
+        let mut tree = Tree::of(child);
+        tree.signal(Signal::STOP);
+        let there = file.exists();
+        tree.signal(Signal::CONT);
+        there
+    }
+
     /// INT, then TERM, then KILL to the group and every descendant, `grace` apart, until nothing is left.
     pub(super) fn stop(child: &mut Child, grace: Duration) -> std::io::Result<()> {
         let group = Pid::from_child(child);
@@ -306,6 +443,7 @@ mod platform {
     reason = "the signatures match the unix module, where they can fail and read what was caught"
 )]
 mod platform {
+    use std::path::Path;
     use std::process::{Child, Command, ExitStatus};
     use std::time::Duration;
 
@@ -330,6 +468,10 @@ mod platform {
 
     pub(super) fn code(status: ExitStatus) -> Option<i32> {
         status.code()
+    }
+
+    pub(super) fn exists_while_paused(_child: &Child, file: &Path) -> bool {
+        file.exists()
     }
 
     /// Without process groups only the command itself is stopped.
