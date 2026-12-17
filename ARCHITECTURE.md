@@ -41,11 +41,13 @@ fetches and pushes the ref.
     holds the conditions of `tierline proof`, `check/script.rs` what can be shown from a script or a hook.
   - `text.rs` writes out control characters of text that came from a repository or a log.
   - `flow.rs` reads and validates `dev-flow.toml`; `budget.rs` gives the time limits and the weight of a loaded second;
+    `select.rs` names the hooks a diff needs and `shard.rs` splits them by measured time;
     `record.rs` reads tier records and says what they prove about a tree; `steps.rs` names the running steps from a process table and says when a queued run only waits; `backlog.rs` picks
     item files.
   - `stats.rs` turns tags, a ship log and git history into the speed report; `time.rs` reads dates and timestamps.
 - `crates/tierline/`: the binary. `report.rs` (`proof` and `stats`: reads the installed hook, the record files and
-  the clock), `commands.rs` (arguments), `ledger.rs` (`record`: tier records as git notes), `init.rs` (writes a new setup from the templates in `init/`), `checkout.rs` (reads the repository, runs `git`, `just`
+  the clock), `commands.rs` (arguments), `ledger.rs` (`record`: tier records as git notes), `select.rs`
+  and `shard.rs` (the changed files and the hook config), `init.rs` (writes a new setup from the templates in `init/`), `checkout.rs` (reads the repository, runs `git`, `just`
   and the atlas binary), `limited.rs` (a timed run in a session of its own), `load.rs` (the machine's load and CPU count), `waits.rs` (the wait markers of logs and the queue tickets), `tree.rs` (the processes below a child, tool
   time limits), `output.rs`, `records.rs` (the findings as `check-result/1` records).
 - `crates/tierline/tests/`: a fixture repository that passes every rule; each test breaks one thing.

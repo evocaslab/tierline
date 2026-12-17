@@ -10,6 +10,7 @@ mod output;
 mod records;
 mod report;
 mod select;
+mod shard;
 mod tree;
 mod waits;
 
@@ -34,6 +35,8 @@ enum Command {
     Init(init::InitArgs),
     /// Name the hooks that the changes since a base need, and the commands that run them (one JSON object).
     Select(select::SelectArgs),
+    /// Split the hooks into shards by their measured seconds (one JSON object). Runs no hook.
+    Shard(shard::ShardArgs),
     /// Keep tier records as git notes: add, check, merge. Fetch and push are the caller's.
     #[command(subcommand)]
     Record(ledger::Action),
@@ -105,6 +108,7 @@ fn main() -> ExitCode {
         Command::Check(args) => commands::check(&args),
         Command::Init(args) => init::init(&args),
         Command::Select(args) => select::select(&args),
+        Command::Shard(args) => shard::shard(&args),
         Command::Record(action) => ledger::record(&action),
         Command::Proof(args) => report::proof(&args),
         Command::Stats(args) => report::stats(&args),

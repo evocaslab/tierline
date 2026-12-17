@@ -1,6 +1,6 @@
 # Next features: selective gate, cost model, tier records
 
-Status: proposal, 2026-12-17. Steps 1 to 3 of the build order are built (the README says how they behave where this
+Status: proposal, 2026-12-17. Steps 1 to 4 of the build order are built (the README says how they behave where this
 note leaves room); the rest is not. Claims are marked **strong** (read in source or official docs),
 **moderate** (docs or one source, not run here) or **weak** (inference).
 
