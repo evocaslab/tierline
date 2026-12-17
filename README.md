@@ -43,7 +43,7 @@ repos:
         name: dev-flow
         language: python
         entry: tierline check
-        additional_dependencies: ["evocaslab-tierline==0.3.0"]
+        additional_dependencies: ["evocaslab-tierline==0.3.2"]
         pass_filenames: false
 ```
 
@@ -70,7 +70,7 @@ version of the binary that wrote them, so that version has to be on PyPI for the
 
 ```bash
 tierline init [DIR] [--kind K]         # the smallest setup that passes check, into a repository without one
-tierline check [DIR]                   # one line per broken rule, exit 1; --warn, --json
+tierline check [DIR]                   # one line per broken rule, exit 1; --warn, --json, --skip RULE
 tierline check --base origin/main --required-file rules.json   # also judge the changelog and the required checks
 tierline check --format ommascore      # one check-result/1 record per rule, for `ommascore verdict`
 tierline budget landing                # the tier's time limit in seconds (dev-flow.toml over the defaults)
@@ -101,9 +101,22 @@ The method behind the rules, what each command enforces, and the formats of the 
 Everything works offline. `--required-file` takes the JSON of GitHub's "rules for a branch", fetched by the caller.
 `TIERLINE_ATLAS_BIN` names the atlas binary.
 
+### Time limits on a loaded machine
+
+`load-fair = true` in `dev-flow.toml` (default `false`; since 0.3.1, and 0.3.0 refuses the key)
+makes `tierline time` count load-fair. While the 1-minute load is above the CPU count, a wall second counts as
+`(cpus / load)^2` seconds, never less than 0.25. The warning and the stop (twice the limit) then go by the counted
+seconds, so a stuck run is still stopped at 8 times the limit in wall time. The messages name both the wall and the
+counted ("fair") seconds; when the load cannot be read, wall seconds are counted and the message says so. The limits
+themselves do not change.
+
+A time-limit stop, with or without `load-fair`, names the step that ran longest (from the process table; `unknown`
+where there is none) and reminds you that a gate which already passed on this tree needs no second run: carry the PASS
+record and re-ship.
+
 ### A verdict over the flow and other checks
 
-`tierline check --format ommascore` (since the release after 0.3.0; until then run it from source) prints one
+`tierline check --format ommascore` (since 0.3.1) prints one
 [`check-result/1`](https://github.com/evocaslab/ommascore) record per rule, named `dev-flow-<rule>`, with the outcome
 `pass`, `fail`, `unknown` or `n-a`, weight 50 and confidence 100. The subject is `origin`'s `owner/name`, else the
 folder name; `--subject NAME` sets it. The exit code is that of a plain `check`. tierline does not judge the records:
@@ -139,7 +152,7 @@ just dev-wheel        # the PyPI wheel of this platform, in dist/
 just q-fast      # edit loop: fmt, clippy, ruff, ty on changed files
 just q-check     # full gate: fmt, clippy -D warnings, doc, nextest + doc tests, cargo-deny, script checks
 just q-clippy    # clippy only; q-test runs the tests, q-deny the supply-chain check (network)
-just q-bulwark   # static security scan with ommascan; set BULWARK_RULES to its rules folder
+just q-bulwark   # optional static security scan; set BULWARK_RULES to a rules folder
 just release-check   # on a clean main: the tag equals the `version` in Cargo.toml
 ```
 

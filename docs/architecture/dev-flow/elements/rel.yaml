@@ -3,4 +3,4 @@ kind: component
 name: "Release"
 tags: [tier, final]
 lane: Release
-description: "A v* tag (just release-cut) runs release.yml: wheels, attestations, PyPI, GitHub release."
+description: "A v* tag (just release-cut) runs release.yml: wheels, attestations, PyPI, crates.io, GitHub release, then per-target binaries from the shared release kit."

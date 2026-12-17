@@ -1,14 +1,20 @@
-//! Run a command with a wall-time limit, and stop it and everything it started when it is over.
+//! Run a command with a time limit, and stop it and everything it started when it is over.
 
+use std::collections::BTreeMap;
 use std::process::{Command, ExitStatus};
 use std::time::{Duration, Instant};
 
+use tierline_core::budget::fair_share;
+
 use crate::commands::Failure;
-use crate::tree::seconds_from_env;
+use crate::load;
+use crate::tree::{seconds_from_env, steps_of};
 
 /// The exit code of a stopped run, as `timeout(1)` uses it.
 const STOPPED_CODE: u8 = 124;
 const POLL: Duration = Duration::from_millis(50);
+/// How often the load and the running steps are looked at.
+const SAMPLE: Duration = Duration::from_millis(500);
 /// Seconds between INT, TERM and KILL; `TIERLINE_GRACE` sets another.
 const GRACE: f64 = 5.0;
 
@@ -17,16 +23,75 @@ const GRACE: f64 = 5.0;
 pub(crate) struct Done {
     pub code: u8,
     pub stopped: bool,
+    /// Wall time, with what stopping took.
     pub took: Duration,
+    /// Wall time until the command ended or was to be stopped.
+    pub wall: f64,
+    /// The seconds counted against the limit: `wall`, or less on a loaded machine with `load-fair`.
+    pub counted: f64,
+    /// `load-fair` was asked for and the load could not be read, at least once.
+    pub load_unknown: bool,
+    /// The step that ran longest and its wall seconds; only kept for a stopped run.
+    pub slowest: Option<(String, f64)>,
 }
 
-/// Run `argv`, stopping it after `kill_after` seconds.
-pub(crate) fn run(argv: &[String], kill_after: f64) -> Result<Done, Failure> {
+/// The time a run has used, sample by sample.
+#[derive(Default)]
+struct Clock {
+    load_fair: bool,
+    share: f64,
+    wall: f64,
+    counted: f64,
+    load_unknown: bool,
+    /// When the load and the steps were last looked at, in wall seconds.
+    looked: f64,
+    steps: BTreeMap<String, f64>,
+}
+
+impl Clock {
+    fn load(&mut self) {
+        self.share = 1.0;
+        if self.load_fair {
+            match load::read() {
+                Some((load, cpus)) => self.share = fair_share(load, cpus),
+                None => self.load_unknown = true,
+            }
+        }
+    }
+
+    /// Count up to `wall` seconds since the start.
+    fn advance(&mut self, wall: f64) {
+        self.counted = (wall - self.wall).mul_add(self.share, self.counted);
+        self.wall = wall;
+    }
+
+    /// Give the time since the last look to the steps running now, and read the load again.
+    fn look(&mut self, child: &std::process::Child) {
+        let spent = self.wall - self.looked;
+        self.looked = self.wall;
+        for name in steps_of(child) {
+            *self.steps.entry(name).or_default() += spent;
+        }
+        self.load();
+    }
+
+    fn slowest(self) -> Option<(String, f64)> {
+        self.steps.into_iter().max_by(|a, b| a.1.total_cmp(&b.1))
+    }
+}
+
+/// Run `argv`, stopping it once more than `kill_after` seconds are counted. With `load_fair` a second of a loaded
+/// machine counts for less ([`fair_share`]).
+pub(crate) fn run(argv: &[String], kill_after: f64, load_fair: bool) -> Result<Done, Failure> {
     let Some((program, rest)) = argv.split_first() else {
         return Err(Failure::usage("no command after `--`"));
     };
-    let kill_after = Duration::try_from_secs_f64(kill_after).unwrap_or(Duration::MAX);
     let signals = platform::Signals::watch()?;
+    let mut clock = Clock {
+        load_fair,
+        ..Clock::default()
+    };
+    clock.load();
     let mut command: Command = platform::command(program, rest)?;
     let started = Instant::now();
     let mut child = command.spawn().map_err(|error| Failure {
@@ -38,21 +103,35 @@ pub(crate) fn run(argv: &[String], kill_after: f64) -> Result<Done, Failure> {
         code: 1,
     };
     loop {
-        if let Some(status) = child.try_wait().map_err(cannot_wait)? {
+        let ended = child.try_wait().map_err(cannot_wait)?;
+        clock.advance(started.elapsed().as_secs_f64());
+        if let Some(status) = ended {
             return Ok(Done {
                 code: code_of(status),
                 stopped: false,
                 took: started.elapsed(),
+                wall: clock.wall,
+                counted: clock.counted,
+                load_unknown: clock.load_unknown,
+                slowest: None,
             });
         }
         signals.forward(&child);
-        if started.elapsed() > kill_after {
+        let over = clock.counted > kill_after;
+        if over || clock.wall - clock.looked >= SAMPLE.as_secs_f64() {
+            clock.look(&child);
+        }
+        if over {
             let grace = seconds_from_env("TIERLINE_GRACE", GRACE);
             platform::stop(&mut child, grace).map_err(cannot_wait)?;
             return Ok(Done {
                 code: STOPPED_CODE,
                 stopped: true,
                 took: started.elapsed(),
+                wall: clock.wall,
+                counted: clock.counted,
+                load_unknown: clock.load_unknown,
+                slowest: clock.slowest(),
             });
         }
         std::thread::sleep(POLL);

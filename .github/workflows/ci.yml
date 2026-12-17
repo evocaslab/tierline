@@ -32,11 +32,11 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       # The `check` tests read their fixture repos' justfiles with `just`.
-      - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+      - uses: taiki-e/install-action@b4a0145386adfac90a0e85917a881f5755a52721 # v2.90.15
         with:
           tool: just,cargo-deny
       # This repo's own development flow: by the pinned published version, then by the code under test.
-      - run: pipx run --spec evocaslab-tierline==0.3.0 tierline check .
+      - run: pipx run --spec evocaslab-tierline==0.3.2 tierline check .
       - run: cargo run --locked -p evocaslab-tierline -- check .
       # The repo's flow and documents, judged by OmmaScore: `tierline check` and dossier write check-result/1 records
       # about one subject and ommascore gives one verdict under strict@1 (the job fails on reject or undecidable).

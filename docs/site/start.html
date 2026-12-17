@@ -45,7 +45,7 @@ build-provenance attestations.</p>
         name: dev-flow
         language: python
         entry: tierline check
-        additional_dependencies: [&quot;evocaslab-tierline==0.3.0&quot;]
+        additional_dependencies: [&quot;evocaslab-tierline==0.3.2&quot;]
         pass_filenames: false
 </code></pre>
 <h2 id="start-a-repository"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-spark"/></svg>Start a repository</h2>
@@ -64,7 +64,7 @@ version of the binary that wrote them, so that version has to be on PyPI for the
 (<code>web-app</code>, <code>bot</code>, <code>client-app</code>, <code>static-site</code>) need a smoke recipe and a <code>deploy-*</code> tag, and are set up by hand.</p>
 <h2 id="use"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-terminal"/></svg>Use</h2>
 <pre tabindex="0"><code class="language-bash">tierline init [DIR] [--kind K]         # the smallest setup that passes check, into a repository without one
-tierline check [DIR]                   # one line per broken rule, exit 1; --warn, --json
+tierline check [DIR]                   # one line per broken rule, exit 1; --warn, --json, --skip RULE
 tierline check --base origin/main --required-file rules.json   # also judge the changelog and the required checks
 tierline check --format ommascore      # one check-result/1 record per rule, for `ommascore verdict`
 tierline budget landing                # the tier's time limit in seconds (dev-flow.toml over the defaults)
@@ -123,8 +123,18 @@ tierline agent-help                    # one page for agents: commands, exit cod
 <a href="method.html">the development flow</a> and <a href="tiers.html">the gate tiers</a>.</p>
 <p>Everything works offline. <code>--required-file</code> takes the JSON of GitHub's &quot;rules for a branch&quot;, fetched by the caller.
 <code>TIERLINE_ATLAS_BIN</code> names the atlas binary.</p>
+<h3 id="time-limits-on-a-loaded-machine">Time limits on a loaded machine</h3>
+<p><code>load-fair = true</code> in <code>dev-flow.toml</code> (default <code>false</code>; since 0.3.1, and 0.3.0 refuses the key)
+makes <code>tierline time</code> count load-fair. While the 1-minute load is above the CPU count, a wall second counts as
+<code>(cpus / load)^2</code> seconds, never less than 0.25. The warning and the stop (twice the limit) then go by the counted
+seconds, so a stuck run is still stopped at 8 times the limit in wall time. The messages name both the wall and the
+counted (&quot;fair&quot;) seconds; when the load cannot be read, wall seconds are counted and the message says so. The limits
+themselves do not change.</p>
+<p>A time-limit stop, with or without <code>load-fair</code>, names the step that ran longest (from the process table; <code>unknown</code>
+where there is none) and reminds you that a gate which already passed on this tree needs no second run: carry the PASS
+record and re-ship.</p>
 <h3 id="a-verdict-over-the-flow-and-other-checks">A verdict over the flow and other checks</h3>
-<p><code>tierline check --format ommascore</code> (since the release after 0.3.0; until then run it from source) prints one
+<p><code>tierline check --format ommascore</code> (since 0.3.1) prints one
 <a href="https://github.com/evocaslab/ommascore"><code>check-result/1</code></a> record per rule, named <code>dev-flow-&lt;rule&gt;</code>, with the outcome
 <code>pass</code>, <code>fail</code>, <code>unknown</code> or <code>n-a</code>, weight 50 and confidence 100. The subject is <code>origin</code>'s <code>owner/name</code>, else the
 folder name; <code>--subject NAME</code> sets it. The exit code is that of a plain <code>check</code>. tierline does not judge the records:

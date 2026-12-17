@@ -2,6 +2,34 @@
 
 Released versions. What is not released yet is in `docs/changelog/`, one file per landed branch.
 
+## [0.3.2] - 2026-12-17
+
+### Added
+
+- `tierline check --skip RULE` (repeatable) leaves a rule out of the run and of every output format, so a repo that does
+  not follow one house rule can still use the others. An unknown name exits 2.
+- The GitHub release carries one binary archive per target (Linux gnu and musl, macOS, Windows), with checksums and
+  build attestations, for `cargo binstall`.
+
+### Changed
+
+- The docs site uses a wider layout on wide screens.
+
+## [0.3.1] - 2026-12-14
+
+### Added
+
+- `load-fair = true` in `dev-flow.toml` (default `false`) makes `tierline time` count load-fair seconds on a machine
+  loaded above its CPU count. 0.3.0 refuses the key. A time-limit stop names the slowest step.
+- `tierline check --format ommascore [--subject NAME]` prints one `check-result/1` record per rule, for
+  `ommascore verdict`.
+
+### Changed
+
+- New mark, three slanted columns with a check, replaces the three chevrons. The README logo is animated, on GitHub,
+  PyPI and crates.io, and the README shows "uses" badges.
+- The docs site has a menu and pages: try the check, get started, the method and the gate tiers.
+
 ## [0.3.0] - 2026-12-13
 
 The first publication of 0.2.1 failed (a transient signing-service error in its PyPI step), so this release was

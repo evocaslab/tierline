@@ -1,6 +1,6 @@
 //! A hook config or workflow with its versions and SHA pins blanked: two texts that then match differ in pins only,
-//! as an update bot writes them. Line by line, so every other byte, comments included, still counts. A layout it does
-//! not know (a flow mapping, a branch as a ref) is left as it is, which keeps it a change.
+//! as an update bot or a release writes them. Line by line, so every other byte, comments included, still counts. A
+//! layout it does not know (a flow mapping, a branch as a ref) is left as it is, which keeps it a change.
 
 use crate::pattern::{Pattern, compile};
 
@@ -28,12 +28,34 @@ static VERSION: Pattern = Pattern::new(|| {
     )
 });
 
-/// A workflow without the pins of its actions.
+/// `run:` with its indent and dash, and what follows it.
+static RUN: Pattern = Pattern::new(|| compile(r"^([ \t]*(?:- )?)run:(.*)$"));
+
+/// `name==X.Y`, a word of its own or the value of an option: a shell comparison has spaces or a `$`.
+static PACKAGE: Pattern = Pattern::new(|| {
+    compile(
+        r#"(^|[ \t"'=])([A-Za-z0-9][\w.-]*(?:\[[\w.,-]*\])?==)v?\d+(?:\.\d+)+(?:[-+.]?[0-9A-Za-z]+)*"#,
+    )
+});
+
+/// A workflow without the pins of its actions and the `name==version` of its `run:` commands.
 pub(super) fn workflow(text: &str) -> String {
-    text.split('\n')
-        .map(|line| USES.replace(line, "${1}@PIN${2}"))
-        .collect::<Vec<_>>()
-        .join("\n")
+    // The column of the `run` key while its block or continued value goes on.
+    let mut run = None;
+    let mut out = Vec::new();
+    for line in text.split('\n') {
+        let indent = line.len() - line.trim_start().len();
+        let inside = run.is_some_and(|key| line.trim().is_empty() || indent > key);
+        if !inside {
+            run = RUN.captures(line).map(|found| found[1].len());
+        }
+        out.push(if run.is_some() {
+            PACKAGE.replace_all(line, "${1}${2}PIN").into_owned()
+        } else {
+            USES.replace(line, "${1}@PIN${2}").into_owned()
+        });
+    }
+    out.join("\n")
 }
 
 fn dependency(line: &str) -> String {
@@ -105,7 +127,35 @@ mod tests {
             "uses: a/b@main",
             "uses: ./local",
             "uses: a/b@v4 # keep: needed for x",
-            "run: pip install a==1.0",
+        ] {
+            assert_eq!(workflow(kept), kept);
+        }
+    }
+
+    #[test]
+    fn package_pins_in_run_commands_are_blanked() {
+        for (line, blanked) in [
+            (
+                "      - run: pipx run --spec a-b==0.3.1 a-b check .",
+                "      - run: pipx run --spec a-b==PIN a-b check .",
+            ),
+            (
+                "run: uvx --from=a[x,y]==1.2.3rc1 a && pip install 'b==v2.0'",
+                "run: uvx --from=a[x,y]==PIN a && pip install 'b==PIN'",
+            ),
+            (
+                "  run: |\n    echo\n\n    pip install a==1.0\n  name: a==1.0",
+                "  run: |\n    echo\n\n    pip install a==PIN\n  name: a==1.0",
+            ),
+        ] {
+            assert_eq!(workflow(line), blanked);
+        }
+        for kept in [
+            "name: a==1.0",
+            "run: test \"$a\" == 1.0",
+            "run: test $a==1.0",
+            "run: python -c 'assert x==1'",
+            "run: pip install a>=1.0",
         ] {
             assert_eq!(workflow(kept), kept);
         }

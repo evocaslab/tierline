@@ -73,6 +73,9 @@ exist in a commit or landing stage, and the dates are then not compared.
 
 The keys `prepare`, `offline` and `[placement.<action>]` are optional. `check` only checks their shape; the commands
 `prepare`, `offline` and `placement` print them for the scripts that run the flow.
+The optional key `load-fair = true` (default `false`) makes `tierline time` count a wall second of a machine whose load
+is above its CPU count as `(cpus / load)^2` seconds, never less than 0.25, so that other work on the machine does not
+fail a run; a stuck run is still stopped at 8 times the limit in wall time.
 `check` (`agents`) asks for a repo kind (`--kind`, else this file, else a `dev-flow: <kind>` line in `AGENTS.md`) and
 asks `AGENTS.md` to link the flow.
 
