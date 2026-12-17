@@ -68,6 +68,9 @@ tierline check [DIR]                   # one line per broken rule, exit 1; --war
 tierline check --base origin/main --required-file rules.json   # also judge the changelog and the required checks
 tierline check --format ommascore      # one check-result/1 record per rule, for `ommascore verdict`
 tierline select --base origin/main     # the hooks the changes need, and the commands that run them (JSON)
+tierline record add --tier landing --result pass       # a tier record as a git note on HEAD
+tierline record check HEAD --tier landing              # exit 0 when the records prove a pass of the tree
+tierline record merge refs/notes/remotes/origin/tierline   # join the fetched records with the local ones
 tierline budget landing                # the tier's time limit in seconds (dev-flow.toml over the defaults)
 tierline placement [--dir D] [--json]  # the [placement.&quot;&lt;action&gt;&quot;] rows of dev-flow.toml, one line per action
 tierline offline                       # true or false: dev-flow.toml's offline
@@ -75,6 +78,7 @@ tierline prepare                       # the prepare command lines of dev-flow.t
 tierline time --tier commit -- CMD     # run CMD; warn over the limit, stop it and all it started past twice the limit
 tierline backlog-files --staged        # refuse backlog item files in a repository that keeps them elsewhere
 tierline proof [DIR] --nightly-runs nightly.json --runs runs.jsonl   # is the flow really followed here; exit 1
+tierline proof [DIR] --nightly-runs nightly.json --records           # the same, timed by the tier records
 tierline stats [DIR] --log ships.jsonl --since 2026-12-01            # releases, deploys and landing speed
 tierline agent-help                    # one page for agents: commands, exit codes, JSON shapes
 </code></pre>
@@ -151,6 +155,36 @@ full-on = [&quot;^codegen/&quot;, &quot;^tests/fixtures/&quot;]   # regular expr
 <p>Version 0.3.3 and older refuse a <code>dev-flow.toml</code> with <code>[select]</code>. The manifest of a remote hook is not read (no
 network): set <code>stages</code> in the config for a hook that does not belong to every stage. A hook that reads files outside
 its <code>files</code> needs a <code>full-on</code> entry or a wider pattern, and a periodic full run catches what slips through.</p>
+<h3 id="tier-records-as-git-notes">Tier records as git notes</h3>
+<p>A record says that a tier passed or failed on a commit and its tree, so that a run made on one machine can be checked
+on another. Records are JSON lines (<code>tier-record/1</code>) in the notes of <code>refs/notes/tierline</code> (<code>--ref</code> names another).</p>
+<pre tabindex="0"><code class="language-bash">tierline record add --tier landing --result pass --run-s 312.5 --deferred docs   # HEAD; prints the line
+tierline record check HEAD --tier landing                  # one JSON object; exit 0 only for a proven full pass
+tierline record check HEAD --tier landing --allow-deferred # a selective pass is enough
+</code></pre>
+<pre tabindex="0"><code class="language-json">{&quot;schema&quot;:&quot;tier-record/1&quot;,&quot;commit&quot;:&quot;&lt;sha&gt;&quot;,&quot;tree&quot;:&quot;&lt;sha&gt;&quot;,&quot;tier&quot;:&quot;landing&quot;,&quot;result&quot;:&quot;pass&quot;,&quot;tool&quot;:&quot;tierline &lt;version&gt;&quot;,&quot;ts&quot;:&quot;2026-12-17T10:00:00Z&quot;,&quot;run_s&quot;:312.5,&quot;deferred&quot;:[&quot;docs&quot;]}
+</code></pre>
+<p>Give <code>--deferred</code> the <code>skipped</code> hooks of a <code>select</code> run; without it the record claims that the whole gate ran. No
+machine name is written unless <code>--machine</code> gives one. tierline runs no network command, so fetch and push are yours:</p>
+<pre tabindex="0"><code class="language-bash">git fetch origin +refs/notes/tierline:refs/notes/remotes/origin/tierline
+tierline record merge refs/notes/remotes/origin/tierline
+git push origin refs/notes/tierline                       # rejected: fetch, merge and push again
+</code></pre>
+<p>The fetch fails while the remote has no records: push first. What counts as proof:</p>
+<ul>
+<li>A record counts for every commit with the same tree, and for no other tree.</li>
+<li>A failure cancels every pass of that tree that is not later than it, whatever their tiers. After a failure only a
+pass with nothing deferred counts.</li>
+<li>A pass with no <code>deferred</code> list, no readable time or a time more than 5 minutes ahead counts for nothing, and so does
+a line that is no <code>tier-record/1</code>.</li>
+<li><code>add</code> refuses a pass of <code>HEAD</code> while the work tree has changes.</li>
+</ul>
+<p>The records are not signed: whoever can push the notes ref can write a pass. A rebase or an amend leaves a note on the
+old commit; the tree match still finds it when the tree did not change.</p>
+<p><code>proof --records</code> takes the timed runs of <code>time</code> from these records, and adds the condition <code>deferred</code>: the newest
+commit of the default branch with a green full run (a pass of <code>landing</code>, <code>nightly</code> or <code>release</code> with nothing deferred)
+covers all before it, the commits after it are listed as open, and it fails when an open one is older than 36 hours or
+a run after the green one failed.</p>
 <h3 id="time-limits-on-a-loaded-machine">Time limits on a loaded machine</h3>
 <p><code>load-fair = true</code> in <code>dev-flow.toml</code> (default <code>false</code>; since 0.3.1, and 0.3.0 refuses the key)
 makes <code>tierline time</code> count load-fair. While the 1-minute load is above the CPU count, a wall second counts as

@@ -8,11 +8,12 @@ use std::time::SystemTime;
 use clap::Args;
 use serde::Serialize;
 use tierline_core::check::{Checkout as _, State, proof};
+use tierline_core::record::DEFAULT_REF;
 use tierline_core::{stats, time};
 
 use crate::checkout::Disk;
 use crate::commands::{Failure, SCHEMA_VERSION, Versioned};
-use crate::output;
+use crate::{ledger, output};
 
 #[derive(Debug, Args)]
 pub(crate) struct ProofArgs {
@@ -25,6 +26,17 @@ pub(crate) struct ProofArgs {
     /// Timed runs, JSON lines with `ts`, `tier`, `run_s` and optionally `repo`.
     #[arg(long)]
     runs: Option<PathBuf>,
+    /// Judge `time` and `deferred` by the tier records of this clone's notes (`--records=REF` for another ref).
+    #[arg(
+        long,
+        value_name = "REF",
+        num_args = 0..=1,
+        require_equals = true,
+        default_missing_value = DEFAULT_REF,
+        value_parser = ledger::notes_ref,
+        conflicts_with = "runs"
+    )]
+    records: Option<String>,
     /// The repo's name in the `--runs` rows; default: the folder's name.
     #[arg(long)]
     name: Option<String>,
@@ -61,14 +73,14 @@ struct Report<'a> {
     failed_stages: &'a [stats::StageStats],
 }
 
-fn folder(dir: &Path) -> Result<PathBuf, Failure> {
+pub(crate) fn folder(dir: &Path) -> Result<PathBuf, Failure> {
     dir.canonicalize()
         .ok()
         .filter(|dir| dir.is_dir())
         .ok_or_else(|| Failure::usage(format!("{} is not a folder", dir.display())))
 }
 
-fn now() -> i64 {
+pub(crate) fn now() -> i64 {
     SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
         .ok()
@@ -121,10 +133,31 @@ fn hook(disk: &Disk) -> proof::Hook {
     }
 }
 
-fn json_line<T: Serialize>(value: &T) -> Result<(), Failure> {
+pub(crate) fn json_line<T: Serialize>(value: &T) -> Result<(), Failure> {
     let line = serde_json::to_string(value).map_err(|error| Failure::usage(error.to_string()))?;
     output::line(&line);
     Ok(())
+}
+
+/// The records the caller asked for, with the history they are about.
+fn records(disk: &Disk, notes: Option<&str>) -> Result<proof::Ledger, Failure> {
+    let Some(notes) = notes else {
+        return Ok(if ledger::has_ref(disk, DEFAULT_REF) {
+            proof::Ledger::NotAsked
+        } else {
+            proof::Ledger::Unused
+        });
+    };
+    // The landed history of the default branch; a clone without a remote has only its own.
+    let history = |from| {
+        let (code, out) = disk.git(&["log", "--first-parent", from, "--format=%H %T %ct", "--"]);
+        (code == 0).then_some(out)
+    };
+    Ok(proof::Ledger::Read {
+        notes: notes.to_owned(),
+        lines: ledger::lines(disk, notes)?,
+        history: history("origin/HEAD").or_else(|| history("HEAD")),
+    })
 }
 
 pub(crate) fn proof(args: &ProofArgs) -> Result<ExitCode, Failure> {
@@ -138,6 +171,7 @@ pub(crate) fn proof(args: &ProofArgs) -> Result<ExitCode, Failure> {
         hook: hook(&disk),
         nightly_runs: record(args.nightly_runs.as_deref()),
         runs: record(args.runs.as_deref()),
+        records: records(&disk, args.records.as_deref())?,
         name,
         now: now(),
     };

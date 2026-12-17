@@ -3,6 +3,7 @@
 mod checkout;
 mod commands;
 mod init;
+mod ledger;
 mod limited;
 mod load;
 mod output;
@@ -33,6 +34,9 @@ enum Command {
     Init(init::InitArgs),
     /// Name the hooks that the changes since a base need, and the commands that run them (one JSON object).
     Select(select::SelectArgs),
+    /// Keep tier records as git notes: add, check, merge. Fetch and push are the caller's.
+    #[command(subcommand)]
+    Record(ledger::Action),
     /// Print the time limit of a tier, in seconds.
     Budget {
         /// commit (T0), landing (T2), release or nightly.
@@ -71,7 +75,7 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
-    /// Prove the flow is followed: six conditions, each ok, fail or unknown; exit 1 unless all are ok.
+    /// Prove the flow is followed: conditions, each ok, fail or unknown; exit 1 unless all are ok.
     Proof(report::ProofArgs),
     /// How often the repo releases and, with a ship log, how fast branches land.
     Stats(report::StatsArgs),
@@ -101,6 +105,7 @@ fn main() -> ExitCode {
         Command::Check(args) => commands::check(&args),
         Command::Init(args) => init::init(&args),
         Command::Select(args) => select::select(&args),
+        Command::Record(action) => ledger::record(&action),
         Command::Proof(args) => report::proof(&args),
         Command::Stats(args) => report::stats(&args),
         Command::AgentHelp => Ok(commands::agent_help()),

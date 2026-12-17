@@ -1,0 +1,290 @@
+//! `record`: tier records as git notes. Local `git` only: the caller fetches and pushes the notes ref.
+
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use clap::{Args, Subcommand};
+use serde::Serialize;
+use tierline_core::check::Checkout as _;
+use tierline_core::record::{self, DEFAULT_REF, Record, Standing, TIERS};
+use tierline_core::time;
+
+use crate::checkout::Disk;
+use crate::commands::{Failure, SCHEMA_VERSION};
+use crate::output;
+use crate::report::{folder, json_line, now};
+
+const TOOL: &str = concat!("tierline ", env!("CARGO_PKG_VERSION"));
+
+#[derive(Debug, Subcommand)]
+pub(crate) enum Action {
+    /// Add one record to a commit's note and print it.
+    Add(AddArgs),
+    /// Exit 0 when the records prove a pass of the commit's tree; one JSON object.
+    Check(CheckArgs),
+    /// Merge a fetched notes ref into the local one.
+    Merge(MergeArgs),
+}
+
+#[derive(Debug, Args)]
+pub(crate) struct Place {
+    /// The repo folder.
+    #[arg(long, default_value = ".")]
+    dir: PathBuf,
+    /// The notes ref of the records.
+    #[arg(long = "ref", default_value = DEFAULT_REF, value_parser = notes_ref)]
+    notes: String,
+}
+
+#[derive(Debug, Args)]
+pub(crate) struct AddArgs {
+    /// The tier that ran.
+    #[arg(long, value_parser = TIERS)]
+    tier: String,
+    /// How it ended.
+    #[arg(long, value_parser = ["pass", "fail"])]
+    result: String,
+    /// The commit it ran on.
+    #[arg(long, default_value = "HEAD")]
+    commit: String,
+    /// The hooks a selective run skipped (`skipped` of `select`).
+    #[arg(long, num_args = 1.., value_name = "ID")]
+    deferred: Vec<String>,
+    /// The seconds of the run.
+    #[arg(long, value_parser = seconds)]
+    run_s: Option<f64>,
+    /// How many hooks ran.
+    #[arg(long)]
+    ran: Option<u64>,
+    /// A name for this machine; none is written without it. A pushed note is as public as the remote.
+    #[arg(long)]
+    machine: Option<String>,
+    #[command(flatten)]
+    place: Place,
+}
+
+#[derive(Debug, Args)]
+pub(crate) struct CheckArgs {
+    /// The commit to ask about.
+    commit: String,
+    /// The tier whose pass is asked for.
+    #[arg(long, value_parser = TIERS)]
+    tier: String,
+    /// Accept a selective pass, one with deferred hooks.
+    #[arg(long)]
+    allow_deferred: bool,
+    #[command(flatten)]
+    place: Place,
+}
+
+#[derive(Debug, Args)]
+pub(crate) struct MergeArgs {
+    /// The notes ref to merge in, e.g. `refs/notes/remotes/origin/tierline`.
+    #[arg(value_parser = notes_ref)]
+    from: String,
+    #[command(flatten)]
+    place: Place,
+}
+
+/// `git` would put any other name under `refs/notes/`.
+pub(crate) fn notes_ref(name: &str) -> Result<String, String> {
+    if name.starts_with("refs/notes/") {
+        Ok(name.to_owned())
+    } else {
+        Err("a notes ref starts with refs/notes/".to_owned())
+    }
+}
+
+fn seconds(text: &str) -> Result<f64, String> {
+    text.parse()
+        .ok()
+        .filter(|s: &f64| s.is_finite() && *s >= 0.0)
+        .ok_or_else(|| "not a number of seconds".to_owned())
+}
+
+/// The output of a `git` call, or a failure that says `what` could not be done.
+fn git(disk: &Disk, args: &[&str], what: &str) -> Result<String, Failure> {
+    let (code, out) = disk.git(args);
+    if code == 0 {
+        Ok(out.trim().to_owned())
+    } else {
+        Err(Failure::usage(what))
+    }
+}
+
+fn disk(dir: &Path) -> Result<Disk, Failure> {
+    let disk = Disk { root: folder(dir)? };
+    git(&disk, &["rev-parse", "--git-dir"], "not a git repository")?;
+    Ok(disk)
+}
+
+/// The object a revision such as `HEAD^{tree}` names.
+fn object(disk: &Disk, name: &str, kind: &str) -> Result<String, Failure> {
+    let spec = format!("{name}^{{{kind}}}");
+    let args = [
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        "--end-of-options",
+        &spec,
+    ];
+    git(disk, &args, &format!("unknown commit: {name}"))
+}
+
+/// Whether the ref is there.
+pub(crate) fn has_ref(disk: &Disk, name: &str) -> bool {
+    disk.git(&["show-ref", "--verify", "--quiet", name]).0 == 0
+}
+
+/// Every line of every note of the ref; `None` without the ref.
+pub(crate) fn lines(disk: &Disk, notes: &str) -> Result<Option<String>, Failure> {
+    if !has_ref(disk, notes) {
+        return Ok(None);
+    }
+    // One process reads all the notes; what a user's `grep.*` settings could add is turned off.
+    let (code, out) = disk.git(&[
+        "grep",
+        "-h",
+        "--text",
+        "--no-color",
+        "--no-line-number",
+        "--no-column",
+        "--no-recurse-submodules",
+        "-e",
+        "",
+        notes,
+        "--",
+        // the whole tree, also from a subfolder
+        ":/",
+    ]);
+    // Exit 1: no line at all.
+    match code {
+        0 => Ok(Some(out)),
+        1 => Ok(Some(String::new())),
+        _ => Err(Failure::usage(format!("{notes} cannot be read"))),
+    }
+}
+
+fn add(args: &AddArgs) -> Result<ExitCode, Failure> {
+    let disk = disk(&args.place.dir)?;
+    let commit = object(&disk, &args.commit, "commit")?;
+    let tree = object(&disk, &commit, "tree")?;
+    // A gate reads the work tree: with changes in it, a pass is not about the commit.
+    if args.result == "pass" && object(&disk, "HEAD", "commit")? == commit {
+        let status = [
+            "status",
+            "--porcelain",
+            "--untracked-files=normal",
+            "--ignore-submodules=none",
+        ];
+        if !git(&disk, &status, "git status failed")?.is_empty() {
+            return Err(Failure {
+                message:
+                    "not recorded: the work tree has changes, so the pass is not of this commit"
+                        .to_owned(),
+                code: 1,
+            });
+        }
+    }
+    let record = Record {
+        schema: record::SCHEMA.to_owned(),
+        commit: commit.clone(),
+        tree,
+        tier: args.tier.clone(),
+        result: args.result.clone(),
+        tool: TOOL.to_owned(),
+        ts: time::iso(now()),
+        run_s: args.run_s,
+        machine: args.machine.clone(),
+        deferred: Some(args.deferred.clone()),
+        ran: args.ran,
+    };
+    let line = serde_json::to_string(&record).map_err(|error| Failure::usage(error.to_string()))?;
+    let notes = format!("--ref={}", args.place.notes);
+    git(
+        &disk,
+        &["notes", &notes, "append", "-m", &line, &commit],
+        "git notes append failed (are user.name and user.email set?)",
+    )?;
+    output::line(&line);
+    Ok(ExitCode::SUCCESS)
+}
+
+#[derive(Serialize)]
+struct Answer<'a> {
+    schema_version: u32,
+    commit: &'a str,
+    tree: &'a str,
+    tier: &'a str,
+    ok: bool,
+    /// Why not.
+    reason: Option<String>,
+    /// What the best pass skipped.
+    deferred: &'a [String],
+    /// The records of this tree, of every tier.
+    records: Vec<&'a Record>,
+    /// Lines that name this tree and are no record.
+    unreadable: usize,
+}
+
+fn check(args: &CheckArgs) -> Result<ExitCode, Failure> {
+    let disk = disk(&args.place.dir)?;
+    let commit = object(&disk, &args.commit, "commit")?;
+    let tree = object(&disk, &commit, "tree")?;
+    let text = lines(&disk, &args.place.notes)?;
+    let found = record::parse(text.as_deref().unwrap_or_default());
+    let standing = record::standing(&found.records, &tree, &[&args.tier], now());
+    let records: Vec<&Record> = found.records.iter().filter(|r| r.tree == tree).collect();
+    let deferred = match standing {
+        Standing::Passed(best) => best.deferred.as_deref().unwrap_or_default(),
+        Standing::Nothing | Standing::Failed => &[],
+    };
+    let reason = match standing {
+        Standing::Passed(_) if deferred.is_empty() || args.allow_deferred => None,
+        Standing::Passed(_) => Some("only a selective pass: hooks are deferred".to_owned()),
+        Standing::Failed => Some("a failure of this tree is not superseded".to_owned()),
+        Standing::Nothing if text.is_none() => Some(format!("no {}", args.place.notes)),
+        Standing::Nothing => Some("no record that proves a pass of this tree".to_owned()),
+    };
+    let ok = reason.is_none();
+    json_line(&Answer {
+        schema_version: SCHEMA_VERSION,
+        commit: &commit,
+        tree: &tree,
+        tier: &args.tier,
+        ok,
+        reason,
+        deferred,
+        records,
+        unreadable: found
+            .unreadable
+            .iter()
+            .filter(|line| line.contains(&tree))
+            .count(),
+    })?;
+    Ok(ExitCode::from(u8::from(!ok)))
+}
+
+fn merge(args: &MergeArgs) -> Result<ExitCode, Failure> {
+    let disk = disk(&args.place.dir)?;
+    let (from, into) = (&args.from, &args.place.notes);
+    if !has_ref(&disk, from) {
+        return Err(Failure::usage(format!("no {from}: fetch it first")));
+    }
+    let notes = format!("--ref={into}");
+    git(
+        &disk,
+        &["notes", &notes, "merge", "-q", "-s", "cat_sort_uniq", from],
+        "git notes merge failed (are user.name and user.email set?)",
+    )?;
+    output::line(&format!("merged {from} into {into}"));
+    Ok(ExitCode::SUCCESS)
+}
+
+pub(crate) fn record(action: &Action) -> Result<ExitCode, Failure> {
+    match action {
+        Action::Add(args) => add(args),
+        Action::Check(args) => check(args),
+        Action::Merge(args) => merge(args),
+    }
+}

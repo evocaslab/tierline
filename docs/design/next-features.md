@@ -1,6 +1,7 @@
 # Next features: selective gate, cost model, tier records
 
-Status: proposal, 2026-12-17. Not yet built. Claims are marked **strong** (read in source or official docs),
+Status: proposal, 2026-12-17. Steps 1 to 3 of the build order are built (the README says how they behave where this
+note leaves room); the rest is not. Claims are marked **strong** (read in source or official docs),
 **moderate** (docs or one source, not run here) or **weak** (inference).
 
 The problem: a repo with ~150 hooks, most of them `files:`-scoped and a few `always_run`, lands with

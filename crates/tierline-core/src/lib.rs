@@ -8,6 +8,7 @@ pub mod budget;
 pub mod check;
 pub mod flow;
 mod pattern;
+pub mod record;
 pub mod select;
 pub mod stats;
 pub mod steps;

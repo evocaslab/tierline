@@ -53,7 +53,7 @@ pub(crate) fn tool_timeout() -> Duration {
     seconds_from_env("TIERLINE_TOOL_TIMEOUT", TOOL_TIMEOUT)
 }
 
-/// Run a program in `cwd` without the caller's `GIT_*` variables; (127, "") when it cannot run, (124, "") over
+/// Run a program in `cwd` without the caller's `GIT_*` variables, identity ones aside; (127, "") when it cannot run, (124, "") over
 /// the time limit.
 pub(crate) fn run(program: &Path, args: &[OsString], cwd: &Path) -> (i32, String) {
     run_on(program, args, cwd, None)
@@ -65,7 +65,10 @@ fn run_on(program: &Path, args: &[OsString], cwd: &Path, index: Option<&Path>) -
     let mut command = Command::new(program);
     command.args(args).current_dir(cwd).stdin(Stdio::null());
     for (name, _) in std::env::vars_os() {
-        if name.to_string_lossy().starts_with("GIT_") {
+        let text = name.to_string_lossy();
+        // Who writes a note is the caller's to say.
+        let identity = text.starts_with("GIT_AUTHOR_") || text.starts_with("GIT_COMMITTER_");
+        if text.starts_with("GIT_") && !identity {
             command.env_remove(name);
         }
     }

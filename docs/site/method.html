@@ -161,8 +161,8 @@ ask for every hook, added to the built-in ones (hook configs, <code>dev-flow.tom
 asks <code>AGENTS.md</code> to link the flow.</p>
 <p><code>tierline init</code> writes a first version of all of this into a repository that has none of it.</p>
 <h2 id="proving-the-flow"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-check"/></svg>Proving the flow</h2>
-<p><code>tierline proof</code> answers six questions from the checkout and the records you pass. Each is <code>ok</code>, <code>fail</code> or <code>unknown</code>,
-and <code>unknown</code> is not a pass.</p>
+<p><code>tierline proof</code> answers six questions from the checkout and the records you pass, and a seventh, <code>deferred</code>, in a
+repository with tier records. Each is <code>ok</code>, <code>fail</code> or <code>unknown</code>, and <code>unknown</code> is not a pass.</p>
 <div class="scroll" tabindex="0" role="group" aria-label="Table"><table>
 <thead>
 <tr>
@@ -193,7 +193,11 @@ and <code>unknown</code> is not a pass.</p>
 </tr>
 <tr>
 <td><code>time</code></td>
-<td>commit and landing each have 5 or more runs in 7 days, within budget, and no row is unreadable (<code>--runs</code>)</td>
+<td>commit and landing each have 5 or more runs in 7 days, within budget, and no row is unreadable (<code>--runs</code> or <code>--records</code>)</td>
+</tr>
+<tr>
+<td><code>deferred</code></td>
+<td>every commit of the default branch since the last green full run is at most 36 hours old (<code>--records</code>)</td>
 </tr>
 </tbody>
 </table></div>
@@ -215,6 +219,12 @@ before the call. The call may end in <code>|| exit</code> with a status from 1 t
 <p><code>--runs</code> takes JSON lines, one per timed run: <code>ts</code> (ISO 8601), <code>tier</code> (<code>commit</code> or <code>landing</code>), <code>run_s</code> (seconds) and
 optionally <code>repo</code>; a row that names another repository is not counted. A broken line, a row without <code>tier</code>, and a row
 of the tier without a readable past <code>ts</code> or a <code>run_s</code> of 0 or more make <code>time</code> <code>unknown</code>.</p>
+<p><code>record add</code> writes a tier record as a git note (<code>refs/notes/tierline</code>), and <code>record check</code> and <code>proof --records</code>
+read them; fetching and pushing the ref is the caller's. A record proves a pass of its tree only. A failure cancels the
+passes of that tree that are not later, after it only a full pass counts, and whatever cannot be read proves nothing.
+For <code>deferred</code>, a green full run is a pass of <code>landing</code>, <code>nightly</code> or <code>release</code> with no deferred hook. A record that a
+selective run wrote without its deferred hooks claims a full run: the records are as true as whoever writes them, and
+they are not signed.</p>
 <h2 id="measuring-speed"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-clock"/></svg>Measuring speed</h2>
 <p><code>tierline stats</code> counts release (<code>v*</code>) and deploy (<code>deploy-*</code>) tags per week. With <code>--log</code> it also reads a ship log:
 JSON lines, one per attempt to land a branch.</p>
