@@ -246,6 +246,26 @@ when the command cannot start):</p>
 <pre tabindex="0"><code class="language-json">{&quot;run_s&quot;:41.2,&quot;schema_version&quot;:1,&quot;slowest_step&quot;:{&quot;name&quot;:&quot;cargo nextest&quot;,&quot;seconds&quot;:30.0},&quot;stopped&quot;:false,&quot;tier&quot;:&quot;landing&quot;,&quot;wall_s&quot;:95.6,&quot;waited_s&quot;:54.4}
 </code></pre>
 <p><code>run_s</code> is the counted seconds, the field <code>proof --runs</code> reads together with <code>tier</code>; the caller adds <code>ts</code> and <code>repo</code>.</p>
+<h3 id="a-caller-with-its-own-limits">A caller with its own limits</h3>
+<p>A script that already has its limits, or runs one landing in several steps, gives them to <code>time</code>:</p>
+<ul>
+<li><code>--limit S</code>: the limit in seconds, instead of the one of <code>dev-flow.toml</code>; it may be looser than the shared limit.
+<code>load-fair</code> still comes from <code>dev-flow.toml</code>, and a refused file is still refused.</li>
+<li><code>--spent S</code>: counted seconds that earlier steps of the same run used. They count against the limit, the warning and
+the stop (a step after all the time is used gets about half a second, to show a wait it starts with). The <code>run_s</code> of
+<code>--result</code> stays this step's own seconds: add it to <code>S</code> for the next step. Each step still has its own 8x wall
+ceiling under <code>load-fair</code>.</li>
+<li><code>--warn-only</code>: never stop; say once on stderr, while the run goes on, that it is over twice the limit.</li>
+<li><code>--keep-if-exists FILE</code>: once <code>FILE</code> exists (say the script has started to publish), never stop, and warn as with
+<code>--warn-only</code>. The file is looked for about twice a second, and once more with the run paused before a stop. A file
+left by an earlier run keeps the run from the start: remove it first.</li>
+<li><code>--long TEXT=S</code> (repeatable): when a process of the run has <code>TEXT</code> in its command line (arguments joined by spaces),
+the limit is at least <code>S</code> from then on. It only raises the limit, also one of <code>--limit</code> or of an <code>[[override]]</code>.
+<code>--result</code> then has <code>long_seen</code>: give the longer limit with <code>--limit</code> to the next step. A step shorter than the
+half second between two looks can be missed, and on Windows no command line is seen.</li>
+</ul>
+<pre tabindex="0"><code class="language-bash">tierline time --tier landing --limit 180 --spent 41.2 --long &quot;cargo test=420&quot; --result step.json -- just q-check
+</code></pre>
 <h3 id="a-verdict-over-the-flow-and-other-checks">A verdict over the flow and other checks</h3>
 <p><code>tierline check --format ommascore</code> (since 0.3.1) prints one
 <a href="https://github.com/evocaslab/ommascore"><code>check-result/1</code></a> record per rule, named <code>dev-flow-&lt;rule&gt;</code>, with the outcome
