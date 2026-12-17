@@ -74,6 +74,9 @@ tierline check [DIR]                   # one line per broken rule, exit 1; --war
 tierline check --base origin/main --required-file rules.json   # also judge the changelog and the required checks
 tierline check --format ommascore      # one check-result/1 record per rule, for `ommascore verdict`
 tierline select --base origin/main     # the hooks the changes need, and the commands that run them (JSON)
+tierline record add --tier landing --result pass       # a tier record as a git note on HEAD
+tierline record check HEAD --tier landing              # exit 0 when the records prove a pass of the tree
+tierline record merge refs/notes/remotes/origin/tierline   # join the fetched records with the local ones
 tierline budget landing                # the tier's time limit in seconds (dev-flow.toml over the defaults)
 tierline placement [--dir D] [--json]  # the [placement."<action>"] rows of dev-flow.toml, one line per action
 tierline offline                       # true or false: dev-flow.toml's offline
@@ -81,6 +84,7 @@ tierline prepare                       # the prepare command lines of dev-flow.t
 tierline time --tier commit -- CMD     # run CMD; warn over the limit, stop it and all it started past twice the limit
 tierline backlog-files --staged        # refuse backlog item files in a repository that keeps them elsewhere
 tierline proof [DIR] --nightly-runs nightly.json --runs runs.jsonl   # is the flow really followed here; exit 1
+tierline proof [DIR] --nightly-runs nightly.json --records           # the same, timed by the tier records
 tierline stats [DIR] --log ships.jsonl --since 2026-12-01            # releases, deploys and landing speed
 tierline agent-help                    # one page for agents: commands, exit codes, JSON shapes
 ```
@@ -138,6 +142,47 @@ full-on = ["^codegen/", "^tests/fixtures/"]   # regular expressions, added to th
 Version 0.3.3 and older refuse a `dev-flow.toml` with `[select]`. The manifest of a remote hook is not read (no
 network): set `stages` in the config for a hook that does not belong to every stage. A hook that reads files outside
 its `files` needs a `full-on` entry or a wider pattern, and a periodic full run catches what slips through.
+
+### Tier records as git notes
+
+A record says that a tier passed or failed on a commit and its tree, so that a run made on one machine can be checked
+on another. Records are JSON lines (`tier-record/1`) in the notes of `refs/notes/tierline` (`--ref` names another).
+
+```bash
+tierline record add --tier landing --result pass --run-s 312.5 --deferred docs   # HEAD; prints the line
+tierline record check HEAD --tier landing                  # one JSON object; exit 0 only for a proven full pass
+tierline record check HEAD --tier landing --allow-deferred # a selective pass is enough
+```
+
+```json
+{"schema":"tier-record/1","commit":"<sha>","tree":"<sha>","tier":"landing","result":"pass","tool":"tierline <version>","ts":"2026-12-17T10:00:00Z","run_s":312.5,"deferred":["docs"]}
+```
+
+Give `--deferred` the `skipped` hooks of a `select` run; without it the record claims that the whole gate ran. No
+machine name is written unless `--machine` gives one. tierline runs no network command, so fetch and push are yours:
+
+```bash
+git fetch origin +refs/notes/tierline:refs/notes/remotes/origin/tierline
+tierline record merge refs/notes/remotes/origin/tierline
+git push origin refs/notes/tierline                       # rejected: fetch, merge and push again
+```
+
+The fetch fails while the remote has no records: push first. What counts as proof:
+
+- A record counts for every commit with the same tree, and for no other tree.
+- A failure cancels every pass of that tree that is not later than it, whatever their tiers. After a failure only a
+  pass with nothing deferred counts.
+- A pass with no `deferred` list, no readable time or a time more than 5 minutes ahead counts for nothing, and so does
+  a line that is no `tier-record/1`.
+- `add` refuses a pass of `HEAD` while the work tree has changes.
+
+The records are not signed: whoever can push the notes ref can write a pass. A rebase or an amend leaves a note on the
+old commit; the tree match still finds it when the tree did not change.
+
+`proof --records` takes the timed runs of `time` from these records, and adds the condition `deferred`: the newest
+commit of the default branch with a green full run (a pass of `landing`, `nightly` or `release` with nothing deferred)
+covers all before it, the commits after it are listed as open, and it fails when an open one is older than 36 hours or
+a run after the green one failed.
 
 ### Time limits on a loaded machine
 

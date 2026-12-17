@@ -1,10 +1,10 @@
 # Architecture
 
-Reviewed against the code on 2026-12-14.
+Reviewed against the code on 2026-12-17.
 
 `tierline` is a command-line program. A developer or a CI job runs it in a repository to check the development flow:
 the tiers, their time budgets and the gate wiring. It works offline; `check`, `budget`, `backlog-files`, `proof` and
-`stats` write nothing to the repository, `init` adds the files of a new setup and changes none, and `time` runs the
+`stats` write nothing to the repository, `record` writes only git notes, `init` adds the files of a new setup and changes none, and `time` runs the
 command it is given. When asked, `time` also reads the caller's log files and queue folders to leave waits out of the
 counted seconds, and writes a result file.
 
@@ -17,19 +17,22 @@ flowchart LR
     caller(["Developer, hook or CI job"]) -->|"runs [CLI]"| tool["tierline [Rust]"]
     tool -->|"reads [files]"| repo[("Repository [directory]")]
     tool -->|"calls [subprocess]"| local["git, just [external]"]
+    tool -->|"reads and writes records [git notes]"| notes[("Tier records [refs/notes/tierline]")]
     classDef person fill:#F2E6ED,stroke:#A8558A,stroke-width:2px,color:#1B1F24
     classDef service fill:#D9EAF3,stroke:#0072B2,stroke-width:2px,color:#1B1F24
     classDef store fill:#E0ECE0,stroke:#2E7D32,stroke-width:2px,color:#1B1F24
     classDef external fill:#E9E9E9,stroke:#6E6E6E,stroke-width:2px,color:#1B1F24,stroke-dasharray:5 3
     class caller person
     class tool service
-    class repo store
+    class repo,notes store
     class local external
 ```
 
 ## Containers
 
-One process: the `tierline` binary. No service, database or stored state.
+One process: the `tierline` binary. No service or database. The only state it keeps is the tier records: JSON lines in
+the git notes of `refs/notes/tierline`, written by `record add` and `record merge` with local `git` calls. The caller
+fetches and pushes the ref.
 
 ## Codemap
 
@@ -38,11 +41,11 @@ One process: the `tierline` binary. No service, database or stored state.
     holds the conditions of `tierline proof`, `check/script.rs` what can be shown from a script or a hook.
   - `text.rs` writes out control characters of text that came from a repository or a log.
   - `flow.rs` reads and validates `dev-flow.toml`; `budget.rs` gives the time limits and the weight of a loaded second;
-    `steps.rs` names the running steps from a process table and says when a queued run only waits; `backlog.rs` picks
+    `record.rs` reads tier records and says what they prove about a tree; `steps.rs` names the running steps from a process table and says when a queued run only waits; `backlog.rs` picks
     item files.
   - `stats.rs` turns tags, a ship log and git history into the speed report; `time.rs` reads dates and timestamps.
 - `crates/tierline/`: the binary. `report.rs` (`proof` and `stats`: reads the installed hook, the record files and
-  the clock), `commands.rs` (arguments), `init.rs` (writes a new setup from the templates in `init/`), `checkout.rs` (reads the repository, runs `git`, `just`
+  the clock), `commands.rs` (arguments), `ledger.rs` (`record`: tier records as git notes), `init.rs` (writes a new setup from the templates in `init/`), `checkout.rs` (reads the repository, runs `git`, `just`
   and the atlas binary), `limited.rs` (a timed run in a session of its own), `load.rs` (the machine's load and CPU count), `waits.rs` (the wait markers of logs and the queue tickets), `tree.rs` (the processes below a child, tool
   time limits), `output.rs`, `records.rs` (the findings as `check-result/1` records).
 - `crates/tierline/tests/`: a fixture repository that passes every rule; each test breaks one thing.
