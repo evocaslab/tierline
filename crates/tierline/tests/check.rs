@@ -94,7 +94,9 @@ fn each_tier_names_something_that_exists() {
     repo.write("AGENTS.md", &AGENTS.replace("`just smoke`", "none"));
     repo.passes();
     repo.write("AGENTS.md", &AGENTS.replace("`just q-check`", "none"));
-    repo.fails_with("dev-flow tiers: T2 maps to no recipe, hook or workflow that exists");
+    repo.fails_with(
+        "dev-flow tiers: T2 maps to no recipe, hook or workflow that exists (its line names nothing in backticks)",
+    );
     repo.write(
         "AGENTS.md",
         &AGENTS.replace("T4 nightly: `nightly.yml`.", ""),
