@@ -224,7 +224,7 @@ fn tier(tier: char, segments: &[String], names: &Names) -> Option<Finding> {
     }
     let quoted: Vec<String> = spans.iter().take(3).map(|s| format!("`{s}`")).collect();
     let tail = if quoted.is_empty() {
-        String::new()
+        " (its line names nothing in backticks)".to_owned()
     } else {
         format!(" (it names {})", quoted.join(", "))
     };
