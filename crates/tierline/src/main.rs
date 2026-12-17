@@ -9,6 +9,7 @@ mod output;
 mod records;
 mod report;
 mod tree;
+mod waits;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -81,17 +82,7 @@ enum Command {
         command: Vec<String>,
     },
     /// Run a command and stop it, with all it started, over twice the tier's time limit (exit 124).
-    Time {
-        /// commit (T0), landing (T2), release or nightly.
-        #[arg(long)]
-        tier: String,
-        /// The repo folder whose dev-flow.toml counts.
-        #[arg(long, default_value = ".")]
-        dir: PathBuf,
-        /// The command, after `--`.
-        #[arg(last = true, required = true)]
-        command: Vec<String>,
-    },
+    Time(commands::TimeArgs),
     /// Fail on any backlog item file (docs/backlog/B-*.md), for a repo whose items live elsewhere.
     BacklogFiles {
         /// Paths to check (the hook passes them).
@@ -113,7 +104,7 @@ fn main() -> ExitCode {
         Command::Placement { dir, json } => commands::placement(&dir, json),
         Command::Offline { dir, json } => commands::offline(&dir, json),
         Command::Prepare { dir, json } => commands::prepare(&dir, json),
-        Command::Time { tier, dir, command } => commands::time(&tier, &dir, &command),
+        Command::Time(args) => commands::time(&args),
         #[cfg(unix)]
         Command::NewSession { command } => Err(limited::in_new_session(&command)),
         Command::BacklogFiles { files, staged } => commands::backlog_files(files, staged),

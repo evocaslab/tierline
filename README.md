@@ -114,6 +114,36 @@ A time-limit stop, with or without `load-fair`, names the step that ran longest 
 where there is none) and reminds you that a gate which already passed on this tree needs no second run: carry the PASS
 record and re-ship.
 
+### Waits that do not count
+
+A run that waits for its turn (a lock, a seat, a queue) is not slow. `tierline time` leaves waits out of the counted
+seconds only when told how to see them:
+
+- `--wait-log FILE` (repeatable) with `--wait-open TEXT` and `--wait-done TEXT`: the run waits while, in any such log,
+  the last `open` text comes after the last `done` text. A log that is not there says nothing.
+- `--wait-queue DIR` (repeatable): a file in `DIR` whose name ends in `-<pid>`, for a process of the run, says that
+  this process waits. The run waits only while it runs nothing else: a `tee` or `cat` next to the waiter or one of its
+  ancestors (as in `stage 2>&1 | tee log`) does not count as running. A part of `DIR` that is just `*` stands for every
+  subfolder. It needs a process table, so it sees nothing on Windows.
+
+The process tree and the logs are read about twice a second, so a wait is measured to that precision. Waited seconds
+count neither against the limit nor against the 8x wall ceiling of `load-fair`; a warning or a stop then names the wall,
+waited and counted seconds, and a run over the limit only by its waits gets a `note`.
+
+`--result FILE` writes one JSON object about a finished run, stopped or not, for a caller that records it (not written
+when the command cannot start):
+
+```bash
+tierline time --tier landing --wait-log gate.log --wait-open "waiting for a seat" --wait-done "seat taken" \
+    --wait-queue /run/my-gate/queue --result result.json -- just q-check
+```
+
+```json
+{"run_s":41.2,"schema_version":1,"slowest_step":{"name":"cargo nextest","seconds":30.0},"stopped":false,"tier":"landing","wall_s":95.6,"waited_s":54.4}
+```
+
+`run_s` is the counted seconds, the field `proof --runs` reads together with `tier`; the caller adds `ts` and `repo`.
+
 ### A verdict over the flow and other checks
 
 `tierline check --format ommascore` (since 0.3.1) prints one

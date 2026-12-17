@@ -17,10 +17,15 @@ Commands
       true or false: whether commit and landing checks download nothing (false when not declared).
   tierline prepare [--dir DIR] [--json]
       The `prepare` command lines of dev-flow.toml, one per line. The release limit is `budget release`.
-  tierline time --tier TIER [--dir DIR] -- COMMAND...
+  tierline time --tier TIER [--dir DIR] [--wait-log FILE... --wait-open TEXT --wait-done TEXT] [--wait-queue DIR]...
+                [--result FILE] -- COMMAND...
       Run COMMAND, warn over the limit, stop it and all it started past twice the limit; a stop names the slowest step.
       With `load-fair = true` in dev-flow.toml (default false) a wall second counts as (cpus/load)^2 seconds, at least
       0.25, while the load is above the CPU count; a stuck run still stops at 8x the limit in wall time.
+      Waits count for nothing: while a --wait-log has its last open text after its last done text, or while a file
+      `...-<pid>` in a --wait-queue names a process of the run and nothing but tee/cat runs beside it (a `*` part of
+      DIR is every subfolder).
+      --result: one JSON object about the finished run (below).
   tierline backlog-files [--staged] [FILE]...
       Fail on backlog item files (docs/backlog/B-*.md).
   tierline proof [DIR] [--nightly-runs FILE] [--runs FILE] [--name NAME] [--json]
@@ -37,11 +42,13 @@ Exit codes
   time passes on the command's own exit code (128 + signal when it is killed); 124 when it was stopped over the
   limit, 127 when it cannot be started.
 
-JSON (--json on check, budget, placement, offline, prepare, proof and stats; time and backlog-files have none)
+JSON (--json on check, budget, placement, offline, prepare, proof and stats; backlog-files has none)
   check, proof: one object per rule or condition and line:
          {"schema_version":1,"rule":"tiers","state":"ok","message":"..."}
          state is ok, fail or unknown; unknown is not a pass.
   budget: {"schema_version":1,"tier":"landing","seconds":180.0,"source":"..."}
+  time --result: {"schema_version":1,"tier":"landing","run_s":41.2,"wall_s":95.6,"waited_s":54.4,"stopped":false,
+         "slowest_step":{"name":"...","seconds":30.0}}; run_s is the counted seconds; slowest_step may be null.
   placement: {"schema_version":1,"placement":{"lint":{"scope":"all","needs-merged-tree":true}}}; keys not set are absent.
   offline: {"schema_version":1,"offline":true}; prepare: {"schema_version":1,"prepare":["cmd",...]}.
   A refused dev-flow.toml: one `tierline: dev-flow.toml: ...` line on stderr, exit 1.

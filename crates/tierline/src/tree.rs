@@ -77,15 +77,22 @@ fn kill(child: &mut Child) -> io::Result<()> {
 #[cfg(unix)]
 pub(crate) use unix::{Tree, steps_of};
 
-/// Without a process table no step is named.
+/// Without a process table no step is named and no queued process is found.
 #[cfg(not(unix))]
-pub(crate) fn steps_of(_child: &Child) -> std::collections::BTreeSet<String> {
-    std::collections::BTreeSet::new()
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "the signature matches the unix function, where the run can be waiting"
+)]
+pub(crate) fn steps_of(
+    _child: &Child,
+    _queued: &std::collections::HashSet<i32>,
+) -> Option<std::collections::BTreeSet<String>> {
+    Some(std::collections::BTreeSet::new())
 }
 
 #[cfg(unix)]
 mod unix {
-    use std::collections::{BTreeSet, HashMap};
+    use std::collections::{BTreeSet, HashMap, HashSet};
     use std::process::{Child, Command};
 
     use rustix::process::{Pid, Signal, kill_process, kill_process_group};
@@ -132,8 +139,8 @@ mod unix {
             .collect()
     }
 
-    /// The names of the steps running below `child` now.
-    pub(crate) fn steps_of(child: &Child) -> BTreeSet<String> {
+    /// The names of the steps running below `child` now; `None` when the run waits in a queue ([`steps::running`]).
+    pub(crate) fn steps_of(child: &Child, queued: &HashSet<i32>) -> Option<BTreeSet<String>> {
         let table: HashMap<i32, Proc> = processes()
             .into_iter()
             .map(|(pid, (parent, line))| {
@@ -145,7 +152,11 @@ mod unix {
                 (pid, Proc { parent, args })
             })
             .collect();
-        steps::running(Pid::from_child(child).as_raw_nonzero().get(), &table)
+        steps::running(
+            Pid::from_child(child).as_raw_nonzero().get(),
+            &table,
+            queued,
+        )
     }
 
     /// A child and every process seen below it.
