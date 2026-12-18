@@ -1,6 +1,6 @@
 //! `[select]` and `[periodic.<name>]` of `dev-flow.toml`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use toml::{Table, Value};
 
@@ -47,6 +47,55 @@ pub struct Periodic {
     pub blocks: String,
     /// The hook ids it covers; empty means all.
     pub covers: Vec<String>,
+}
+
+impl Zones {
+    /// A name of the map: the same while `full_on` and the zones are the same. `mode` is not part of it, so
+    /// switching to `enforce` keeps the evidence gathered in shadow mode.
+    #[must_use]
+    pub fn map_id(&self, full_on: &[String]) -> String {
+        let zones: Vec<_> = self
+            .zones
+            .iter()
+            .map(|(name, zone)| (name, &zone.hooks, &zone.needs, &zone.safe))
+            .collect();
+        let text = serde_json::json!([full_on, zones]).to_string();
+        // FNV-1a, 64 bit: tells maps apart, it is no signature
+        let hash = text.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+            (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+        });
+        format!("{hash:016x}")
+    }
+
+    /// The ids of the hooks some zone is about.
+    #[must_use]
+    pub fn hook_ids(&self) -> BTreeSet<&str> {
+        self.zones
+            .iter()
+            .flat_map(|(name, zone)| {
+                if zone.hooks.is_empty() {
+                    vec![name.as_str()]
+                } else {
+                    zone.hooks.iter().map(String::as_str).collect()
+                }
+            })
+            .collect()
+    }
+
+    /// The zoned hooks that no periodic tier backs up: none that covers them blocks a release or a deploy.
+    #[must_use]
+    pub fn unbacked(&self, periodic: &BTreeMap<String, Periodic>) -> Vec<&str> {
+        let backs = |id: &str| {
+            periodic.values().any(|tier| {
+                matches!(tier.blocks.as_str(), "release" | "deploy")
+                    && (tier.covers.is_empty() || tier.covers.iter().any(|one| one == id))
+            })
+        };
+        self.hook_ids()
+            .into_iter()
+            .filter(|id| !backs(id))
+            .collect()
+    }
 }
 
 /// `full-on`, the zones and `narrow.cargo`.

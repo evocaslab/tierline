@@ -10,10 +10,10 @@ use serde::Serialize;
 use tierline_core::check::{Checkout as _, State, proof};
 use tierline_core::record::{self, DEFAULT_REF};
 use tierline_core::text::printable;
-use tierline_core::{stats, time};
+use tierline_core::{shadow, stats, time};
 
 use crate::checkout::Disk;
-use crate::commands::{Failure, SCHEMA_VERSION, Versioned};
+use crate::commands::{Failure, SCHEMA_VERSION, Versioned, flow_of};
 use crate::{ledger, output};
 
 #[derive(Debug, Args)]
@@ -244,6 +244,71 @@ pub(crate) fn flaky(args: &FlakyArgs) -> Result<ExitCode, Failure> {
         }
     }
     Ok(ExitCode::SUCCESS)
+}
+
+#[derive(Debug, Args)]
+pub(crate) struct ShadowArgs {
+    /// The checkout whose dev-flow.toml and records are read.
+    #[arg(default_value = ".")]
+    dir: PathBuf,
+    /// The days of records a hook needs, first to last.
+    #[arg(long, default_value_t = 7)]
+    days: u32,
+    /// The trees a hook needs on which it would have been skipped, and passed.
+    #[arg(long, default_value_t = 10)]
+    min_trees: usize,
+    /// Only runs from this day on (YYYY-MM-DD, UTC).
+    #[arg(long, value_name = "DATE")]
+    since: Option<String>,
+    /// The notes ref of the records.
+    #[arg(long = "ref", default_value = DEFAULT_REF, value_parser = ledger::notes_ref)]
+    notes: String,
+    /// One JSON object.
+    #[arg(long)]
+    json: bool,
+}
+
+pub(crate) fn shadow(args: &ShadowArgs) -> Result<ExitCode, Failure> {
+    let since = start_date(args.since.as_deref())?;
+    let disk = Disk {
+        root: folder(&args.dir)?,
+    };
+    let file = flow_of(&disk.root)?;
+    let text = ledger::lines(&disk, &args.notes)?.unwrap_or_default();
+    let records = record::parse(&text).records;
+    let bar = shadow::Bar {
+        days: args.days,
+        min_trees: args.min_trees,
+        since,
+    };
+    let found = shadow::evidence(&records, &file.zones, &file.full_on, &file.periodic, bar);
+    if args.json {
+        json_line(&serde_json::json!({"schema_version": SCHEMA_VERSION, "evidence": found}))?;
+    } else {
+        output::line(&format!(
+            "shadow: {}, map {}, {} runs over {} days",
+            if found.ready { "ready" } else { "not ready" },
+            found.map,
+            found.runs,
+            found.days
+        ));
+        for row in &found.hooks {
+            let verdict = if row.why.is_empty() {
+                "ready".to_owned()
+            } else {
+                row.why.join("; ")
+            };
+            output::line(&printable(&format!(
+                "{}: passed={} missed={} unproven={} saved_s={:.1}: {verdict}",
+                row.hook,
+                row.passed,
+                row.missed.len(),
+                row.unproven,
+                row.saved_s
+            )));
+        }
+    }
+    Ok(ExitCode::from(u8::from(!found.ready)))
 }
 
 pub(crate) fn stats(args: &StatsArgs) -> Result<ExitCode, Failure> {

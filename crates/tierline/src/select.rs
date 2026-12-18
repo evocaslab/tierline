@@ -10,7 +10,9 @@ use tierline_core::flow::FlowFile;
 use tierline_core::order::Ranking;
 use tierline_core::record::DEFAULT_REF;
 use tierline_core::run;
-use tierline_core::select::{self, Change, Manifest, Request, Runner, Selection, raw_changes};
+use tierline_core::select::{
+    self, Change, Manifest, Mode, Request, Runner, Selection, raw_changes,
+};
 
 use crate::checkout::Disk;
 use crate::commands::{Failure, SCHEMA_VERSION, flow_of};
@@ -85,6 +87,16 @@ struct Answer {
     head: Option<String>,
     #[serde(flatten)]
     selection: Selection,
+    /// The zone map that only reported; absent without one, when it skipped or when the run is full.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    zones_map: Option<String>,
+}
+
+/// The map of zones that judged this selection without skipping anything: what a record keeps as evidence.
+pub(crate) fn shadow_map(file: &FlowFile, selection: &Selection) -> Option<String> {
+    let asked =
+        selection.mode == Mode::Selective && !file.zones.enforce && !file.zones.zones.is_empty();
+    asked.then(|| file.zones.map_id(&file.full_on))
 }
 
 /// What `git` says about the branch.
@@ -335,6 +347,7 @@ pub(crate) fn select(args: &SelectArgs) -> Result<ExitCode, Failure> {
         schema_version: SCHEMA_VERSION,
         base: chosen.base,
         head: chosen.head,
+        zones_map: shadow_map(&file, &chosen.selection),
         selection: chosen.selection,
     };
     let line = serde_json::to_string(&answer).map_err(|error| Failure::usage(error.to_string()))?;

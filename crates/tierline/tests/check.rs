@@ -768,6 +768,22 @@ fn the_registry_kind_only_asks_the_release_rules() {
 }
 
 #[test]
+fn an_enforced_zone_needs_a_periodic_tier_that_blocks() {
+    let repo = Fixture::good();
+    let flow = repo.read("dev-flow.toml");
+    let zone = "[select]\nmode = \"enforce\"\n[select.zones.docs]\nneeds = [\"^docs/\"]\n";
+    repo.write("dev-flow.toml", &format!("{flow}{zone}"));
+    repo.fails_with("dev-flow tiers: [select] enforces a zone of docs");
+    let nightly = "[periodic.nightly]\ncommand = \"x\"\ncadence = \"daily\"\nmax-age = 1\nblocks = \"release\"\n";
+    repo.write("dev-flow.toml", &format!("{flow}{zone}{nightly}"));
+    let (found, _) = repo.check();
+    assert!(
+        !found.iter().any(|line| line.contains("enforces a zone")),
+        "{found:#?}"
+    );
+}
+
+#[test]
 fn a_missing_folder_is_a_usage_error() {
     let repo = Fixture::good();
     let done = repo.run(&["check", "nope"]);

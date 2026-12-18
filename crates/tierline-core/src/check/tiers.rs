@@ -351,6 +351,19 @@ pub(super) fn check(repo: &Repo<'_>) -> Vec<Finding> {
             format!("heavy e2e is in the landing tier: {at} (move it to T3)"),
         ));
     }
+    // a skip at landing needs a later run that blocks what the skip could have broken
+    if let Some(Ok(flow)) = &repo.flow
+        && flow.zones.enforce
+    {
+        out.extend(flow.zones.unbacked(&flow.periodic).iter().map(|hook| {
+            Finding::fail(
+                RULE,
+                format!(
+                    "[select] enforces a zone of {hook}, and no [periodic.<name>] that blocks release or deploy covers it"
+                ),
+            )
+        }));
+    }
     if out.is_empty() {
         out.push(Finding::new(RULE, State::Ok, ""));
     }

@@ -89,6 +89,8 @@ enum Command {
     Stats(report::StatsArgs),
     /// Report hooks that failed and later passed on the same tree.
     Flaky(report::FlakyArgs),
+    /// Report what the records of shadow mode prove about each zoned hook; exit 1 unless all may be enforced.
+    Shadow(report::ShadowArgs),
     /// Print one page for a coding agent: commands, flags, exit codes and the JSON shapes.
     AgentHelp,
     /// Used by `time`: start a session, then become the command.
@@ -121,6 +123,7 @@ fn main() -> ExitCode {
         Command::Proof(args) => report::proof(&args),
         Command::Stats(args) => report::stats(&args),
         Command::Flaky(args) => report::flaky(&args),
+        Command::Shadow(args) => report::shadow(&args),
         Command::AgentHelp => Ok(commands::agent_help()),
         Command::Budget { tier, dir, json } => commands::budget(&tier, &dir, json),
         Command::Placement { dir, json } => commands::placement(&dir, json),

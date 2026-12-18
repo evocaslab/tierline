@@ -4,7 +4,7 @@ Reviewed against the code on 2026-12-18.
 
 `tierline` is a command-line program. A developer or a CI job runs it in a repository to check the development flow:
 the tiers, their time budgets and the gate wiring. It works offline; `check`, `budget`, `backlog-files`, `proof` and
-`stats` write nothing to the repository, `record` writes only git notes, `init` adds the files of a new setup and changes none, `time` runs the
+`stats` and `shadow` write nothing to the repository, `record` writes only git notes, `init` adds the files of a new setup and changes none, `time` runs the
 command it is given, and `run` runs the repository's hooks through `prek` or `pre-commit` and records the result. When asked, `time` also reads the caller's log files and queue folders to leave waits out of the
 counted seconds, and writes a result file.
 
@@ -44,10 +44,10 @@ fetches and pushes the ref.
   - `flow.rs` reads and validates `dev-flow.toml`; `budget.rs` gives the time limits and the weight of a loaded second;
     `select.rs` names the hooks a diff needs, `run.rs` turns that into one call per hook, `shard.rs` splits them by measured time and
     `order.rs` ranks them fail-first;
-    `record.rs` reads tier records and says what they prove about a tree; `steps.rs` names the running steps from a process table and says when a queued run only waits; `backlog.rs` picks
+    `record.rs` reads tier records and says what they prove about a tree; `shadow.rs` what they prove about zones that only report; `steps.rs` names the running steps from a process table and says when a queued run only waits; `backlog.rs` picks
     item files.
   - `stats.rs` turns tags, a ship log and git history into the speed report; `time.rs` reads dates and timestamps.
-- `crates/tierline/`: the binary. `report.rs` (`proof` and `stats`: reads the installed hook, the record files and
+- `crates/tierline/`: the binary. `report.rs` (`proof`, `stats` and `shadow`: reads the installed hook, the record files and
   the clock), `commands.rs` (arguments), `ledger.rs` (`record`: tier records as git notes), `select.rs`
   and `shard.rs` (the changed files and the hook config), `run.rs` (runs the plan, in shards side by side when asked, and records it), `tail.rs` (shows the log of a
   running hook), `init.rs` (writes a new setup from the templates in `init/`), `checkout.rs` (reads the repository, runs `git`, `just`

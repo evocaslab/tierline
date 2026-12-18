@@ -53,6 +53,24 @@ A zoned hook is skipped only when every changed path is named by some zone (`nee
 `needs` of a zone of that hook. An `always_run` hook, a symlink and a submodule are never skipped, and a full run
 ignores zones. `select --shadow` reports only, whatever the file says.
 
+### From shadow to enforce
+
+A zone is enforced on evidence. While zones only report, `run --base` keeps in its record the name of the zone map and
+the hooks the map would have skipped; a caller with its own runner saves the answer of `select` and gives it to
+`record add --selection FILE`, with the results in `--hooks`. Then:
+
+```bash
+tierline shadow                      # one line for the verdict and one per zoned hook; exit 1 until all are ready
+tierline shadow --days 14 --min-trees 20 --since 2026-12-18 --json
+```
+
+A hook is ready when no would-be skip of it failed, at least `--min-trees` distinct trees (10) passed it where the
+map would have skipped it, those runs cover `--days` days (7), and a `[periodic.<name>]` tier that blocks a release or
+a deploy covers it. A hook that was narrowed, skipped or not recorded proves nothing. A change of `full-on` or of a
+zone starts the evidence again; a change of `mode` does not. `check` refuses `mode = "enforce"` for a zoned hook that
+no such periodic tier covers. The verdict is only as good as the records, which are not signed: fetch and merge the
+records of the other machines first.
+
 A cargo hook can be **narrowed** to the workspace packages a change reaches; off unless its id is listed:
 
 ```toml

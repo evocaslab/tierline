@@ -12,6 +12,7 @@ mod pattern;
 pub mod record;
 pub mod run;
 pub mod select;
+pub mod shadow;
 pub mod shard;
 pub mod stats;
 pub mod steps;

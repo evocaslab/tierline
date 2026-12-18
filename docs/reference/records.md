@@ -43,6 +43,11 @@ old commit; the tree match still finds it when the tree did not change.
 The record keeps them as `hooks`; `record check` ignores them, and `shard --times-from-records N` uses the median of
 the last N passes of each hook. Version 0.4.0 and older read such a record and drop the list.
 
+A record of a run whose zones only report also has
+`"shadow":{"map":"<16 hex>","would_skip":["docs"]}`: `run --base` writes it, and so does `record add --selection FILE`
+with the saved answer of `select` for that commit. [`tierline shadow`](gate.md#from-shadow-to-enforce) reads it.
+Version 0.5.0 and older read such a record and ignore it.
+
 `tierline flaky [--since YYYY-MM-DD] [--json]` reports each hook that failed and later passed on the same tree.
 It reads local notes across tiers and exits 0 even when it finds flakes. The optional start date includes runs
 from midnight UTC. Each hook's `count` is the number of distinct `trees`. Its `lost_s` sums the recorded seconds
