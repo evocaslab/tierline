@@ -1,6 +1,7 @@
 use std::fmt::Write as _;
 
 use super::*;
+use crate::order::Ranking;
 
 /// A config of local hooks, each `id` or `id stage,stage`.
 fn config(hooks: &[&str]) -> String {
@@ -25,6 +26,7 @@ struct Ask {
     shards: Option<usize>,
     budget_s: Option<f64>,
     cores: u32,
+    locks: &'static [&'static [&'static str]],
 }
 
 impl Default for Ask {
@@ -33,12 +35,24 @@ impl Default for Ask {
             shards: None,
             budget_s: None,
             cores: 16,
+            locks: &[],
         }
     }
 }
 
 fn plan(hooks: &[&str], times: &Times, ask: &Ask) -> Plan {
     let text = config(hooks);
+    let locks = ask
+        .locks
+        .iter()
+        .enumerate()
+        .map(|(at, ids)| {
+            (
+                at.to_string(),
+                ids.iter().map(|&id| id.to_owned()).collect(),
+            )
+        })
+        .collect();
     shard(&Request {
         config: Some(&text),
         files: &[],
@@ -49,6 +63,8 @@ fn plan(hooks: &[&str], times: &Times, ask: &Ask) -> Plan {
         stages: &["pre-commit", "pre-push"],
         runner: Runner::Prek,
         deferred: &[],
+        locks: &locks,
+        ranking: &Ranking::default(),
     })
     .unwrap()
 }
@@ -244,6 +260,19 @@ fn a_line_that_is_no_row_is_refused_by_its_number() {
 }
 
 #[test]
+fn a_lock_group_goes_to_one_shard_and_overlapping_groups_join() {
+    let measured = times(&[("a", 3.0, 1), ("b", 3.0, 1), ("c", 3.0, 1), ("d", 1.0, 1)]);
+    let ask = Ask {
+        shards: Some(3),
+        locks: &[&["c", "a"], &["d", "c"]],
+        ..Ask::default()
+    };
+    let locked = plan(&["a", "b", "c", "d"], &measured, &ask);
+    assert_eq!(hooks(&locked), [vec!["a", "c", "d"], vec!["b"]]);
+    assert_eq!(locked.makespan_s, Some(7.0));
+}
+
+#[test]
 fn a_config_that_does_not_name_every_hook_is_refused() {
     let good = config(&["a"]);
     let odd = config(&["x:y"]);
@@ -265,6 +294,8 @@ fn a_config_that_does_not_name_every_hook_is_refused() {
             stages: &["pre-commit"],
             runner: Runner::Prek,
             deferred: &[],
+            locks: &BTreeMap::new(),
+            ranking: &Ranking::default(),
         });
         assert!(refused.is_err(), "{text:?} {files:?}");
     }

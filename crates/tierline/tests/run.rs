@@ -11,12 +11,14 @@ mod common;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::PathBuf;
 use std::process::Output;
+use std::time::Instant;
 
 use common::Fixture;
 use serde_json::{Value, json};
 
-/// The last word of a call is the hook id: a `red*` fails, `slow` outlasts every limit, the rest pass.
-const PREK: &str = "#!/bin/sh\nfor id; do :; done\necho \"$id\" >>\"$CALLS\"\ncase $id in red*) exit 1 ;; slow) sleep 20 ;; esac\n";
+/// The last word of a call is the hook id: a `red*` fails, `slow` outlasts every limit, a `nap*` takes 4 s,
+/// the rest pass.
+const PREK: &str = "#!/bin/sh\nfor id; do :; done\necho \"$id\" >>\"$CALLS\"\ncase $id in red*) echo \"boom $id\"; exit 1 ;; slow) sleep 20 ;; nap*) sleep 4 ;; esac\n";
 
 fn config(ids: &[&str]) -> String {
     let mut hooks = String::new();
@@ -143,7 +145,7 @@ fn the_first_red_stops_the_run_and_keep_going_lists_every_failure() {
         ["a:pass", "red1:fail", "b:skipped", "red2:skipped"]
     );
 
-    let done = repo.run(&["--keep-going"]);
+    let done = repo.run(&["--keep-going", "--order", "config"]);
     assert_eq!(code(&done), 1, "{done:?}");
     assert_eq!(repo.calls(), ["a", "red1", "b", "red2"]);
     let out = String::from_utf8_lossy(&done.stdout).into_owned();
@@ -204,4 +206,100 @@ fn changes_in_the_work_tree_are_run_and_not_recorded_and_a_skip_variable_is_refu
         &[("HOME", &outside), ("SKIP", "a")],
     );
     assert_eq!(code(&refused), 2, "{refused:?}");
+}
+
+/// Write one record on HEAD that says how each hook went.
+fn seed(repo: &Repo, hooks: &[(&str, &str, f64)]) {
+    let file = repo.outside().join("hooks.jsonl");
+    let lines: Vec<String> = hooks
+        .iter()
+        .map(|&(id, result, s)| json!({"id": id, "result": result, "s": s}).to_string())
+        .collect();
+    std::fs::write(&file, lines.join("\n")).unwrap();
+    let file = file.display().to_string();
+    let added = repo.repo.run(&[
+        "record", "add", "--tier", "landing", "--result", "pass", "--hooks", &file,
+    ]);
+    assert_eq!(code(&added), 0, "{added:?}");
+}
+
+#[test]
+fn what_failed_last_runs_first_and_stops_the_run_before_the_slow_hook() {
+    let repo = Repo::new(&["nap", "red"], "");
+    seed(&repo, &[("nap", "pass", 4.0), ("red", "fail", 0.1)]);
+    let started = Instant::now();
+    let done = repo.run(&["--no-carry"]);
+    assert_eq!(code(&done), 1, "{done:?}");
+    assert!(
+        started.elapsed().as_secs_f64() < 3.0,
+        "{:?}",
+        started.elapsed()
+    );
+    assert_eq!(repo.calls(), ["red"]);
+    assert_eq!(results(&repo.note()), ["red:fail", "nap:skipped"]);
+}
+
+#[test]
+fn three_shards_run_side_by_side_within_the_predicted_makespan() {
+    let repo = Repo::new(&["nap1", "nap2", "nap3"], "");
+    let seeded = [
+        ("nap1", "pass", 4.0),
+        ("nap2", "pass", 4.0),
+        ("nap3", "pass", 4.0),
+    ];
+    seed(&repo, &seeded);
+    let started = Instant::now();
+    let done = repo.run(&["--no-carry", "--shards", "3"]);
+    let took = started.elapsed().as_secs_f64();
+    assert_eq!(code(&done), 0, "{done:?}");
+    assert!(took < 4.0 * 1.1, "{took}");
+    let mut calls = repo.calls();
+    calls.sort();
+    assert_eq!(calls, ["nap1", "nap2", "nap3"]);
+    assert_eq!(repo.note()["result"], "pass");
+}
+
+#[test]
+fn the_first_red_of_a_shard_stops_the_others_and_its_output_is_prefixed_and_logged() {
+    let repo = Repo::new(&["slow", "red"], "");
+    seed(&repo, &[("slow", "pass", 20.0), ("red", "pass", 0.1)]);
+    let started = Instant::now();
+    let done = repo.run(&["--no-carry", "--shards", "2"]);
+    assert_eq!(code(&done), 1, "{done:?}");
+    assert!(
+        started.elapsed().as_secs_f64() < 10.0,
+        "{:?}",
+        started.elapsed()
+    );
+    let out = String::from_utf8_lossy(&done.stdout).into_owned();
+    assert!(out.contains("] boom red"), "{out}");
+    let mut found = results(&repo.note());
+    found.sort();
+    assert_eq!(found, ["red:fail", "slow:skipped"]);
+    let log = repo
+        .repo
+        .root()
+        .join(".git/tierline/run/pre-commit-red.log");
+    assert_eq!(std::fs::read_to_string(log).unwrap(), "boom red\n");
+}
+
+#[test]
+fn a_lock_group_stays_in_one_shard() {
+    let flow = "[run.locks]\ncargo = [\"a\", \"c\"]\n";
+    let repo = Repo::new(&["a", "b", "c"], flow);
+    seed(
+        &repo,
+        &[("a", "pass", 3.0), ("b", "pass", 3.0), ("c", "pass", 3.0)],
+    );
+    let plan = repo.run(&["--no-carry", "--shards", "3", "--dry-run"]);
+    assert_eq!(code(&plan), 0, "{plan:?}");
+    let plan: Value = serde_json::from_slice(&plan.stdout).unwrap();
+    let shards: Vec<Value> = plan["shards"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|shard| shard["hooks"].clone())
+        .collect();
+    assert_eq!(shards, [json!(["a", "c"]), json!(["b"])]);
+    assert_eq!(repo.calls(), Vec::<String>::new());
 }
