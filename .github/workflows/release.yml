@@ -29,6 +29,9 @@ jobs:
     # The gate for the tag: tag = every package version, the tagged commit is on main, fmt, clippy, tests, deny.
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read # the runs of the nightly workflow, for `proof`
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -50,6 +53,11 @@ jobs:
           tool: just,cargo-deny,cargo-semver-checks
       - run: cargo test --workspace --locked
       - run: cargo deny check
+      # The flow is really followed: the nightly run passed in time (tier records) among other conditions.
+      - name: Proof of the development flow
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/release/proof.sh
       # The public Rust API against the last release: a breaking change needs the bump that scripts/release/bump.sh
       # demands (before 1.0 cargo-semver-checks treats a minor bump as the breaking one too). No-op for a first tag.
       - name: Public API against the last release

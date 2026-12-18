@@ -8,6 +8,10 @@ crates.io or PyPI is skipped and the GitHub release is updated in place. One exc
 `evocaslab-tierline-core` got onto crates.io, a re-run within 7 days cannot publish `evocaslab-tierline` (the
 publish-age cooldown in `.cargo/config.toml`); release the next patch instead.
 
+The `verify` job also proves the development flow ([dev-flow](dev-flow.md), `scripts/release/proof.sh`): it needs a
+green scheduled `nightly` run and a `nightly` record on `main` no older than 36 hours. Check before tagging with
+`gh run list --workflow nightly.yml --limit 1`.
+
 Nothing publishes from a branch or from `main`: the workflow starts only when a `v*` tag is pushed.
 
 ## One-time setup (before the first tag)

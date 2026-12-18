@@ -40,6 +40,28 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: uv run --locked basedpyright
 
+  # fmt and clippy are jobs of their own for the same reason: each has a README badge.
+  fmt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - run: cargo fmt --all --check
+
+  clippy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -51,8 +73,6 @@ jobs:
       # Installs the compiler, rustfmt and clippy that rust-toolchain.toml pins.
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: cargo fmt --all --check
-      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       # The `check` tests read their fixture repos' justfiles with `just`.
       - uses: taiki-e/install-action@b4a0145386adfac90a0e85917a881f5755a52721 # v2.90.15
         with:
@@ -87,7 +107,7 @@ jobs:
   # The one required check of the `main` ruleset: it needs every other job, so splitting a job never leaves the rule
   # waiting for a name that no longer runs.
   gate:
-    needs: [ruff, basedpyright, test]
+    needs: [ruff, basedpyright, fmt, clippy, test]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
