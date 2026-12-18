@@ -9,10 +9,11 @@ Commands
       One line per broken rule. --skip leaves a rule out (agents, tiers, release, changelog, diagram, ci,
       no-vendored, wiring). --warn reports and exits 0. --base also asks for a changelog entry.
       --format ommascore: one check-result/1 record per rule instead (not with --json), for `ommascore verdict`.
-  tierline select [DIR] --base REF [--stage pre-commit|manual|pre-push]... [--runner prek|pre-commit]
+  tierline select [DIR] --base REF [--stage pre-commit|manual|pre-push]... [--runner prek|pre-commit] [--shadow]
       The hooks of .pre-commit-config.yaml that the changes since merge-base(REF, HEAD) need, work not yet committed
       included, and the commands that run them: one JSON object (below), no --json. Runs no hook. DIR is the root of
       the checkout. Default stages: pre-commit and pre-push. mode `full` with a reason when the diff cannot decide.
+      [select.zones.<name>] of dev-flow.toml (hooks, needs, safe) reports `would_skip`; only mode = "enforce" skips.
   tierline shard [DIR] --times FILE --cores N (--shards N | --budget SECONDS) [--stage S]... [--runner R]
                  [--deferred ID...]
       Split the hook ids of the asked stages into shards that can run side by side, longest measured time first:
@@ -21,7 +22,7 @@ Commands
   tierline record add --tier TIER --result pass|fail [--commit REF] [--deferred ID...] [--run-s S] [--ran N]
                       [--machine NAME] [--dir DIR] [--ref REF]
       Append one tier-record/1 line to the note of the commit (default HEAD) and print it. TIER: commit, push,
-      landing, after-merge, nightly, release. --deferred: the hooks a selective run skipped; without it the record
+      landing, after-merge, nightly, release, or a [periodic.<name>] of dev-flow.toml. --deferred: the hooks a selective run skipped; without it the record
       claims the whole gate. A pass of HEAD with changes in the work tree is refused (exit 1).
   tierline record check REF --tier TIER [--allow-deferred] [--dir DIR] [--ref REF]
       Exit 0 when the records prove a pass of the tree of REF at TIER: one JSON object (below), no --json.
@@ -60,7 +61,7 @@ Commands
       --runs: JSON lines with ts, tier, run_s and optionally repo. --name: this repo in those rows (the folder name).
       --records: time by the tier records (refs/notes/tierline) and add `deferred`: every commit since the last
       green full run is listed as open and at most 36 hours old. With records and no --records, `deferred` is
-      unknown.
+      unknown. `periodic`: a [periodic.<name>] that blocks release or deploy passed within max-age, not red.
   tierline stats [DIR] [--log FILE] [--repo NAME] [--since YYYY-MM-DD] [--json]
       Release and deploy tags per week; with a ship log (JSON lines; ts and repo required) landing speed per repo.
 

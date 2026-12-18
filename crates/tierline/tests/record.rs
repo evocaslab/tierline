@@ -76,6 +76,20 @@ fn note(repo: &Fixture, tier: &str, result: &str, age: i64, deferred: &str) {
 }
 
 #[test]
+fn a_declared_periodic_tier_is_recorded_and_an_unknown_name_is_refused() {
+    let repo = repo();
+    let args = ["record", "add", "--tier", "weekly", "--result", "pass"];
+    assert_eq!(run(&repo, &args).status.code(), Some(2));
+    repo.write(
+        "dev-flow.toml",
+        "kind = \"tool\"\n[periodic.weekly]\ncommand = \"x\"\ncadence = \"weekly\"\nmax-age = 1\nblocks = \"release\"\n",
+    );
+    repo.commit("tier", "2030-01-02T00:00:00Z");
+    let added = add(&repo, &["--tier", "weekly", "--result", "pass"]);
+    assert_eq!(added["tier"], "weekly");
+}
+
+#[test]
 fn add_writes_the_line_it_prints() {
     let repo = repo();
     let written = add(&repo, &PASS);

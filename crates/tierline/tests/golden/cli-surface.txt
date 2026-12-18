@@ -69,6 +69,7 @@ Options:
       --base <BASE>      The ref the branch lands on: the changes since its merge base with HEAD count, with the uncommitted ones
       --stage <STAGES>   A stage of the gate (repeatable); without it pre-commit and pre-push [possible values: pre-commit, manual, pre-push]
       --runner <RUNNER>  The program of the printed commands [default: prek] [possible values: prek, pre-commit]
+      --shadow           Only report what the zones would skip, whatever `[select] mode` says
   -h, --help             Print help
 
 $ tierline shard --help

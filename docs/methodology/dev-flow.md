@@ -76,8 +76,10 @@ The keys `prepare`, `offline` and `[placement.<action>]` are optional. `check` o
 The optional key `load-fair = true` (default `false`) makes `tierline time` count a wall second of a machine whose load
 is above its CPU count as `(cpus / load)^2` seconds, never less than 0.25, so that other work on the machine does not
 fail a run; a stuck run is still stopped at 8 times the limit in wall time.
-The optional table `[select]` has one key, `full-on`: regular expressions of paths whose change makes `tierline select`
-ask for every hook, added to the built-in ones (hook configs, `dev-flow.toml`, `.gitmodules`, lockfiles).
+The optional table `[select]` takes `full-on` (regular expressions of paths whose change makes `tierline select`
+ask for every hook, added to the built-in ones: hook configs, `dev-flow.toml`, `.gitmodules`, lockfiles), `mode`,
+`unmapped` and `[select.zones.<name>]`; zones only report until `mode = "enforce"`. `[periodic.<name>]` declares a
+tier that runs on a clock. The keys are in the README.
 `check` (`agents`) asks for a repo kind (`--kind`, else this file, else a `dev-flow: <kind>` line in `AGENTS.md`) and
 asks `AGENTS.md` to link the flow.
 
@@ -97,6 +99,7 @@ repository with tier records. Each is `ok`, `fail` or `unknown`, and `unknown` i
 | `model` | `AGENTS.md` links a `dev-flow.md` page of the repository that exists, and `docs/architecture/dev-flow/atlas.yaml` exists |
 | `time` | commit and landing each have 5 or more runs in 7 days, within budget, and no row is unreadable (`--runs` or `--records`) |
 | `deferred` | every commit of the default branch since the last green full run is at most 36 hours old (`--records`) |
+| `periodic` | only with a blocking `[periodic.<name>]`: a pass within `max-age`, the newest record not red (`--records`) |
 
 The readings of scripts are narrow on purpose; what they cannot follow is not `ok`.
 

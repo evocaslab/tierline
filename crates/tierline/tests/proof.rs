@@ -73,6 +73,61 @@ fn prove(fixture: &Fixture) -> (Vec<String>, i32) {
     (lines(&done.stdout), done.status.code().unwrap())
 }
 
+/// [`proven`] with a weekly tier and a record of it that is `age` seconds old.
+fn weekly(result: &str, age: i64) -> Fixture {
+    let fixture = proven();
+    let flow = fixture.read("dev-flow.toml");
+    fixture.write(
+        "dev-flow.toml",
+        &format!(
+            "{flow}[periodic.weekly]\ncommand = \"x\"\ncadence = \"weekly\"\nmax-age = 1000\nblocks = \"release\"\n"
+        ),
+    );
+    fixture.git(&["config", "user.name", "t"]);
+    fixture.git(&["config", "user.email", "t@t"]);
+    fixture.commit("tier", "2030-01-02T00:00:00Z");
+    let tree = fixture.git_out(&["rev-parse", "HEAD:"]);
+    let line = format!(
+        r#"{{"schema":"tier-record/1","tree":"{tree}","tier":"weekly","result":"{result}","ts":"{}","deferred":[]}}"#,
+        iso(now() - age)
+    );
+    fixture.git(&[
+        "notes",
+        "--ref",
+        "refs/notes/tierline",
+        "append",
+        "-m",
+        &line,
+        "HEAD",
+    ]);
+    fixture
+}
+
+#[test]
+fn a_blocking_periodic_tier_must_be_recent_and_green() {
+    for (result, age, expected) in [
+        ("pass", 60, "proof periodic: ok: passed in time: weekly"),
+        (
+            "pass",
+            2000,
+            "proof periodic: fail: periodic.weekly: the last pass is older",
+        ),
+        (
+            "fail",
+            60,
+            "proof periodic: fail: periodic.weekly failed on ",
+        ),
+    ] {
+        let fixture = weekly(result, age);
+        let done = fixture.run(&["proof", "--records", "--nightly-runs", ".git/nightly.json"]);
+        let found = lines(&done.stdout);
+        assert!(
+            found.iter().any(|line| line.starts_with(expected)),
+            "{expected}: {found:?}"
+        );
+    }
+}
+
 #[track_caller]
 fn says(fixture: &Fixture, expected: &str) {
     let (found, code) = prove(fixture);
