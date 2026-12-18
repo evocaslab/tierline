@@ -1,4 +1,4 @@
-//! `proof` and `stats`: gather what the rules read from this machine, then print their answers.
+//! Gather local evidence for `proof`, `stats` and `flaky`, then print their answers.
 
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -8,7 +8,8 @@ use std::time::SystemTime;
 use clap::Args;
 use serde::Serialize;
 use tierline_core::check::{Checkout as _, State, proof};
-use tierline_core::record::DEFAULT_REF;
+use tierline_core::record::{self, DEFAULT_REF};
+use tierline_core::text::printable;
 use tierline_core::{stats, time};
 
 use crate::checkout::Disk;
@@ -199,18 +200,57 @@ pub(crate) fn proof(args: &ProofArgs) -> Result<ExitCode, Failure> {
     Ok(ExitCode::from(u8::from(!proven)))
 }
 
-pub(crate) fn stats(args: &StatsArgs) -> Result<ExitCode, Failure> {
-    let disk = Disk {
-        root: folder(&args.dir)?,
-    };
-    let since = args
-        .since
-        .as_deref()
+fn start_date(since: Option<&str>) -> Result<Option<i64>, Failure> {
+    since
         .map(|day| {
             time::date(day)
                 .ok_or_else(|| Failure::usage(format!("--since {day}: not a YYYY-MM-DD date")))
         })
-        .transpose()?;
+        .transpose()
+}
+
+#[derive(Debug, Args)]
+pub(crate) struct FlakyArgs {
+    /// Only runs from this day on (YYYY-MM-DD, UTC).
+    #[arg(long, value_name = "DATE")]
+    since: Option<String>,
+    /// One JSON object.
+    #[arg(long)]
+    json: bool,
+}
+
+pub(crate) fn flaky(args: &FlakyArgs) -> Result<ExitCode, Failure> {
+    let since = start_date(args.since.as_deref())?;
+    let disk = Disk {
+        root: folder(Path::new("."))?,
+    };
+    let text = ledger::lines(&disk, DEFAULT_REF)?.unwrap_or_default();
+    let records = record::parse(&text);
+    let hooks = record::flaky(&records.records, since);
+    if args.json {
+        json_line(&serde_json::json!({"schema_version": SCHEMA_VERSION, "hooks": hooks}))?;
+    } else if hooks.is_empty() {
+        output::line("No flaky hooks found.");
+    } else {
+        for row in hooks {
+            let trees: Vec<_> = row.trees.iter().map(|tree| printable(tree)).collect();
+            output::line(&format!(
+                "{}: count={} lost_s={} trees={}",
+                printable(row.hook),
+                row.count,
+                row.lost_s,
+                trees.join(",")
+            ));
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+pub(crate) fn stats(args: &StatsArgs) -> Result<ExitCode, Failure> {
+    let disk = Disk {
+        root: folder(&args.dir)?,
+    };
+    let since = start_date(args.since.as_deref())?;
     let (code, refs) = disk.git(&[
         "for-each-ref",
         "--format=%(refname:short) %(creatordate:unix)",

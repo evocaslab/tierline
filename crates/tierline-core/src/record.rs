@@ -2,6 +2,8 @@
 //!
 //! Whatever does not clearly show a pass counts as no proof.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use serde::{Deserialize, Serialize};
 
 use crate::time::timestamp;
@@ -108,6 +110,60 @@ pub fn parse(text: &str) -> Records {
         }
     }
     found
+}
+
+/// Evidence of failures followed by a pass on unchanged trees.
+#[derive(Debug, Serialize)]
+pub struct Flake<'a> {
+    /// Hook id.
+    pub hook: &'a str,
+    /// Distinct trees with a later pass.
+    pub trees: BTreeSet<&'a str>,
+    /// Number of such trees.
+    pub count: usize,
+    /// Recorded seconds of failed attempts before a later pass.
+    pub lost_s: f64,
+}
+
+/// Match by hook and tree across tiers. Notes can arrive in any order.
+#[must_use]
+pub fn flaky(records: &[Record], since: Option<i64>) -> Vec<Flake<'_>> {
+    let runs = || {
+        records.iter().filter_map(|record| {
+            let at = timestamp(&record.ts)?;
+            let hooks = record.hooks.as_deref()?;
+            (!record.tree.is_empty() && since.is_none_or(|start| at >= start)).then_some((
+                record.tree.as_str(),
+                at,
+                hooks,
+            ))
+        })
+    };
+    let mut latest = BTreeMap::new();
+    for (tree, at, hooks) in runs() {
+        for hook in hooks.iter().filter(|h| h.result == HookResult::Pass) {
+            let pass = latest.entry((hook.id.as_str(), tree)).or_insert(at);
+            *pass = (*pass).max(at);
+        }
+    }
+    let mut found = BTreeMap::new();
+    for (tree, at, hooks) in runs() {
+        for hook in hooks.iter().filter(|h| h.result == HookResult::Fail) {
+            let id = hook.id.as_str();
+            if latest.get(&(id, tree)).is_some_and(|&pass| pass > at) {
+                let row = found.entry(id).or_insert_with(|| Flake {
+                    hook: id,
+                    trees: BTreeSet::new(),
+                    count: 0,
+                    lost_s: 0.0,
+                });
+                row.trees.insert(tree);
+                row.count = row.trees.len();
+                row.lost_s += hook.s.unwrap_or_default().max(0.0);
+            }
+        }
+    }
+    found.into_values().collect()
 }
 
 /// What the records say of one tree.
@@ -229,5 +285,51 @@ mod tests {
             line("landing", "pass", 1, "[]")
         ));
         assert_eq!((found.records.len(), found.unreadable.len()), (1, 1));
+    }
+
+    /// One run of the hook `lint` that took `s` seconds.
+    fn run(tree: &str, minute: u8, result: &str, s: u8) -> String {
+        line("landing", result, minute, "[]")
+            .replace(r#""tree":"t""#, &format!(r#""tree":"{tree}""#))
+            .replace(
+                r#""deferred":"#,
+                &format!(r#""hooks":[{{"id":"lint","result":"{result}","s":{s}}}],"deferred":"#),
+            )
+    }
+
+    /// Per flaky hook: its id, the number of trees and the seconds lost.
+    fn found(lines: &[String], since: Option<i64>) -> Vec<(String, usize, f64)> {
+        flaky(&parse(&lines.join("\n")).records, since)
+            .iter()
+            .map(|row| (row.hook.to_owned(), row.count, row.lost_s))
+            .collect()
+    }
+
+    #[test]
+    fn a_hook_that_failed_and_later_passed_on_the_same_tree_is_flaky() {
+        // notes are not in time order
+        let lines = [
+            run("a", 3, "pass", 1),
+            run("a", 1, "fail", 2),
+            run("a", 2, "fail", 3),
+            run("b", 4, "fail", 4),
+            run("b", 5, "pass", 1),
+        ];
+        assert_eq!(found(&lines, None), vec![("lint".to_owned(), 2, 9.0)]);
+    }
+
+    #[test]
+    fn a_changed_tree_or_an_earlier_pass_is_no_flake() {
+        let changed = [run("a", 1, "fail", 2), run("b", 2, "pass", 1)];
+        let broke = [run("a", 1, "pass", 1), run("a", 2, "fail", 2)];
+        assert_eq!(found(&changed, None), vec![]);
+        assert_eq!(found(&broke, None), vec![]);
+    }
+
+    #[test]
+    fn runs_before_the_start_date_do_not_count() {
+        let lines = [run("a", 1, "fail", 2), run("a", 2, "pass", 1)];
+        let next_day = timestamp("2030-01-02T00:00:00Z");
+        assert_eq!(found(&lines, next_day), vec![]);
     }
 }

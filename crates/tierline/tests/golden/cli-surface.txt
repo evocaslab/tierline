@@ -16,6 +16,7 @@ Commands:
   prepare        Print the `prepare` command lines of dev-flow.toml, one per line
   proof          Prove the flow is followed: conditions, each ok, fail or unknown; exit 1 unless all are ok
   stats          How often the repo releases and, with a ship log, how fast branches land
+  flaky          Report hooks that failed and later passed on the same tree
   agent-help     Print one page for a coding agent: commands, flags, exit codes and the JSON shapes
   time           Run a command and stop it, with all it started, over twice the tier's time limit (exit 124)
   backlog-files  Fail on any backlog item file (docs/backlog/B-*.md), for a repo whose items live elsewhere
@@ -207,6 +208,16 @@ Options:
       --json           One JSON object
   -h, --help           Print help
 
+$ tierline flaky --help
+Report hooks that failed and later passed on the same tree
+
+Usage: tierline flaky [OPTIONS]
+
+Options:
+      --since <DATE>  Only runs from this day on (YYYY-MM-DD, UTC)
+      --json          One JSON object
+  -h, --help          Print help
+
 $ tierline agent-help --help
 Print one page for a coding agent: commands, flags, exit codes and the JSON shapes
 
@@ -331,6 +342,10 @@ Commands
       --records: time by the tier records (refs/notes/tierline) and add `deferred`: every commit since the last
       green full run is listed as open and at most 36 hours old. With records and no --records, `deferred` is
       unknown. `periodic`: a [periodic.<name>] that blocks release or deploy passed within max-age, not red.
+  tierline flaky [--since YYYY-MM-DD] [--json]
+      Report hooks that failed and later passed on the same tree. Counts distinct trees and sums failed hook
+      seconds from local notes. Exit 0 even with flakes. JSON: {"schema_version":1,"hooks":[{"hook":"lint",
+      "trees":["<sha>"],"count":1,"lost_s":2.5}]}.
   tierline stats [DIR] [--log FILE] [--repo NAME] [--since YYYY-MM-DD] [--json]
       Release and deploy tags per week; with a ship log (JSON lines; ts and repo required) landing speed per repo.
 
