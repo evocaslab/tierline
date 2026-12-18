@@ -17,8 +17,25 @@ use common::Fixture;
 use serde_json::{Value, json};
 
 /// The last word of a call is the hook id: a `red*` fails, `slow` outlasts every limit, a `nap*` takes 4 s,
-/// the rest pass.
-const PREK: &str = "#!/bin/sh\nfor id; do :; done\necho \"$id\" >>\"$CALLS\"\ncase $id in red*) echo \"boom $id\"; exit 1 ;; slow) sleep 20 ;; nap*) sleep 4 ;; esac\n";
+/// a `meet*` passes only once three `meet*` have started (it gives up after 30 s), the rest pass.
+const PREK: &str = r#"#!/bin/sh
+for id; do :; done
+echo "$id" >>"$CALLS"
+case $id in
+red*) echo "boom $id"; exit 1 ;;
+slow) sleep 20 ;;
+nap*) sleep 4 ;;
+meet*)
+    : >"$CALLS.$id"
+    tries=0
+    until [ "$(ls "$CALLS".meet* | wc -l)" -eq 3 ]; do
+        tries=$((tries + 1))
+        [ "$tries" -lt 300 ] || exit 1
+        sleep 0.1
+    done
+    ;;
+esac
+"#;
 
 fn config(ids: &[&str]) -> String {
     let mut hooks = String::new();
@@ -261,22 +278,20 @@ fn what_failed_last_runs_first_and_stops_the_run_before_the_slow_hook() {
 }
 
 #[test]
-fn three_shards_run_side_by_side_within_the_predicted_makespan() {
-    let repo = Repo::new(&["nap1", "nap2", "nap3"], "");
+fn three_shards_run_side_by_side() {
+    let repo = Repo::new(&["meet1", "meet2", "meet3"], "");
     let seeded = [
-        ("nap1", "pass", 4.0),
-        ("nap2", "pass", 4.0),
-        ("nap3", "pass", 4.0),
+        ("meet1", "pass", 4.0),
+        ("meet2", "pass", 4.0),
+        ("meet3", "pass", 4.0),
     ];
     seed(&repo, &seeded);
-    let started = Instant::now();
+    // each hook passes only while the other two run, so a pass proves the overlap without a clock
     let done = repo.run(&["--no-carry", "--shards", "3"]);
-    let took = started.elapsed().as_secs_f64();
     assert_eq!(code(&done), 0, "{done:?}");
-    assert!(took < 4.0 * 1.1, "{took}");
     let mut calls = repo.calls();
     calls.sort();
-    assert_eq!(calls, ["nap1", "nap2", "nap3"]);
+    assert_eq!(calls, ["meet1", "meet2", "meet3"]);
     assert_eq!(repo.note()["result"], "pass");
 }
 
