@@ -22,6 +22,7 @@ fn run(config: &str, changes: &[Change], stages: &[&str], runner: Runner) -> Sel
         changes,
         full: None,
         full_on: &["^gen/".to_owned()],
+        zones: &Zones::default(),
         stages,
         runner,
     })
@@ -186,6 +187,7 @@ fn a_nested_config_asks_for_everything() {
         changes: &[],
         full: None,
         full_on: &[],
+        zones: &Zones::default(),
         stages: &["pre-commit"],
         runner: Runner::Prek,
     });

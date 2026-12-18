@@ -3,10 +3,14 @@
 //! A file that is there but wrong is refused with a one-line message: a caller never falls back to the built-in
 //! values because of it.
 
+mod zones;
+
 use std::collections::BTreeMap;
 
 use serde::Serialize;
 use toml::{Table, Value};
+
+pub use zones::{Periodic, Zone, Zones};
 
 /// The file name at the repo root.
 pub const FILE: &str = "dev-flow.toml";
@@ -25,7 +29,7 @@ pub const KINDS: [&str; 8] = [
 pub const BUDGETS: [&str; 4] = ["commit", "landing", "release", "nightly"];
 
 const TIERS: [&str; 5] = ["T0", "T1", "T2", "T3", "T4"];
-const KEYS: [&str; 11] = [
+const KEYS: [&str; 12] = [
     "kind",
     "tool",
     "tiers",
@@ -37,11 +41,11 @@ const KEYS: [&str; 11] = [
     "diagram",
     "load-fair",
     "select",
+    "periodic",
 ];
 const OVERRIDE_KEYS: [&str; 3] = ["tier", "limit", "reason"];
 const PLACEMENT_KEYS: [&str; 3] = ["needs-merged-tree", "scope", "cacheable-by"];
 const DIAGRAM_KEYS: [&str; 1] = ["current-by"];
-const SELECT_KEYS: [&str; 1] = ["full-on"];
 const SCOPES: [&str; 2] = ["changed-files", "all"];
 const CACHEABLE_BY: [&str; 2] = ["tree", "none"];
 
@@ -79,6 +83,10 @@ pub struct FlowFile {
     pub placement: BTreeMap<String, Placement>,
     /// `[select] full-on`: patterns of paths whose change runs every hook.
     pub full_on: Vec<String>,
+    /// `[select] mode` and `zones`.
+    pub zones: Zones,
+    /// The `[periodic.<name>]` tiers by name.
+    pub periodic: BTreeMap<String, Periodic>,
 }
 
 /// One `[placement."<action>"]` row; a key the row does not set is `None`.
@@ -191,23 +199,6 @@ fn diagram(value: &Value) -> Result<String, FlowError> {
     Ok(hook.as_str().unwrap_or_default().to_owned())
 }
 
-fn full_on(value: &Value) -> Result<Vec<String>, FlowError> {
-    let row = table(value, "select", &SELECT_KEYS)?;
-    let Some(value) = row.get("full-on") else {
-        return Ok(Vec::new());
-    };
-    let Value::Array(rows) = value else {
-        return invalid("select.full-on must be a list of patterns");
-    };
-    (1_usize..)
-        .zip(rows)
-        .map(|(index, row)| {
-            text(row, &format!("select.full-on {index}"))?;
-            Ok(row.as_str().unwrap_or_default().to_owned())
-        })
-        .collect()
-}
-
 fn placement(value: &Value) -> Result<BTreeMap<String, Placement>, FlowError> {
     let Value::Table(actions) = value else {
         return invalid("placement must be a table of actions");
@@ -311,13 +302,20 @@ pub fn parse(content: &str) -> Result<FlowFile, FlowError> {
         .map(diagram)
         .transpose()?
         .unwrap_or_default();
-    let full_on = data
+    let (full_on, zones) = data
         .get("select")
-        .map(full_on)
+        .map(zones::select)
+        .transpose()?
+        .unwrap_or_default();
+    let periodic = data
+        .get("periodic")
+        .map(zones::periodic)
         .transpose()?
         .unwrap_or_default();
     Ok(FlowFile {
         full_on,
+        zones,
+        periodic,
         kind: kind.to_owned(),
         tool,
         budgets,

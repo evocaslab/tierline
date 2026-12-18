@@ -1,0 +1,224 @@
+//! `[select]` and `[periodic.<name>]` of `dev-flow.toml`.
+
+use std::collections::BTreeMap;
+
+use toml::{Table, Value};
+
+use super::{FlowError, invalid, seconds, table, text};
+use crate::select::pattern;
+
+const SELECT_KEYS: [&str; 4] = ["full-on", "unmapped", "mode", "zones"];
+const ZONE_KEYS: [&str; 3] = ["hooks", "needs", "safe"];
+const PERIODIC_KEYS: [&str; 5] = ["command", "cadence", "max-age", "blocks", "covers"];
+const CADENCES: [&str; 4] = ["merge", "daily", "weekly", "monthly"];
+const BLOCKS: [&str; 3] = ["release", "deploy", "nothing"];
+
+/// The zones of `[select]`: which paths a zoned hook looks at.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Zones {
+    /// `mode = "enforce"`: a zoned hook really is skipped; the default only reports it.
+    pub enforce: bool,
+    /// The `[select.zones.<name>]` tables.
+    pub zones: BTreeMap<String, Zone>,
+}
+
+/// One `[select.zones.<name>]`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Zone {
+    /// The hook ids; empty means the zone name is the hook id.
+    pub hooks: Vec<String>,
+    /// Patterns of the paths the hooks need to see.
+    pub needs: Vec<String>,
+    /// Patterns of paths known to be of no concern to any check of this zone.
+    pub safe: Vec<String>,
+}
+
+/// One `[periodic.<name>]`: a tier that runs on a clock rather than on each change.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Periodic {
+    /// The command line that runs it.
+    pub command: String,
+    /// `merge`, `daily`, `weekly` or `monthly`.
+    pub cadence: String,
+    /// The seconds after which its last pass is too old.
+    pub max_age_s: f64,
+    /// `release`, `deploy` or `nothing`: what a missing pass stops.
+    pub blocks: String,
+    /// The hook ids it covers; empty means all.
+    pub covers: Vec<String>,
+}
+
+pub(super) fn select(value: &Value) -> Result<(Vec<String>, Zones), FlowError> {
+    let row = table(value, "select", &SELECT_KEYS)?;
+    let full_on = patterns(row, "full-on", "select")?;
+    choice(row, "unmapped", "select", &["run"])?;
+    let mode = choice(row, "mode", "select", &["shadow", "enforce"])?;
+    let mut zones = BTreeMap::new();
+    if let Some(value) = row.get("zones") {
+        for (name, raw) in named(value, "select.zones")? {
+            zones.insert(name.clone(), zone(raw, &format!("select.zones.{name}"))?);
+        }
+    }
+    let enforce = mode.as_deref() == Some("enforce");
+    Ok((full_on, Zones { enforce, zones }))
+}
+
+fn zone(value: &Value, name: &str) -> Result<Zone, FlowError> {
+    let row = table(value, name, &ZONE_KEYS)?;
+    let needs = patterns(row, "needs", name)?;
+    if needs.is_empty() {
+        return invalid(format!("{name}.needs must name at least one pattern"));
+    }
+    Ok(Zone {
+        hooks: strings(row.get("hooks"), &format!("{name}.hooks"))?,
+        needs,
+        safe: patterns(row, "safe", name)?,
+    })
+}
+
+pub(super) fn periodic(value: &Value) -> Result<BTreeMap<String, Periodic>, FlowError> {
+    let mut found = BTreeMap::new();
+    for (tier, raw) in named(value, "periodic")? {
+        let name = format!("periodic.{tier}");
+        let row = table(raw, &name, &PERIODIC_KEYS)?;
+        for key in ["command", "cadence", "max-age", "blocks"] {
+            if !row.contains_key(key) {
+                return invalid(format!("{name}: {key} is required"));
+            }
+        }
+        if let Some(value) = row.get("command") {
+            text(value, &format!("{name}.command"))?;
+        }
+        let covers = match row.get("covers") {
+            None => Vec::new(),
+            Some(Value::String(all)) if all == "all" => Vec::new(),
+            other => strings(other, &format!("{name}.covers"))?,
+        };
+        let command = row.get("command").and_then(Value::as_str);
+        found.insert(
+            tier.clone(),
+            Periodic {
+                command: command.unwrap_or_default().to_owned(),
+                cadence: choice(row, "cadence", &name, &CADENCES)?.unwrap_or_default(),
+                max_age_s: seconds(row.get("max-age"), &format!("{name}.max-age"))?,
+                blocks: choice(row, "blocks", &name, &BLOCKS)?.unwrap_or_default(),
+                covers,
+            },
+        );
+    }
+    Ok(found)
+}
+
+/// A table whose keys are names the owner chose.
+fn named<'a>(value: &'a Value, name: &str) -> Result<&'a Table, FlowError> {
+    let Value::Table(found) = value else {
+        return invalid(format!("{name} must be a table"));
+    };
+    if found.keys().any(|key| key.trim().is_empty()) {
+        return invalid(format!("{name}: a name must not be blank"));
+    }
+    Ok(found)
+}
+
+fn strings(value: Option<&Value>, name: &str) -> Result<Vec<String>, FlowError> {
+    let Some(value) = value else {
+        return Ok(Vec::new());
+    };
+    let Value::Array(rows) = value else {
+        return invalid(format!("{name} must be a list of strings"));
+    };
+    (1_usize..)
+        .zip(rows)
+        .map(|(index, row)| {
+            text(row, &format!("{name} {index}"))?;
+            Ok(row.as_str().unwrap_or_default().to_owned())
+        })
+        .collect()
+}
+
+/// A list of regexes; one this engine cannot be trusted with is refused.
+fn patterns(row: &Table, key: &str, table: &str) -> Result<Vec<String>, FlowError> {
+    let name = format!("{table}.{key}");
+    if row.get(key).is_some_and(|value| !value.is_array()) {
+        return invalid(format!("{name} must be a list of patterns"));
+    }
+    let found = strings(row.get(key), &name)?;
+    for (index, source) in (1_usize..).zip(&found) {
+        if pattern(source).is_err() {
+            return invalid(format!("{name} {index} is not a valid regex: {source}"));
+        }
+    }
+    Ok(found)
+}
+
+fn choice(
+    row: &Table,
+    key: &str,
+    name: &str,
+    allowed: &[&str],
+) -> Result<Option<String>, FlowError> {
+    match row.get(key) {
+        None => Ok(None),
+        Some(Value::String(found)) if allowed.contains(&found.as_str()) => Ok(Some(found.clone())),
+        Some(_) => invalid(format!(
+            "{name}: {key} must be one of {}",
+            allowed.join(", ")
+        )),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::flow::{FlowError, parse};
+
+    #[test]
+    fn a_wrong_zone_or_periodic_tier_is_refused_with_its_line() {
+        let cases = [
+            (
+                "[select]\nfull-on = [\"(\"]",
+                "select.full-on 1 is not a valid regex: (",
+            ),
+            (
+                "[select]\nunmapped = \"skip\"",
+                "select: unmapped must be one of run",
+            ),
+            (
+                "[select]\nmode = \"on\"",
+                "select: mode must be one of shadow, enforce",
+            ),
+            ("[select]\nzones = 1", "select.zones must be a table"),
+            (
+                "[select.zones.rust]\nsafe = []",
+                "select.zones.rust.needs must name at least one pattern",
+            ),
+            (
+                "[select.zones.rust]\nneeds = [\"a\"]\nother = 1",
+                "select.zones.rust has unknown keys: other",
+            ),
+            ("periodic = 1", "periodic must be a table"),
+            (
+                "[periodic.weekly]\ncommand = \"x\"",
+                "periodic.weekly: cadence is required",
+            ),
+            (
+                "[periodic.weekly]\ncommand = \"x\"\ncadence = \"hourly\"\nmax-age = 1\nblocks = \"release\"",
+                "periodic.weekly: cadence must be one of merge, daily, weekly, monthly",
+            ),
+            (
+                "[periodic.weekly]\ncommand = \"x\"\ncadence = \"weekly\"\nmax-age = 0\nblocks = \"release\"",
+                "periodic.weekly.max-age must be a positive number of seconds",
+            ),
+            (
+                "[periodic.weekly]\ncommand = \"x\"\ncadence = \"weekly\"\nmax-age = 1\nblocks = \"all\"",
+                "periodic.weekly: blocks must be one of release, deploy, nothing",
+            ),
+        ];
+        for (content, why) in cases {
+            assert_eq!(
+                parse(&format!("kind = \"tool\"\n{content}")),
+                Err(FlowError::Invalid(why.to_owned())),
+                "{content}"
+            );
+        }
+    }
+}
