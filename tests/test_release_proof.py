@@ -26,7 +26,7 @@ def _run(tmp_path: Path, states: dict[str, str], exit_code: int = 1) -> subproce
     bin_dir.mkdir()
     _stub(bin_dir, "git", f'[ "$1" = rev-parse ] && echo "{tmp_path}"\nexit 0')
     _stub(bin_dir, "gh", "echo '[]'")
-    _stub(bin_dir, "cargo", f'cat "{tmp_path}/rows"\nexit {exit_code}')
+    _stub(bin_dir, "cargo", f'case "$*" in *"record merge"*) exit 0 ;; esac\ncat "{tmp_path}/rows"\nexit {exit_code}')
     return subprocess.run(  # noqa: S603 - the script under test, fixed argv
         [str(_SCRIPT)],
         cwd=tmp_path,
