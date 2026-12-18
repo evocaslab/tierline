@@ -18,6 +18,28 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # The Python checks of the repo's scripts and tests. One job per checker: the README badges read each job's result.
+  ruff:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv run --locked ruff check .
+      - run: uv run --locked ruff format --check .
+
+  basedpyright:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv run --locked basedpyright
+
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -60,11 +82,12 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: uv run --script scripts/docs/site.py check
       - run: bash scripts/docs/site-a11y.sh
+      - run: uv run --locked pytest
 
   # The one required check of the `main` ruleset: it needs every other job, so splitting a job never leaves the rule
   # waiting for a name that no longer runs.
   gate:
-    needs: [test]
+    needs: [ruff, basedpyright, test]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
