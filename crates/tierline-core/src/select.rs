@@ -10,8 +10,11 @@ use yaml_rust2::Yaml;
 use crate::flow::Zones;
 use crate::yaml;
 
+mod narrow;
 mod types;
 mod zones;
+
+pub use narrow::{Manifest, Narrowed};
 
 /// The config files of a hook runner, by name.
 const CONFIG_NAMES: [&str; 3] = [
@@ -106,6 +109,10 @@ pub struct Request<'a> {
     pub full_on: &'a [String],
     /// `[select] mode` and `zones`: the zoned hooks and the paths they look at.
     pub zones: &'a Zones,
+    /// `[select.narrow] cargo`: the ids of the hooks to narrow to workspace packages.
+    pub narrow: &'a [String],
+    /// The `Cargo.toml` files of the checkout; none are needed without `narrow`.
+    pub manifests: &'a [Manifest],
     /// The stages of the gate, in the order to run them.
     pub stages: &'a [&'a str],
     /// The program of the commands.
@@ -148,6 +155,9 @@ pub struct Selection {
     /// Hooks an enforced zone would skip; they still run.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub would_skip: Vec<String>,
+    /// Hooks that need only some workspace packages; the commands run them whole.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub narrowed: Vec<Narrowed>,
     /// Argument vectors, to run in order; none when nothing has to run.
     pub command: Vec<Vec<String>>,
 }
@@ -556,6 +566,13 @@ fn selective(request: &Request<'_>, config: &Config) -> Selection {
         .map(|&(hook, stage, _)| (hook.id.as_str(), stage))
         .collect();
     let command = commands(request.runner, request.stages, &picked);
+    out.narrowed = narrow::narrowed(
+        request,
+        out.selected
+            .iter()
+            .chain(&out.unknown)
+            .map(|p| p.id.as_str()),
+    );
     out.skipped = skipped;
     out.command = command;
     out

@@ -119,6 +119,8 @@ mod tests {
             full: full.then(|| "asked".to_owned()),
             full_on: &[],
             zones: &zones,
+            narrow: &[],
+            manifests: &[],
             stages,
             runner: Runner::Prek,
         });
