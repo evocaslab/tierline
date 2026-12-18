@@ -61,9 +61,13 @@ tierline init                 # --kind tool (default), library, desktop-app or n
 prek install                  # or: pre-commit install
 git add -A && git commit -m "chore: set up the development flow"
 tierline check                # prints no broken rule, exit 0
+just q-check                  # runs tierline run --tier landing
 ```
 
-It writes `AGENTS.md`, `dev-flow.toml`, `.pre-commit-config.yaml` (the `dev-flow` hook), a `justfile` with the landing
+The generated `q-check` needs `tierline` and `prek` on PATH, even if you use `pre-commit` for commits.
+Keep any project-specific fixers before the [gate](#run-the-gate) and coverage reports after it in the recipe.
+
+`tierline init` writes `AGENTS.md`, `dev-flow.toml`, `.pre-commit-config.yaml` (the `dev-flow` hook), a `justfile` with the landing
 gate `q-check` and a `release` recipe, `.github/workflows/dev-flow.yml`, `docs/dev-flow.md` and a small model in
 `docs/architecture/dev-flow/`. It needs `just` and `git`. It changes no file: when one of these (or a `Justfile`,
 `.justfile` or `.pre-commit-config.yml`) is there, it lists them and writes nothing. The hook and the workflow pin the

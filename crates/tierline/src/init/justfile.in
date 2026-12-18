@@ -1,6 +1,6 @@
-# The landing gate: every hook on every file.
+# Run the landing gate or reuse a recorded full pass for this tree.
 q-check:
-    prek run --all-files
+    tierline run --tier landing
 
 # Tag a version, after the gate.
 release version: q-check

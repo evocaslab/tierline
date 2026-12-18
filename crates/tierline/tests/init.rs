@@ -12,6 +12,11 @@ fn a_blank_repo_passes_check_before_and_after_its_first_commit() {
         let repo = Fixture::empty();
         let done = repo.run(&["init", "--kind", kind]);
         assert_eq!(done.status.code(), Some(0), "{done:?}");
+        assert!(
+            repo.read("justfile")
+                .contains("q-check:\n    tierline run --tier landing\n\n"),
+            "{kind}"
+        );
 
         let done = repo.run(&["check"]);
         assert_eq!(lines(&done.stdout), Vec::<String>::new(), "{kind}");
