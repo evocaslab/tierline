@@ -41,9 +41,7 @@ pub(crate) struct SelectArgs {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub(crate) enum Order {
-    /// As the hook config lists them.
     Config,
-    /// Recently failing and cheap hooks first, by the tier records.
     FailFirst,
 }
 
