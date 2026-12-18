@@ -2,7 +2,7 @@
 # The release's proof of the development flow: `tierline proof --records`, judged by the conditions a CI checkout
 # can show.
 # Usage: scripts/release/proof.sh
-# Fetches refs/notes/tierline from origin and the scheduled nightly runs with `gh` (GH_TOKEN with `actions: read`),
+# Fetches and merges refs/notes/tierline of origin, reads the scheduled nightly runs with `gh` (GH_TOKEN with `actions: read`),
 # prints every condition and exits 1 unless each required one is `ok`. Not required: `t0` (the hook of a developer's
 # clone) and `time` (commit runs are recorded only there).
 set -euo pipefail
@@ -10,7 +10,9 @@ set -euo pipefail
 required=(t2 t4 release model deferred periodic)
 
 cd "$(git rev-parse --show-toplevel)"
-git fetch --quiet origin +refs/notes/tierline:refs/notes/tierline
+# Merged, never forced over the local ref: that one may hold records that are not pushed yet.
+git fetch --quiet origin +refs/notes/tierline:refs/notes/remotes/origin/tierline
+cargo run --locked --quiet --package evocaslab-tierline -- record merge refs/notes/remotes/origin/tierline >&2
 runs="$(mktemp)"
 trap 'rm -f "${runs}"' EXIT
 gh run list --workflow nightly.yml --event schedule --status completed \
