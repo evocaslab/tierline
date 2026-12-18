@@ -184,7 +184,7 @@ repos:
       name: no backlog item files
       entry: tierline backlog-files
       language: python
-      additional_dependencies: ["evocaslab-tierline==0.3.3"]
+      additional_dependencies: ["evocaslab-tierline==0.4.0"]
       files: ^docs/backlog/B-[^/]*\.md$
     - id: docs-site
       # The committed pages and Atlas diagrams of docs/site/ are what their sources give.
@@ -198,7 +198,7 @@ repos:
       name: dev flow
       entry: tierline check
       language: python
-      additional_dependencies: ["evocaslab-tierline==0.3.3"]
+      additional_dependencies: ["evocaslab-tierline==0.4.0"]
       pass_filenames: false
       always_run: true
     - id: needs-lint
