@@ -2,6 +2,32 @@
 
 Released versions. What is not released yet is in `docs/changelog/`, one file per landed branch.
 
+## [0.4.0] - 2026-12-18
+
+Breaking: the Rust API of `evocaslab-tierline-core` has new public fields (`Evidence.records`, `FlowFile.full_on`), so
+code that builds these structs literally stops compiling; add the two fields. The command line, `tierline.toml` and
+`dev-flow.toml` keep working as before.
+
+### Added
+
+- `tierline select [DIR] --base REF` names the pre-commit hooks that the changes since the merge base need, and prints
+  the commands that run them as JSON. `dev-flow.toml` accepts `[select] full-on`, paths whose change runs every hook.
+- `tierline record` keeps tier records as git notes (`add`, `check`, `merge`), and `tierline proof --records` judges
+  recorded times and deferred hooks by them. A clone that has records and no `--records` gets `deferred: unknown`.
+- `tierline shard` splits the hooks into shards by their measured seconds and prints each shard with its command.
+- `tierline time` takes `--limit S`, `--spent S`, `--warn-only`, `--keep-if-exists FILE` and `--long TEXT=S`, for a
+  script that has its own limits or times one run in several steps.
+
+### Changed
+
+- The release checks refuse a wrong version number: the tag, the changelog section, a `Breaking:` line, the names of
+  the command-line surface and `cargo semver-checks`.
+
+### Fixed
+
+- `tierline check` counts a hook or recipe line that runs a Playwright script as an end-to-end run.
+- `tierline check` says that a tier line has nothing in backticks, not only that it maps to nothing.
+
 ## [0.3.3] - 2026-12-17
 
 ### Added
