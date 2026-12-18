@@ -62,9 +62,13 @@ tierline init                 # --kind tool (default), library, desktop-app or n
 prek install                  # or: pre-commit install
 git add -A && git commit -m "chore: set up the development flow"
 tierline check                # prints no broken rule, exit 0
+just q-check                  # runs tierline run --tier landing
 ```
 
-It writes `AGENTS.md`, `dev-flow.toml`, `.pre-commit-config.yaml` (the `dev-flow` hook), a `justfile` with the landing
+The generated `q-check` needs `tierline` and `prek` on PATH, even if you use `pre-commit` for commits.
+Keep any project-specific fixers before the [gate](#run-the-gate) and coverage reports after it in the recipe.
+
+`tierline init` writes `AGENTS.md`, `dev-flow.toml`, `.pre-commit-config.yaml` (the `dev-flow` hook), a `justfile` with the landing
 gate `q-check` and a `release` recipe, `.github/workflows/dev-flow.yml`, `docs/dev-flow.md` and a small model in
 `docs/architecture/dev-flow/`. It needs `just` and `git`. It changes no file: when one of these (or a `Justfile`,
 `.justfile` or `.pre-commit-config.yml`) is there, it lists them and writes nothing. The hook and the workflow pin the
@@ -208,13 +212,15 @@ its `files` needs a `full-on` entry or a wider pattern, and a periodic full run 
 ### Run the gate
 
 `tierline run [DIR] --tier T` runs the hooks of the `pre-commit` and `pre-push` stages (`--stage` picks others),
-one `prek run --all-files <id>` call each, in the order of the config, and records what each did on `HEAD`.
+one `prek run --all-files <id>` call each, fail-first, and records what each did on `HEAD`.
 
 ```bash
 tierline run --tier landing                        # every hook; stop at the first red
 tierline run --tier push --base origin/main        # only what `select` names; the rest is recorded as deferred
 tierline run --tier nightly --keep-going --result run.json   # every failure listed
 tierline run --tier landing --dry-run              # the plan as JSON, nothing runs
+tierline run --tier landing --shards 3             # three shards side by side
+tierline run --tier landing --budget 420           # the fewest shards that fit in 420 s
 ```
 
 - A run is stopped at twice the limit of its tier (`commit`, `landing`, `release`, `nightly`; other tiers have
@@ -226,6 +232,36 @@ tierline run --tier landing --dry-run              # the plan as JSON, nothing r
 - `--hooks-log FILE` writes `{"id","result","s"}` lines, the format `record add --hooks` reads.
 - Exit codes: 0 pass or carried, 1 a hook failed, 2 usage, 3 stopped at twice the limit.
 - It fixes nothing and retries nothing: a hook that rewrites files fails, as in `prek`.
+- With `--shards` or `--budget` the hooks are split as `shard` does it, by the times of the last 20 records,
+  and the shards run side by side. A line of output starts with its shard, as in `[2]`, and each hook has a log in
+  `.git/tierline/run/`. The first red of any shard stops the others, unless `--keep-going`; a hook stopped that
+  way is recorded as skipped. Each shard counts its own time against twice the limit. Without process groups
+  (not Unix) stopping ends the runner and not all it started.
+- One call runs one hook, so the `priority` of `prek` has no effect here. Hooks that rewrite files can make a
+  hook that runs beside them report changed files: put them in one lock group, or run without shards.
+
+### Fail-first order
+
+`run` (by default) and `select` and `shard` (with `--order fail-first`) put first the hooks that are likely
+to fail soonest for the least time, from the per-hook results of the tier records:
+
+1. hooks that failed in the newest record of a commit among the last 20 of the branch;
+2. then by (failures in the last 20 records + 1) / (median seconds of the passes, rounded up, + 1), the higher
+   first. A hook never seen passing counts as the slowest one.
+
+Equal hooks keep the order of the config, and without per-hook results (or with `--order config`) nothing
+moves. `select` then prints one command for each hook; `shard` orders the hooks inside each shard.
+
+### Hooks that must not run side by side
+
+Hooks that share a build folder or another resource go into one shard:
+
+```toml
+[run.locks]
+cargo = ["clippy", "cargo-test"]
+```
+
+Groups that share a hook join. `run` and `shard` read the key; a release without it refuses the file.
 
 ### Split the hooks into shards
 
@@ -251,7 +287,8 @@ tierline shard --times times.jsonl --shards 3 --cores 16 --deferred docs links  
 ```
 
 The longest hooks are placed first, each in the shard with the least work. Run the shards side by side and the
-`command` vectors of a shard in order; a shard keeps the hooks in config order. `--stage` and `--runner` are those of
+`command` vectors of a shard in order; a shard keeps the hooks in config order (`--order fail-first` changes
+that), and the hooks of a `[run.locks]` group share a shard. `--stage` and `--runner` are those of
 `select`. `--deferred` takes the `skipped` list of a `select` run with the same stages. The exit code is 0 also when
 the budget is not met.
 

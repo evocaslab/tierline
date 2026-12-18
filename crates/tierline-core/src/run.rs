@@ -1,8 +1,13 @@
 //! The plan of `tierline run`: one call of the hook runner for each hook a selection names.
 
+use std::collections::BTreeMap;
+use std::num::{NonZeroU32, NonZeroUsize};
+
 use serde::Serialize;
 
+use crate::order::Ranking;
 use crate::select::{self, Mode, Runner, Selection, Staged};
+use crate::shard::{self, Times};
 
 /// The stages of a whole gate: a run that leaves out one of their hooks defers it.
 pub const GATE_STAGES: [&str; 2] = ["pre-commit", "pre-push"];
@@ -22,6 +27,17 @@ pub struct Step {
     /// The `--package` arguments of a narrowed hook, given in [`PACKAGES_VARIABLE`]; empty for a whole run.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub packages: Vec<String>,
+}
+
+impl Plan {
+    /// Put the calls in fail-first order, across the stages. Calls of a whole stage keep their place.
+    pub fn fail_first(&mut self, ranking: &Ranking) {
+        if self.steps.iter().all(|step| step.hook.is_some()) {
+            ranking.sort(&mut self.steps, |step| {
+                step.hook.as_deref().unwrap_or_default()
+            });
+        }
+    }
 }
 
 /// What a selection is run as.
@@ -112,6 +128,88 @@ fn whole_stages(selection: &Selection, stages: &[&str]) -> Plan {
         steps,
         deferred: whole.then(Vec::new),
     }
+}
+
+/// What the calls of a plan are split by.
+#[derive(Debug)]
+pub struct Sharding<'a> {
+    /// The measured times.
+    pub times: &'a Times,
+    /// The number of shards; without it the fewest that meet the budget.
+    pub shards: Option<NonZeroUsize>,
+    /// The seconds the run may take.
+    pub budget_s: Option<f64>,
+    /// The cores of this machine.
+    pub cores: NonZeroU32,
+    /// Named groups of hook ids that go to one shard.
+    pub locks: &'a BTreeMap<String, Vec<String>>,
+}
+
+/// The calls of one shard, in the order of the plan.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct Lane {
+    /// The hook ids.
+    pub hooks: Vec<String>,
+    /// The seconds it should take; `None` when nothing is measured.
+    pub predicted_s: Option<f64>,
+    /// The calls.
+    #[serde(skip)]
+    pub steps: Vec<Step>,
+}
+
+/// Split the calls of `plan` into shards that may run side by side.
+///
+/// # Errors
+/// The config does not name the hooks of the plan.
+pub fn lanes(
+    plan: &Plan,
+    config: Option<&str>,
+    files: &[String],
+    stages: &[&str],
+    runner: Runner,
+    sharding: &Sharding<'_>,
+) -> Result<Vec<Lane>, String> {
+    let planned = |id: &str| {
+        plan.steps
+            .iter()
+            .any(|step| step.hook.as_deref() == Some(id))
+    };
+    let deferred: Vec<String> = select::staged(config, files, stages)?
+        .into_iter()
+        .map(|hook| hook.id)
+        .filter(|id| !planned(id))
+        .collect();
+    let split = shard::shard(&shard::Request {
+        config,
+        files,
+        times: sharding.times,
+        shards: sharding.shards,
+        budget_s: sharding.budget_s,
+        cores: sharding.cores,
+        stages,
+        runner,
+        deferred: &deferred,
+        locks: sharding.locks,
+        ranking: &Ranking::default(),
+    })?;
+    Ok(split
+        .shards
+        .into_iter()
+        .map(|shard| Lane {
+            steps: plan
+                .steps
+                .iter()
+                .filter(|step| {
+                    step.hook
+                        .as_ref()
+                        .is_some_and(|id| shard.hooks.contains(id))
+                })
+                .cloned()
+                .collect(),
+            hooks: shard.hooks,
+            predicted_s: shard.predicted_s,
+        })
+        .collect())
 }
 
 #[cfg(test)]

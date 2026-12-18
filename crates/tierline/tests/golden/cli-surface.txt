@@ -71,6 +71,7 @@ Options:
       --stage <STAGES>   A stage of the gate (repeatable); without it pre-commit and pre-push [possible values: pre-commit, manual, pre-push]
       --runner <RUNNER>  The program of the printed commands [default: prek] [possible values: prek, pre-commit]
       --shadow           Only report what the zones would skip, whatever `[select] mode` says
+      --order <ORDER>    The order of the printed commands [default: config] [possible values: config, fail-first]
   -h, --help             Print help
 
 $ tierline shard --help
@@ -90,6 +91,7 @@ Options:
       --stage <STAGES>          A stage of the gate (repeatable); without it pre-commit and pre-push [possible values: pre-commit, manual, pre-push]
       --runner <RUNNER>         The program of the printed commands [default: prek] [possible values: prek, pre-commit]
       --deferred [<ID>...]      Hooks left out: `skipped` of `select`
+      --order <ORDER>           The order inside a shard [default: config] [possible values: config, fail-first]
   -h, --help                    Print help
 
 $ tierline run --help
@@ -106,6 +108,9 @@ Options:
       --full              Run every hook; what happens without --base too
       --stage <STAGES>    A stage of the gate (repeatable); without it pre-commit and pre-push [possible values: pre-commit, manual, pre-push]
       --runner <RUNNER>   The program that runs a hook [default: prek] [possible values: prek, pre-commit]
+      --shards <N>        Split the hooks into N shards that run side by side
+      --budget <S>        Split the hooks into the fewest shards that fit in S seconds
+      --order <ORDER>     The order of the hooks [default: fail-first] [possible values: config, fail-first]
       --keep-going        Run every hook even after one failed
       --dry-run           Print the plan as one JSON object and run nothing
       --result <FILE>     Write how the run ended to this file, one JSON object
@@ -263,11 +268,13 @@ Commands
       the checkout. Default stages: pre-commit and pre-push. mode `full` with a reason when the diff cannot decide.
       [select.zones.<name>] of dev-flow.toml (hooks, needs, safe) reports `would_skip`; only mode = "enforce" skips.
   tierline shard [DIR] (--times FILE | --times-from-records N) --cores N (--shards N | --budget SECONDS) [--stage S]... [--runner R]
-                 [--deferred ID...]
+                 [--deferred ID...] [--order config|fail-first]
       Split the hook ids of the asked stages into shards that can run side by side, longest measured time first:
       one JSON object (below). Runs no hook. FILE: JSON lines {"hook":"ruff","s":4.2,"cores":1}. --deferred: the
       `skipped` hooks of `select`. Exit 0 also when the budget is not met: read within_budget.
+      Hooks of one [run.locks] group of dev-flow.toml share a shard.
   tierline run [DIR] --tier TIER [--base REF | --full] [--stage S]... [--runner prek|pre-commit] [--keep-going]
+               [--shards N | --budget SECONDS] [--order fail-first|config]
                [--dry-run] [--result FILE] [--hooks-log FILE] [--no-carry] [--ref REF]
       Run the hooks of the gate, one call each on all files, and record the result on HEAD (tier-record/1 with
       `hooks`). Without --base every hook; with it only what `select` names, the others recorded as deferred.
@@ -276,6 +283,10 @@ Commands
       release, nightly; no limit for other tiers). A tree with a recorded full pass of TIER is not run again
       (`carried`) unless --no-carry. A work tree with changes is run and not recorded. SKIP or PREK_SKIP set:
       refused. --dry-run: print the plan, run nothing. --stage default: pre-commit and pre-push.
+      --order fail-first (default): recently failing and cheap hooks first, by the tier records; without
+      per-hook results the config order stays. --shards, --budget: run shards side by side, [run.locks]
+      groups in one shard, output prefixed, the first red stops all (not with --keep-going). `select` takes
+      --order fail-first too and then prints one command per hook.
   tierline record add --tier TIER --result pass|fail [--commit REF] [--deferred ID...] [--run-s S] [--ran N]
                       [--machine NAME] [--hooks FILE] [--dir DIR] [--ref REF]
       Append one tier-record/1 line to the note of the commit (default HEAD) and print it. TIER: commit, push,
@@ -349,7 +360,8 @@ JSON (--json on check, budget, placement, offline, prepare, proof and stats; bac
          An unmeasured hook counts as the largest measured time; with no time at all makespan_s is null.
   run --dry-run: {"schema_version":1,"tier":"landing","base":"<sha>","head":"<sha>","mode":"selective",
          "reason":null,"steps":[{"hook":"ruff","stage":"pre-commit","command":["prek","run","--all-files",
-         "ruff"]}],"deferred":["docs"],"would_skip":[]}
+         "ruff"]}],"deferred":["docs"],"would_skip":[]}; with --shards or --budget also
+         "shards":[{"hooks":["ruff"],"predicted_s":4.2}].
   run --result: {"schema_version":1,"tier":"landing","result":"pass","run_s":41.2,"hooks":[{"id":"ruff",
          "result":"pass","s":4.2}],"deferred":[],"recorded":true}; result: pass, fail, stopped or carried.
   record add: the line it wrote: {"schema":"tier-record/1","commit":"<sha>","tree":"<sha>","tier":"landing",

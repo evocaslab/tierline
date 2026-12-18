@@ -310,7 +310,7 @@ fn write_result(path: &Path, tier: &str, done: &limited::Done, long_asked: bool)
         "run_s": done.counted,
         "wall_s": done.wall,
         "waited_s": done.waited,
-        "stopped": done.stopped,
+        "stopped": done.end == limited::End::Limit,
         "slowest_step": slowest,
     });
     if long_asked && let Some(fields) = object.as_object_mut() {
@@ -373,7 +373,7 @@ pub(crate) fn time(args: &TimeArgs) -> Result<ExitCode, Failure> {
     let fair = if load_fair { "fair " } else { "" };
     let both =
         format!("{wall:.1} s wall, {left_out}{counted:.1} s {fair}counted{unknown}{earlier}");
-    if done.stopped {
+    if done.end == limited::End::Limit {
         let counted = if detailed {
             both
         } else {

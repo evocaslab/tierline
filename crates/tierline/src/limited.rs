@@ -3,6 +3,8 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::process::{Command, ExitStatus};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use clap::Args;
@@ -11,6 +13,7 @@ use tierline_core::budget::{KILL_FACTOR, fair_share};
 use crate::commands::{Failure, not_blank};
 use crate::load;
 use crate::output;
+use crate::tail::{Capture, Tail};
 use crate::tree::{command_lines, seconds_from_env, steps_of};
 use crate::waits::Waits;
 
@@ -40,6 +43,12 @@ pub(crate) struct Caller {
     /// When a process of the run has TEXT in its command line, the limit is at least S from then on (repeatable).
     #[arg(long = "long", value_name = "TEXT=S", value_parser = long_mark)]
     pub longs: Vec<(String, f64)>,
+    /// Once true, stop the command: another one of the same run failed.
+    #[arg(skip)]
+    pub cancel: Option<Arc<AtomicBool>>,
+    /// Write the output to a log and show it with a prefix.
+    #[arg(skip)]
+    pub capture: Option<Capture>,
 }
 
 fn from_zero(text: &str) -> Result<f64, &'static str> {
@@ -62,11 +71,22 @@ fn long_mark(text: &str) -> Result<(String, f64), &'static str> {
     Ok((not_blank(mark)?, over_zero(seconds)?))
 }
 
+/// Who ended the command.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum End {
+    /// It ended by itself.
+    Own,
+    /// The limit stopped it.
+    Limit,
+    /// Stopped because another command of the run failed.
+    Cancelled,
+}
+
 /// What a limited run ended with.
 #[derive(Debug)]
 pub(crate) struct Done {
     pub code: u8,
-    pub stopped: bool,
+    pub end: End,
     /// Wall time, with what stopping took.
     pub took: Duration,
     /// Wall time until the command ended or was to be stopped.
@@ -207,13 +227,13 @@ impl<'a> Clock<'a> {
         })
     }
 
-    fn done(self, code: u8, stopped: bool, took: Duration) -> Done {
+    fn done(self, code: u8, end: End, took: Duration) -> Done {
         Done {
             slowest: self.slowest(),
             limit: self.limit(),
             long_seen: self.long.is_some(),
             code,
-            stopped,
+            end,
             took,
             wall: self.wall,
             counted: self.counted,
@@ -242,6 +262,7 @@ pub(crate) fn run(
     let mut clock = Clock::new(caller, limit, load_fair, waits);
     let mut warned = false;
     let mut command: Command = platform::command(program, rest)?;
+    let mut tail = capture(&mut command, caller)?;
     for (name, value) in variables {
         match value {
             Some(value) => command.env(name, value),
@@ -260,10 +281,22 @@ pub(crate) fn run(
     loop {
         let ended = child.try_wait().map_err(cannot_wait)?;
         clock.advance(started.elapsed().as_secs_f64());
+        if let Some(tail) = &mut tail {
+            tail.show(ended.is_some());
+        }
         if let Some(status) = ended {
-            return Ok(clock.done(code_of(status), false, started.elapsed()));
+            return Ok(clock.done(code_of(status), End::Own, started.elapsed()));
         }
         signals.forward(&child);
+        if caller
+            .cancel
+            .as_ref()
+            .is_some_and(|cancel| cancel.load(Ordering::SeqCst))
+        {
+            let grace = seconds_from_env("TIERLINE_GRACE", GRACE);
+            platform::stop(&mut child, grace).map_err(cannot_wait)?;
+            return Ok(clock.done(STOPPED_CODE, End::Cancelled, started.elapsed()));
+        }
         let over = !warned && clock.counted > clock.kill_after();
         let waiting =
             (over || clock.wall - clock.looked >= SAMPLE.as_secs_f64()) && clock.look(&child);
@@ -280,10 +313,22 @@ pub(crate) fn run(
             }
             let grace = seconds_from_env("TIERLINE_GRACE", GRACE);
             platform::stop(&mut child, grace).map_err(cannot_wait)?;
-            return Ok(clock.done(STOPPED_CODE, true, started.elapsed()));
+            return Ok(clock.done(STOPPED_CODE, End::Limit, started.elapsed()));
         }
         std::thread::sleep(POLL);
     }
+}
+
+/// Send what `command` writes to the log of the caller, when there is one.
+fn capture(command: &mut Command, caller: &Caller) -> Result<Option<Tail>, Failure> {
+    let Some(capture) = &caller.capture else {
+        return Ok(None);
+    };
+    let failed =
+        |error: std::io::Error| Failure::usage(format!("{}: {error}", capture.log.display()));
+    let (log, tail) = capture.open().map_err(failed)?;
+    command.stderr(log.try_clone().map_err(failed)?).stdout(log);
+    Ok(Some(tail))
 }
 
 /// The interrupt signals of a run made of several commands, seen apart from the ones `run` passes on.

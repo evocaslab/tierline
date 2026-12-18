@@ -297,3 +297,48 @@ fn wrong_usage_exits_2() {
         assert_eq!(repo.run(args).status.code(), Some(2), "{args:?}");
     }
 }
+
+#[test]
+fn fail_first_prints_one_call_per_hook_with_the_failed_one_first() {
+    let repo = Fixture::empty();
+    repo.git(&["config", "user.name", "t"]);
+    repo.git(&["config", "user.email", "t@t"]);
+    repo.write(
+        ".pre-commit-config.yaml",
+        "repos:\n  - repo: local\n    hooks:\n      - {id: a, name: a, language: system, entry: x}\n      - \
+         {id: b, name: b, language: system, entry: x}\n",
+    );
+    repo.commit("base", "2030-01-01T00:00:00Z");
+    repo.git(&["switch", "-q", "-c", "work"]);
+    repo.write("x.txt", "x\n");
+    repo.commit("work", "2030-01-02T00:00:00Z");
+    let order = |more: &[&str]| select(&repo, more)["command"].clone();
+    let plain = order(&[]);
+    // without records the order is the config's, in one call
+    assert_eq!(order(&["--order", "fail-first"]), plain);
+
+    repo.write(
+        ".git/hooks.jsonl",
+        "{\"id\":\"a\",\"result\":\"pass\",\"s\":1}\n{\"id\":\"b\",\"result\":\"fail\",\"s\":1}\n",
+    );
+    let added = repo.run(&[
+        "record",
+        "add",
+        "--tier",
+        "landing",
+        "--result",
+        "fail",
+        "--hooks",
+        ".git/hooks.jsonl",
+    ]);
+    assert_eq!(added.status.code(), Some(0), "{added:?}");
+    assert_eq!(order(&[]), plain);
+    let ranked = order(&["--order", "fail-first"]);
+    let last: Vec<&str> = ranked
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|call| call.as_array().unwrap().last().unwrap().as_str().unwrap())
+        .collect();
+    assert_eq!(last, ["b", "a"]);
+}

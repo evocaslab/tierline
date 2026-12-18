@@ -112,3 +112,18 @@ fn what_cannot_be_read_exits_2() {
     let done = repo.run(&[&base[..], &["--shards", "1"]].concat());
     assert_eq!(done.status.code(), Some(2));
 }
+
+#[test]
+fn a_lock_of_dev_flow_toml_keeps_hooks_in_one_shard() {
+    let repo = repo();
+    repo.write(
+        "dev-flow.toml",
+        "kind = \"tool\"\n[run.locks]\ncargo = [\"slow\", \"gen\"]\n",
+    );
+    let answer = shard(&repo, &["--shards", "3", "--cores", "8"]);
+    let together = answer["shards"].as_array().unwrap().iter().any(|shard| {
+        let hooks = shard["hooks"].as_array().unwrap();
+        hooks.contains(&json!("gen")) && hooks.contains(&json!("slow"))
+    });
+    assert!(together, "{answer}");
+}
