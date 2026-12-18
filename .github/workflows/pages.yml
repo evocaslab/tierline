@@ -17,18 +17,33 @@ permissions: {}
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       # One overview page; every page carries rel=canonical on the docs URL and a CSP <meta> tag.
       - name: Build the site into _site/
         run: |
           mkdir -p _site
           cp -R docs/site/. _site/
+      # The README's coverage badge: Rust line coverage of this commit, as a shields.io endpoint file on the site.
+      - run: rustup toolchain install && rustup component add llvm-tools-preview
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: taiki-e/install-action@b4a0145386adfac90a0e85917a881f5755a52721 # v2.90.15
+        with:
+          tool: just,cargo-llvm-cov
+      - name: Measure coverage into _site/coverage.json
+        shell: bash
+        run: |
+          cargo llvm-cov --workspace --all-features --locked --summary-only --json |
+            jq '.data[0].totals.lines.percent | floor |
+              {schemaVersion: 1, label: "coverage", message: "\(.)%", color: (if . >= 80 then "green" else "yellow" end)}' \
+              >_site/coverage.json
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: _site

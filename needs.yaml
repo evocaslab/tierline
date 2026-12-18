@@ -41,6 +41,9 @@ needs:
   - {kind: tool, name: ommascore, contexts: [ci], level: required,
      why: gives the verdict on the flow and dossier check records in the ci workflow, check: command,
      fix: "cargo install --locked --git https://github.com/evocaslab/ommascore --tag v0.1.1 ommascore"}
+  - {kind: tool, name: cargo-llvm-cov, contexts: [ci], level: required,
+     why: "the Pages workflow measures the coverage the README badge shows", check: command,
+     fix: "cargo install --locked cargo-llvm-cov"}
   - {kind: network, hosts: [pypi.org, files.pythonhosted.org, github.com, index.crates.io, static.crates.io],
      contexts: [develop, test, release], level: required,
      why: "uv sync, cargo fetch, the hook repos and the cargo-deny advisory database are fetched on first use",
