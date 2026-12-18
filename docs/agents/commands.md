@@ -4,7 +4,7 @@ Full list of the recipes AGENTS.md points to.
 
 - `just`: list every recipe.
 - `just q-fast`: fixers, ruff checks, `ty` on changed files.
-- `just q-check`: full gate (fixers, ruff, type hatches, basedpyright, pytest with coverage); logs in
+- `just q-check`: full gate (fixers, ruff, type hatches, the hooks of commit and push through `tierline run`, pytest); logs in
   `.quality/logs/`; on a clean tree it records a pass that `just q-passed` checks.
 - `just q-type-hatches` (a gate stage, `scripts/quality/check_type_hatches.py`): fails on a `cast`,
   `# type: ignore` or `# pyright: ignore` without a reason comment on its line or just above.

@@ -79,6 +79,7 @@ tierline check --base origin/main --required-file rules.json   # also judge the 
 tierline check --format ommascore      # one check-result/1 record per rule, for `ommascore verdict`
 tierline select --base origin/main     # the hooks the changes need, and the commands that run them (JSON)
 tierline shard --times times.jsonl --budget 420 --cores 16   # split the hooks into shards by their measured time
+tierline run --tier landing                            # run the gate hook by hook, record the result
 tierline record add --tier landing --result pass       # a tier record as a git note on HEAD
 tierline record check HEAD --tier landing              # exit 0 when the records prove a pass of the tree
 tierline record merge refs/notes/remotes/origin/tierline   # join the fetched records with the local ones
@@ -103,7 +104,7 @@ tierline agent-help                    # one page for agents: commands, exit cod
 | `diagram` | the dev-flow model exists, is current (by commit dates, pin-only commits aside, or by the hook of `[diagram] current-by`) and passes `atlas check` (unknown without the binary) |
 | `ci` | the workflows exist and the required checks are jobs of the landing tier |
 | `no-vendored` | no copied check script, and no script or config whose header comment says it is a copy |
-| `wiring` | the hook and the CI job that run the check exist, can fail (no `--warn`, no `SKIP`) and pin the `tool` version of `dev-flow.toml` |
+| `wiring` | the hook that runs the check exists, can fail (no `--warn`) and pins the `tool` version of `dev-flow.toml`, and a CI job runs it (no `SKIP`), or a CI job or a landing recipe calls `tierline run --tier landing` |
 
 The method behind the rules, what each command enforces, and the formats of the files `proof` and `stats` read:
 [the development flow](docs/methodology/dev-flow.md) and [the gate tiers](docs/methodology/gate-tiers.md).
@@ -179,6 +180,28 @@ on the default branch within `max-age`, or its newest record there is a failure.
 Version 0.3.3 and older refuse a `dev-flow.toml` with `[select]`; 0.4.0 takes only `full-on`. The manifest of a remote hook is not read (no
 network): set `stages` in the config for a hook that does not belong to every stage. A hook that reads files outside
 its `files` needs a `full-on` entry or a wider pattern, and a periodic full run catches what slips through.
+
+### Run the gate
+
+`tierline run [DIR] --tier T` runs the hooks of the `pre-commit` and `pre-push` stages (`--stage` picks others),
+one `prek run --all-files <id>` call each, in the order of the config, and records what each did on `HEAD`.
+
+```bash
+tierline run --tier landing                        # every hook; stop at the first red
+tierline run --tier push --base origin/main        # only what `select` names; the rest is recorded as deferred
+tierline run --tier nightly --keep-going --result run.json   # every failure listed
+tierline run --tier landing --dry-run              # the plan as JSON, nothing runs
+```
+
+- A run is stopped at twice the limit of its tier (`commit`, `landing`, `release`, `nightly`; other tiers have
+  none), counted as `tierline time` counts. Waits inside a hook are not marked, so they count.
+- A tree whose full pass of the tier is recorded is not run again: the run says `carried`. `--no-carry` runs it,
+  which a hook that reads more than the tree needs (an advisory database, for one).
+- The record is written only when the work tree was clean, for a pass also after the run. `SKIP` and `PREK_SKIP`
+  are refused.
+- `--hooks-log FILE` writes `{"id","result","s"}` lines, the format `record add --hooks` reads.
+- Exit codes: 0 pass or carried, 1 a hook failed, 2 usage, 3 stopped at twice the limit.
+- It fixes nothing and retries nothing: a hook that rewrites files fails, as in `prek`.
 
 ### Split the hooks into shards
 

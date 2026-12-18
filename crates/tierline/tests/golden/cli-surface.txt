@@ -8,6 +8,7 @@ Commands:
   init           Write the smallest setup that passes `check` into a git repository that has none of it
   select         Name the hooks that the changes since a base need, and the commands that run them (one JSON object)
   shard          Split the hooks into shards by their measured seconds (one JSON object). Runs no hook
+  run            Run the hooks of a tier one by one, stop at the first red or at twice the limit, and record the result
   record         Keep tier records as git notes: add, check, merge. Fetch and push are the caller's
   budget         Print the time limit of a tier, in seconds
   placement      Print every `[placement."<action>"]` row of dev-flow.toml, one line per action
@@ -90,6 +91,28 @@ Options:
       --runner <RUNNER>         The program of the printed commands [default: prek] [possible values: prek, pre-commit]
       --deferred [<ID>...]      Hooks left out: `skipped` of `select`
   -h, --help                    Print help
+
+$ tierline run --help
+Run the hooks of a tier one by one, stop at the first red or at twice the limit, and record the result
+
+Usage: tierline run [OPTIONS] --tier <TIER> [DIR]
+
+Arguments:
+  [DIR]  The top folder of the checkout [default: .]
+
+Options:
+      --tier <TIER>       The tier that runs: its limit, and the tier of the record
+      --base <BASE>       Run only the hooks that the changes since this ref need; the others are deferred
+      --full              Run every hook; what happens without --base too
+      --stage <STAGES>    A stage of the gate (repeatable); without it pre-commit and pre-push [possible values: pre-commit, manual, pre-push]
+      --runner <RUNNER>   The program that runs a hook [default: prek] [possible values: prek, pre-commit]
+      --keep-going        Run every hook even after one failed
+      --dry-run           Print the plan as one JSON object and run nothing
+      --result <FILE>     Write how the run ended to this file, one JSON object
+      --hooks-log <FILE>  Write one JSON line {"id","result","s"} for each hook to this file
+      --no-carry          Run even when the records prove a full pass of this tree
+      --ref <NOTES>       The notes ref of the records [default: refs/notes/tierline]
+  -h, --help              Print help
 
 $ tierline record --help
 Keep tier records as git notes: add, check, merge. Fetch and push are the caller's
@@ -244,6 +267,14 @@ Commands
       Split the hook ids of the asked stages into shards that can run side by side, longest measured time first:
       one JSON object (below). Runs no hook. FILE: JSON lines {"hook":"ruff","s":4.2,"cores":1}. --deferred: the
       `skipped` hooks of `select`. Exit 0 also when the budget is not met: read within_budget.
+  tierline run [DIR] --tier TIER [--base REF | --full] [--stage S]... [--runner prek|pre-commit] [--keep-going]
+               [--dry-run] [--result FILE] [--hooks-log FILE] [--no-carry] [--ref REF]
+      Run the hooks of the gate, one call each on all files, and record the result on HEAD (tier-record/1 with
+      `hooks`). Without --base every hook; with it only what `select` names, the others recorded as deferred.
+      Stops at the first failing hook unless --keep-going, and at twice the tier's limit (commit, landing,
+      release, nightly; no limit for other tiers). A tree with a recorded full pass of TIER is not run again
+      (`carried`) unless --no-carry. A work tree with changes is run and not recorded. SKIP or PREK_SKIP set:
+      refused. --dry-run: print the plan, run nothing. --stage default: pre-commit and pre-push.
   tierline record add --tier TIER --result pass|fail [--commit REF] [--deferred ID...] [--run-s S] [--ran N]
                       [--machine NAME] [--hooks FILE] [--dir DIR] [--ref REF]
       Append one tier-record/1 line to the note of the commit (default HEAD) and print it. TIER: commit, push,
@@ -296,6 +327,7 @@ Exit codes
   0  ok
   1  a rule is broken, a condition is not ok, no proven pass or a pass not recorded, a refused file, or a budget the repository may not set
   2  wrong usage, or a folder, tool or file that cannot be read
+  run: 0 all passed or carried, 1 a hook failed or interrupted, 2 usage, 3 stopped at twice the limit
   time passes on the command's own exit code (128 + signal when it is killed); 124 when it was stopped over the
   limit, 127 when it cannot be started.
 
@@ -314,6 +346,11 @@ JSON (--json on check, budget, placement, offline, prepare, proof and stats; bac
          Run the shards side by side and every command of a shard in order. within_budget is null without
          --budget; true only when every hook is measured, the makespan fits and the cores hold the shards.
          An unmeasured hook counts as the largest measured time; with no time at all makespan_s is null.
+  run --dry-run: {"schema_version":1,"tier":"landing","base":"<sha>","head":"<sha>","mode":"selective",
+         "reason":null,"steps":[{"hook":"ruff","stage":"pre-commit","command":["prek","run","--all-files",
+         "ruff"]}],"deferred":["docs"],"would_skip":[]}
+  run --result: {"schema_version":1,"tier":"landing","result":"pass","run_s":41.2,"hooks":[{"id":"ruff",
+         "result":"pass","s":4.2}],"deferred":[],"recorded":true}; result: pass, fail, stopped or carried.
   record add: the line it wrote: {"schema":"tier-record/1","commit":"<sha>","tree":"<sha>","tier":"landing",
          "result":"pass","tool":"tierline X.Y.Z","ts":"...","run_s":312.5,"deferred":[],"ran":41}
   record check: {"schema_version":1,"commit":"<sha>","tree":"<sha>","tier":"landing","ok":false,"reason":"...",
@@ -336,4 +373,4 @@ Environment
   TIERLINE_ATLAS_BIN names the atlas binary; empty means none.
 
 check, select, shard, budget, backlog-files, proof, stats and record check write nothing; record add and record merge
-write only the notes ref. Everything works offline.
+write only the notes ref; run writes it too, and runs the hooks. Everything works offline.

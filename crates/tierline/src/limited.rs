@@ -279,6 +279,20 @@ pub(crate) fn run(
     }
 }
 
+/// The interrupt signals of a run made of several commands, seen apart from the ones `run` passes on.
+pub(crate) struct Interrupts(platform::Signals);
+
+impl Interrupts {
+    pub(crate) fn watch() -> Result<Self, Failure> {
+        platform::Signals::watch().map(Self)
+    }
+
+    /// Whether this process got INT, TERM or HUP since it watches.
+    pub(crate) fn caught(&self) -> bool {
+        self.0.caught()
+    }
+}
+
 /// The slowest step of a message.
 pub(crate) fn slowest_text(slowest: Option<(String, f64)>) -> String {
     slowest.map_or_else(
@@ -351,6 +365,12 @@ mod platform {
                 })
                 .collect::<Result<_, _>>()
                 .map(Self)
+        }
+
+        pub(super) fn caught(&self) -> bool {
+            self.0
+                .iter()
+                .any(|(seen, _)| seen.load(Ordering::SeqCst) != 0)
         }
 
         /// The child has its own session, so the caller's signals have to be passed on.
@@ -457,6 +477,10 @@ mod platform {
         }
 
         pub(super) fn forward(&self, _child: &Child) {}
+
+        pub(super) fn caught(&self) -> bool {
+            false
+        }
     }
 
     pub(super) fn command(program: &str, args: &[String]) -> Result<Command, Failure> {
