@@ -6,8 +6,8 @@
 #   --previous   print the greatest v* tag other than <tag> (the baseline of `cargo semver-checks`) and exit.
 # Fails on: a version below or equal to the last tag (tag mode), a version bump with no `## [X.Y.Z]` section in
 # CHANGELOG.md, a bump that breaks the rule (before 1.0 a minor bump needs a `Breaking:` line in the section and a patch
-# bump must have none; from 1.0 the same for a major bump), and lines removed from the golden CLI surface
-# (crates/tierline/tests/golden/) under a bump that is not breaking. Needs the tags (CI: fetch-depth 0).
+# bump must have none; from 1.0 the same for a major bump), and names removed from the golden CLI surface
+# (crates/tierline/tests/golden/; reworded help passes) under a bump that is not breaking. Needs the tags (CI: fetch-depth 0).
 # Bash 3.2 compatible; no network.
 set -euo pipefail
 
@@ -114,12 +114,86 @@ if ((!must_break && declared_breaking)); then
     fail "the ## [${version}] section says 'Breaking:' under a ${kind} bump: bump the $(echo "${breaking_kinds}" | awk '{print $NF}') number"
 fi
 
-# A line gone from the golden CLI surface is a removal: only a breaking bump may carry it.
+# The surface named by golden text on stdin, one name per line: commands, arguments, options with their value,
+# default and possible values, and from the agent page the exit codes, variables and JSON keys. No prose.
+surface() {
+    awk '
+        /^\$ tierline/ {
+            page = ($0 == "$ tierline agent-help")
+            cmd = $0
+            sub(/^\$ /, "", cmd)
+            sub(/ --help$/, "", cmd)
+            part = ""
+            next
+        }
+        page {
+            if ($0 == "Commands") { part = "sig"; next }
+            if ($0 ~ /^check-result/) { part = "json"; label = "check-result"; next }
+            if ($0 ~ /^Exit codes/) { part = "exit"; next }
+            if ($0 ~ /^JSON /) { part = "json"; next }
+            if ($0 ~ /^Environment/) { part = "env"; next }
+            # The signature of a command: its line and the wrapped `[...]` lines, not the text below them.
+            if (part == "sig") {
+                if ($0 ~ /^  tierline /) {
+                    name = $2
+                    if ($3 ~ /^[a-z][a-z-]*$/) name = name " " $3
+                } else if ($0 !~ /^          +\[/) next
+                rest = $0
+                while (match(rest, /--[a-z][a-z-]*/)) {
+                    print "signature " name " " substr(rest, RSTART, RLENGTH)
+                    rest = substr(rest, RSTART + RLENGTH)
+                }
+                if ($0 ~ /^  tierline /) print "signature " name
+                next
+            }
+            if (part == "exit" && $0 ~ /^  [0-9]+ /) print "exit " $1
+            if (part == "env" && $0 ~ /^  [A-Z][A-Z0-9_]* /) print "env " $1
+            if (part == "json") {
+                if ($0 ~ /^  [a-z][^{]*: /) {
+                    label = $0
+                    sub(/^  /, "", label)
+                    sub(/: .*/, "", label)
+                }
+                rest = $0
+                while (match(rest, /"[a-z_0-9]+":/)) {
+                    print "json " label " " substr(rest, RSTART, RLENGTH - 1)
+                    rest = substr(rest, RSTART + RLENGTH)
+                }
+            }
+            next
+        }
+        /^(Commands|Arguments|Options):$/ { part = $0; next }
+        /^$/ { part = ""; next }
+        part != "" {
+            spec = $0
+            sub(/^ +/, "", spec)
+            sub(/  .*/, "", spec)
+            print cmd " " part " " spec
+            if (match($0, /\[default: [^]]*\]/)) print cmd " " spec " " substr($0, RSTART, RLENGTH)
+            if (match($0, /\[possible values: [^]]*\]/)) {
+                n = split(substr($0, RSTART + 18, RLENGTH - 19), values, ", ")
+                for (i = 1; i <= n; i++) print cmd " " spec " value " values[i]
+            }
+        }
+    ' | LC_ALL=C sort -u
+}
+
+# The golden files of the last tag, joined; nothing when that tag has none.
+golden_at_last() {
+    local file
+    git ls-tree -r --name-only "${last}" -- "${golden}" | while IFS= read -r file; do
+        git show "${last}:${file}"
+    done
+}
+
+# A name gone from the golden CLI surface is a removal: only a breaking bump may carry it. Reworded help is not.
 if ((!must_break)) && [[ -d "${golden}" ]]; then
-    removed="$(git diff --no-color -U0 "${last}" -- "${golden}" | grep -E '^-[^-]' || true)"
+    before="$(golden_at_last | surface)"
+    after="$(cat "${golden}"/* | surface)"
+    removed="$(LC_ALL=C comm -23 <(printf '%s\n' "${before}") <(printf '%s\n' "${after}") | sed '/^$/d')"
     if [[ -n "${removed}" ]]; then
         printf '%s\n' "${removed}" >&2
-        fail "lines were removed from ${golden} since ${last} under a ${kind} bump: that breaks the CLI surface"
+        fail "names were removed from ${golden} since ${last} under a ${kind} bump: that breaks the CLI surface"
     fi
 fi
 
