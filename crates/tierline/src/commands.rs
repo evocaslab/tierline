@@ -161,16 +161,16 @@ pub(crate) fn check(args: &CheckArgs) -> Result<ExitCode, Failure> {
 }
 
 /// The limit of a tier for a repo.
-struct Limit {
+pub(crate) struct Limit {
     name: &'static str,
-    seconds: f64,
+    pub seconds: f64,
     source: budget::Source,
     /// The repo's `load-fair`.
-    load_fair: bool,
+    pub load_fair: bool,
 }
 
 /// The limit of a tier for the repo at `dir`.
-fn limit_of(tier: &str, dir: &Path) -> Result<Limit, Failure> {
+pub(crate) fn limit_of(tier: &str, dir: &Path) -> Result<Limit, Failure> {
     let name = budget::name_of(tier).map_err(|error| Failure::usage(error.to_string()))?;
     if !dir.is_dir() {
         return Err(Failure::usage(format!("{} is not a folder", dir.display())));

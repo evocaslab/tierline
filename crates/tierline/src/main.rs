@@ -9,6 +9,7 @@ mod load;
 mod output;
 mod records;
 mod report;
+mod run;
 mod select;
 mod shard;
 mod tree;
@@ -37,6 +38,8 @@ enum Command {
     Select(select::SelectArgs),
     /// Split the hooks into shards by their measured seconds (one JSON object). Runs no hook.
     Shard(shard::ShardArgs),
+    /// Run the hooks of a tier one by one, stop at the first red or at twice the limit, and record the result.
+    Run(run::RunArgs),
     /// Keep tier records as git notes: add, check, merge. Fetch and push are the caller's.
     #[command(subcommand)]
     Record(ledger::Action),
@@ -109,6 +112,7 @@ fn main() -> ExitCode {
         Command::Init(args) => init::init(&args),
         Command::Select(args) => select::select(&args),
         Command::Shard(args) => shard::shard(&args),
+        Command::Run(args) => run::run(&args),
         Command::Record(action) => ledger::record(&action),
         Command::Proof(args) => report::proof(&args),
         Command::Stats(args) => report::stats(&args),

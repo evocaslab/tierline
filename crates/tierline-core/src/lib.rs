@@ -9,6 +9,7 @@ pub mod check;
 pub mod flow;
 mod pattern;
 pub mod record;
+pub mod run;
 pub mod select;
 pub mod shard;
 pub mod stats;

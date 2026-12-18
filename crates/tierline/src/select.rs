@@ -6,7 +6,7 @@ use std::process::ExitCode;
 use clap::{Args, ValueEnum};
 use serde::Serialize;
 use tierline_core::check::Checkout;
-use tierline_core::flow::Zones;
+use tierline_core::flow::FlowFile;
 use tierline_core::select::{self, Change, Request, Runner, Selection, raw_changes};
 
 use crate::checkout::Disk;
@@ -208,17 +208,27 @@ pub(crate) fn checkout_at(dir: &Path) -> Result<Disk, Failure> {
     }
 }
 
-pub(crate) fn select(args: &SelectArgs) -> Result<ExitCode, Failure> {
-    let disk = checkout_at(&args.dir)?;
-    let file = flow_of(&disk.root)?;
-    let files = files_of(&disk)?;
+/// A selection and the commits it is about.
+pub(crate) struct Chosen {
+    /// The merge base.
+    pub base: Option<String>,
+    pub head: Option<String>,
+    pub selection: Selection,
+}
 
+/// The hooks that the changes since `base` need; without a base every hook.
+pub(crate) fn choose(
+    disk: &Disk,
+    file: &FlowFile,
+    files: &Files,
+    base: Option<&str>,
+    stages: &[&str],
+    runner: Runner,
+) -> Chosen {
     let mut diff = Diff::default();
-    let full = read_diff(&disk, &args.base, &files.untracked, &mut diff).err();
-    let stages = stage_names(&args.stages);
-    let zones = Zones {
-        enforce: file.zones.enforce && !args.shadow,
-        ..file.zones
+    let full = match base {
+        Some(base) => read_diff(disk, base, &files.untracked, &mut diff).err(),
+        None => Some("no base: every hook runs".to_owned()),
     };
     let selection = select::select(&Request {
         config: files.config.as_deref(),
@@ -226,15 +236,36 @@ pub(crate) fn select(args: &SelectArgs) -> Result<ExitCode, Failure> {
         changes: &diff.changes,
         full,
         full_on: &file.full_on,
-        zones: &zones,
-        stages: &stages,
-        runner: args.runner.runner(),
+        zones: &file.zones,
+        stages,
+        runner,
     });
-    let answer = Answer {
-        schema_version: SCHEMA_VERSION,
+    Chosen {
         base: diff.base,
         head: diff.head,
         selection,
+    }
+}
+
+pub(crate) fn select(args: &SelectArgs) -> Result<ExitCode, Failure> {
+    let disk = checkout_at(&args.dir)?;
+    let mut file = flow_of(&disk.root)?;
+    let files = files_of(&disk)?;
+
+    file.zones.enforce &= !args.shadow;
+    let chosen = choose(
+        &disk,
+        &file,
+        &files,
+        Some(&args.base),
+        &stage_names(&args.stages),
+        args.runner.runner(),
+    );
+    let answer = Answer {
+        schema_version: SCHEMA_VERSION,
+        base: chosen.base,
+        head: chosen.head,
+        selection: chosen.selection,
     };
     let line = serde_json::to_string(&answer).map_err(|error| Failure::usage(error.to_string()))?;
     output::line(&line);

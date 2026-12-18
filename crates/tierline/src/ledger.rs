@@ -122,7 +122,7 @@ fn disk(dir: &Path) -> Result<Disk, Failure> {
 }
 
 /// The object a revision such as `HEAD^{tree}` names.
-fn object(disk: &Disk, name: &str, kind: &str) -> Result<String, Failure> {
+pub(crate) fn object(disk: &Disk, name: &str, kind: &str) -> Result<String, Failure> {
     let spec = format!("{name}^{{{kind}}}");
     let args = [
         "rev-parse",
@@ -169,7 +169,7 @@ pub(crate) fn lines(disk: &Disk, notes: &str) -> Result<Option<String>, Failure>
 }
 
 /// A built-in tier, or a periodic one the repo declares.
-fn known_tier(disk: &Disk, tier: &str) -> Result<(), Failure> {
+pub(crate) fn known_tier(disk: &Disk, tier: &str) -> Result<(), Failure> {
     if TIERS.contains(&tier) || flow_of(&disk.root)?.periodic.contains_key(tier) {
         return Ok(());
     }
@@ -199,49 +199,83 @@ fn hook_runs(path: &Path) -> Result<Vec<HookRun>, Failure> {
         .collect()
 }
 
+/// Whether the work tree has no change that a run could have read.
+pub(crate) fn clean(disk: &Disk) -> Result<bool, Failure> {
+    let status = [
+        "status",
+        "--porcelain",
+        "--untracked-files=normal",
+        "--ignore-submodules=none",
+    ];
+    Ok(git(disk, &status, "git status failed")?.is_empty())
+}
+
+/// What a new record says.
+pub(crate) struct Entry<'a> {
+    pub commit: &'a str,
+    pub tree: &'a str,
+    pub tier: &'a str,
+    pub result: &'a str,
+    pub run_s: Option<f64>,
+    pub machine: Option<String>,
+    pub deferred: &'a [String],
+    pub ran: Option<u64>,
+    pub hooks: Option<Vec<HookRun>>,
+}
+
+/// Add the record to the commit's note; the line that was written.
+pub(crate) fn append(disk: &Disk, notes: &str, entry: &Entry<'_>) -> Result<String, Failure> {
+    let record = Record {
+        schema: record::SCHEMA.to_owned(),
+        commit: entry.commit.to_owned(),
+        tree: entry.tree.to_owned(),
+        tier: entry.tier.to_owned(),
+        result: entry.result.to_owned(),
+        tool: TOOL.to_owned(),
+        ts: time::iso(now()),
+        run_s: entry.run_s,
+        machine: entry.machine.clone(),
+        deferred: Some(entry.deferred.to_vec()),
+        ran: entry.ran,
+        hooks: entry.hooks.clone(),
+    };
+    let line = serde_json::to_string(&record).map_err(|error| Failure::usage(error.to_string()))?;
+    let notes = format!("--ref={notes}");
+    git(
+        disk,
+        &["notes", &notes, "append", "-m", &line, entry.commit],
+        "git notes append failed (are user.name and user.email set?)",
+    )?;
+    Ok(line)
+}
+
 fn add(args: &AddArgs) -> Result<ExitCode, Failure> {
     let disk = disk(&args.place.dir)?;
     known_tier(&disk, &args.tier)?;
     let commit = object(&disk, &args.commit, "commit")?;
     let tree = object(&disk, &commit, "tree")?;
     // A gate reads the work tree: with changes in it, a pass is not about the commit.
-    if args.result == "pass" && object(&disk, "HEAD", "commit")? == commit {
-        let status = [
-            "status",
-            "--porcelain",
-            "--untracked-files=normal",
-            "--ignore-submodules=none",
-        ];
-        if !git(&disk, &status, "git status failed")?.is_empty() {
-            return Err(Failure {
-                message:
-                    "not recorded: the work tree has changes, so the pass is not of this commit"
-                        .to_owned(),
-                code: 1,
-            });
-        }
+    if args.result == "pass" && object(&disk, "HEAD", "commit")? == commit && !clean(&disk)? {
+        return Err(Failure {
+            message: "not recorded: the work tree has changes, so the pass is not of this commit"
+                .to_owned(),
+            code: 1,
+        });
     }
-    let hooks = args.hooks.as_deref().map(hook_runs).transpose()?;
-    let record = Record {
-        schema: record::SCHEMA.to_owned(),
-        commit: commit.clone(),
-        tree,
-        tier: args.tier.clone(),
-        result: args.result.clone(),
-        tool: TOOL.to_owned(),
-        ts: time::iso(now()),
-        run_s: args.run_s,
-        machine: args.machine.clone(),
-        deferred: Some(args.deferred.clone()),
-        ran: args.ran,
-        hooks,
-    };
-    let line = serde_json::to_string(&record).map_err(|error| Failure::usage(error.to_string()))?;
-    let notes = format!("--ref={}", args.place.notes);
-    git(
+    let line = append(
         &disk,
-        &["notes", &notes, "append", "-m", &line, &commit],
-        "git notes append failed (are user.name and user.email set?)",
+        &args.place.notes,
+        &Entry {
+            commit: &commit,
+            tree: &tree,
+            tier: &args.tier,
+            result: &args.result,
+            run_s: args.run_s,
+            machine: args.machine.clone(),
+            deferred: &args.deferred,
+            ran: args.ran,
+            hooks: args.hooks.as_deref().map(hook_runs).transpose()?,
+        },
     )?;
     output::line(&line);
     Ok(ExitCode::SUCCESS)
