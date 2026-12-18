@@ -271,6 +271,7 @@ Commands
                [--dry-run] [--result FILE] [--hooks-log FILE] [--no-carry] [--ref REF]
       Run the hooks of the gate, one call each on all files, and record the result on HEAD (tier-record/1 with
       `hooks`). Without --base every hook; with it only what `select` names, the others recorded as deferred.
+      A hook narrowed by [select.narrow] gets TIERLINE_PACKAGES="--package a ..." and is recorded as deferred too.
       Stops at the first failing hook unless --keep-going, and at twice the tier's limit (commit, landing,
       release, nightly; no limit for other tiers). A tree with a recorded full pass of TIER is not run again
       (`carried`) unless --no-carry. A work tree with changes is run and not recorded. SKIP or PREK_SKIP set:

@@ -68,10 +68,15 @@ pub fn times_from_records(records: &[Record], last: NonZeroUsize) -> Times {
     let mut ordered: Vec<&Record> = records.iter().collect();
     ordered.sort_by_key(|record| std::cmp::Reverse(timestamp(&record.ts)));
     let mut runs: HashMap<&str, Vec<f64>> = HashMap::new();
-    for hook in ordered
-        .iter()
-        .flat_map(|record| record.hooks.iter().flatten())
-    {
+    for hook in ordered.iter().flat_map(|record| {
+        // a hook listed as deferred ran in part (narrowed): its seconds are not those of the hook
+        let partial = record.deferred.as_deref().unwrap_or_default();
+        record
+            .hooks
+            .iter()
+            .flatten()
+            .filter(move |hook| !partial.contains(&hook.id))
+    }) {
         let seconds = hook.s.filter(|s| (0.0..=MAX_SECONDS).contains(s));
         if let (HookResult::Pass, Some(s)) = (hook.result, seconds) {
             let found = runs.entry(&hook.id).or_default();

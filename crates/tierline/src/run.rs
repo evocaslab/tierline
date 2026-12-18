@@ -8,7 +8,7 @@ use clap::Args;
 use serde::Serialize;
 use tierline_core::budget;
 use tierline_core::record::{self, DEFAULT_REF, HookResult, HookRun, Standing};
-use tierline_core::run::{Plan, Step, plan};
+use tierline_core::run::{PACKAGES_VARIABLE, Plan, Step, plan};
 use tierline_core::select::{Mode, Selection};
 
 use crate::checkout::Disk;
@@ -135,7 +135,17 @@ fn execute(args: &RunArgs, steps: &[Step], interrupts: &Interrupts) -> Result<Ra
                 spent: (spent > 0.0).then_some(spent),
                 ..Caller::default()
             };
-            let done = limited::run(&step.command, &args.tier, limit, &caller, load_fair, &waits)?;
+            // removed for a whole hook: an inherited value must not narrow a run recorded as whole
+            let packages = (!step.packages.is_empty()).then(|| step.packages.join(" "));
+            let done = limited::run(
+                &step.command,
+                &args.tier,
+                limit,
+                &caller,
+                load_fair,
+                &waits,
+                &[(PACKAGES_VARIABLE, packages)],
+            )?;
             if interrupts.caught() {
                 return Err(Failure {
                     message: "interrupted: nothing is recorded".to_owned(),

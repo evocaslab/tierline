@@ -191,8 +191,12 @@ cargo = [&quot;cargo-test&quot;]
 </code></pre>
 <p>The answer of <code>select</code> then has <code>&quot;narrowed&quot;:[{&quot;id&quot;:&quot;cargo-test&quot;,&quot;args&quot;:[&quot;--package&quot;,&quot;app&quot;,&quot;--package&quot;,&quot;core&quot;]}]</code>: the
 changed members and every member that depends on them by <code>path</code>, read from the <code>Cargo.toml</code> files (no
-<code>cargo metadata</code>, no network). <code>command</code> and <code>tierline run</code> still run the whole hook; to run less, call the hook's cargo
-command yourself with <code>args</code> in place of <code>--workspace</code>. A hook is not listed there, and stays whole, when a changed path
+<code>cargo metadata</code>, no network). <code>tierline run --base</code> gives the hook the <code>args</code> in <code>TIERLINE_PACKAGES</code> (unset for a
+whole run), so its entry has to read it:</p>
+<pre tabindex="0"><code class="language-yaml">entry: sh -c 'cargo test --locked ${TIERLINE_PACKAGES:---workspace}'
+</code></pre>
+<p>A narrowed hook counts as deferred in the record, so its pass is never carried as a full one. <code>command</code> of <code>select</code>
+runs the whole hook. A hook is not listed in <code>narrowed</code>, and stays whole, when a changed path
 is not inside a member (the root <code>Cargo.toml</code> and <code>Cargo.lock</code> included), is a build script or a symlink, or when the
 workspace cannot be read (<code>[patch]</code>, <code>[replace]</code>, <code>**</code> in <code>members</code>). A path that a zone of the hook calls <code>safe</code> is
 left out. A crate that reads another crate's files without depending on it (<code>include_str!</code>) is not seen: keep a full

@@ -173,8 +173,15 @@ cargo = ["cargo-test"]
 
 The answer of `select` then has `"narrowed":[{"id":"cargo-test","args":["--package","app","--package","core"]}]`: the
 changed members and every member that depends on them by `path`, read from the `Cargo.toml` files (no
-`cargo metadata`, no network). `command` and `tierline run` still run the whole hook; to run less, call the hook's cargo
-command yourself with `args` in place of `--workspace`. A hook is not listed there, and stays whole, when a changed path
+`cargo metadata`, no network). `tierline run --base` gives the hook the `args` in `TIERLINE_PACKAGES` (unset for a
+whole run), so its entry has to read it:
+
+```yaml
+entry: sh -c 'cargo test --locked ${TIERLINE_PACKAGES:---workspace}'
+```
+
+A narrowed hook counts as deferred in the record, so its pass is never carried as a full one. `command` of `select`
+runs the whole hook. A hook is not listed in `narrowed`, and stays whole, when a changed path
 is not inside a member (the root `Cargo.toml` and `Cargo.lock` included), is a build script or a symlink, or when the
 workspace cannot be read (`[patch]`, `[replace]`, `**` in `members`). A path that a zone of the hook calls `safe` is
 left out. A crate that reads another crate's files without depending on it (`include_str!`) is not seen: keep a full
