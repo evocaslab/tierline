@@ -65,7 +65,7 @@ build-provenance attestations.</p>
         name: dev-flow
         language: python
         entry: tierline check
-        additional_dependencies: [&quot;evocaslab-tierline==0.4.0&quot;]
+        additional_dependencies: [&quot;evocaslab-tierline==0.5.0&quot;]
         pass_filenames: false
 </code></pre>
 <h2 id="start-a-repository"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-spark"/></svg>Start a repository</h2>
@@ -217,7 +217,7 @@ covers = &quot;all&quot;         # or a list of hook ids
 </code></pre>
 <p><code>record add --tier weekly</code> records its runs, and <code>proof --records</code> fails when a tier that blocks something has no pass
 on the default branch within <code>max-age</code>, or its newest record there is a failure.</p>
-<p>Version 0.3.3 and older refuse a <code>dev-flow.toml</code> with <code>[select]</code>; 0.4.0 takes only <code>full-on</code> (<code>narrow</code> and zones need a later release). The manifest of a remote hook is not read (no
+<p>Version 0.3.3 and older refuse a <code>dev-flow.toml</code> with <code>[select]</code>; 0.4.0 takes only <code>full-on</code> (<code>narrow</code> and zones need 0.5.0 or newer). The manifest of a remote hook is not read (no
 network): set <code>stages</code> in the config for a hook that does not belong to every stage. A hook that reads files outside
 its <code>files</code> needs a <code>full-on</code> entry or a wider pattern, and a periodic full run catches what slips through.</p>
 <h3 id="run-the-gate">Run the gate</h3>

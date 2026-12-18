@@ -1,7 +1,7 @@
 # This repo's development flow: its kind, the command of each tier and the time budgets in seconds.
 kind = "tool"
 # The published version that checks this repo (the `dev-flow` hook and the CI step pin the same one).
-tool = "0.4.0"
+tool = "0.5.0"
 offline = false
 
 [tiers]
