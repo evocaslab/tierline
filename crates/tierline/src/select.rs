@@ -6,6 +6,7 @@ use std::process::ExitCode;
 use clap::{Args, ValueEnum};
 use serde::Serialize;
 use tierline_core::check::Checkout;
+use tierline_core::flow::Zones;
 use tierline_core::select::{self, Change, Request, Runner, Selection, raw_changes};
 
 use crate::checkout::Disk;
@@ -26,6 +27,9 @@ pub(crate) struct SelectArgs {
     /// The program of the printed commands.
     #[arg(long, value_enum, default_value_t = Program::Prek)]
     runner: Program,
+    /// Only report what the zones would skip, whatever `[select] mode` says.
+    #[arg(long)]
+    shadow: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -212,12 +216,17 @@ pub(crate) fn select(args: &SelectArgs) -> Result<ExitCode, Failure> {
     let mut diff = Diff::default();
     let full = read_diff(&disk, &args.base, &files.untracked, &mut diff).err();
     let stages = stage_names(&args.stages);
+    let zones = Zones {
+        enforce: file.zones.enforce && !args.shadow,
+        ..file.zones
+    };
     let selection = select::select(&Request {
         config: files.config.as_deref(),
         files: &files.all,
         changes: &diff.changes,
         full,
         full_on: &file.full_on,
+        zones: &zones,
         stages: &stages,
         runner: args.runner.runner(),
     });

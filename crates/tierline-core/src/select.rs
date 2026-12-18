@@ -7,9 +7,11 @@ use regex::Regex;
 use serde::Serialize;
 use yaml_rust2::Yaml;
 
+use crate::flow::Zones;
 use crate::yaml;
 
 mod types;
+mod zones;
 
 /// The config files of a hook runner, by name.
 const CONFIG_NAMES: [&str; 3] = [
@@ -102,6 +104,8 @@ pub struct Request<'a> {
     pub full: Option<String>,
     /// `[select] full-on` of `dev-flow.toml`, regular expressions.
     pub full_on: &'a [String],
+    /// `[select] mode` and `zones`: the zoned hooks and the paths they look at.
+    pub zones: &'a Zones,
     /// The stages of the gate, in the order to run them.
     pub stages: &'a [&'a str],
     /// The program of the commands.
@@ -141,6 +145,9 @@ pub struct Selection {
     pub unknown: Vec<Picked>,
     /// Hooks of the asked stages that the diff does not concern.
     pub skipped: Vec<String>,
+    /// Hooks an enforced zone would skip; they still run.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub would_skip: Vec<String>,
     /// Argument vectors, to run in order; none when nothing has to run.
     pub command: Vec<Vec<String>>,
 }
@@ -149,7 +156,7 @@ pub struct Selection {
 type Pattern = Result<Regex, String>;
 
 /// Compile a Python pattern. One that does not compile, or that may mean something else to this engine, is refused.
-fn pattern(source: &str) -> Pattern {
+pub(crate) fn pattern(source: &str) -> Pattern {
     let other_meaning = ["[[", "&&", "~~", r"\<", r"\>"]
         .iter()
         .any(|part| source.contains(part))
@@ -524,6 +531,16 @@ fn selective(request: &Request<'_>, config: &Config) -> Selection {
                 why: why.clone(),
             });
         }
+    }
+    let cleared = zones::cleared(request, &scoped);
+    if request.zones.enforce {
+        out.selected.retain(|picked| !cleared.contains(&picked.id));
+        out.unknown.retain(|picked| !cleared.contains(&picked.id));
+    } else {
+        out.would_skip = cleared
+            .into_iter()
+            .filter(|id| known(&out.selected, id) || known(&out.unknown, id))
+            .collect();
     }
     let runs = |id: &str| known(&out.selected, id) || known(&out.unknown, id);
     let mut skipped: Vec<String> = Vec::new();

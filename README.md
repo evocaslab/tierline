@@ -144,7 +144,39 @@ a hook config, `dev-flow.toml`, `.gitmodules`, a lockfile or matches `[select] f
 full-on = ["^codegen/", "^tests/fixtures/"]   # regular expressions, added to the built-in ones
 ```
 
-Version 0.3.3 and older refuse a `dev-flow.toml` with `[select]`. The manifest of a remote hook is not read (no
+A regular expression that cannot be read is refused.
+
+A **zone** says which paths a hook looks at, so a change elsewhere need not run it:
+
+```toml
+[select]
+mode = "shadow"        # the default: report `would_skip`, skip nothing; "enforce" skips
+unmapped = "run"       # the only value: a path no zone names runs every zoned hook
+
+[select.zones.rust]    # the zone name is the hook id, unless `hooks` lists ids
+needs = ["\\.rs$", "^Cargo\\."]
+safe = ["^docs/"]
+```
+
+A zoned hook is skipped only when every changed path is named by some zone (`needs` or `safe`) and none matches the
+`needs` of a zone of that hook. An `always_run` hook, a symlink and a submodule are never skipped, and a full run
+ignores zones. `select --shadow` reports only, whatever the file says.
+
+A **periodic tier** runs on a clock instead of on each change:
+
+```toml
+[periodic.weekly]
+command = "just q-weekly"
+cadence = "weekly"     # merge, daily, weekly or monthly
+max-age = 691200       # seconds
+blocks = "release"     # release, deploy or nothing
+covers = "all"         # or a list of hook ids
+```
+
+`record add --tier weekly` records its runs, and `proof --records` fails when a tier that blocks something has no pass
+on the default branch within `max-age`, or its newest record there is a failure.
+
+Version 0.3.3 and older refuse a `dev-flow.toml` with `[select]`; 0.4.0 takes only `full-on`. The manifest of a remote hook is not read (no
 network): set `stages` in the config for a hook that does not belong to every stage. A hook that reads files outside
 its `files` needs a `full-on` entry or a wider pattern, and a periodic full run catches what slips through.
 
@@ -225,7 +257,8 @@ old commit; the tree match still finds it when the tree did not change.
 `proof --records` takes the timed runs of `time` from these records, and adds the condition `deferred`: the newest
 commit of the default branch with a green full run (a pass of `landing`, `nightly` or `release` with nothing deferred)
 covers all before it, the commits after it are listed as open, and it fails when an open one is older than 36 hours or
-a run after the green one failed.
+a run after the green one failed. It adds `periodic` when a `[periodic.<name>]` tier blocks a release or a
+deploy.
 
 ### Time limits on a loaded machine
 
