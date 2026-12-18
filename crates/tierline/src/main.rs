@@ -86,6 +86,8 @@ enum Command {
     Proof(report::ProofArgs),
     /// How often the repo releases and, with a ship log, how fast branches land.
     Stats(report::StatsArgs),
+    /// Report hooks that failed and later passed on the same tree.
+    Flaky(report::FlakyArgs),
     /// Print one page for a coding agent: commands, flags, exit codes and the JSON shapes.
     AgentHelp,
     /// Used by `time`: start a session, then become the command.
@@ -117,6 +119,7 @@ fn main() -> ExitCode {
         Command::Record(action) => ledger::record(&action),
         Command::Proof(args) => report::proof(&args),
         Command::Stats(args) => report::stats(&args),
+        Command::Flaky(args) => report::flaky(&args),
         Command::AgentHelp => Ok(commands::agent_help()),
         Command::Budget { tier, dir, json } => commands::budget(&tier, &dir, json),
         Command::Placement { dir, json } => commands::placement(&dir, json),

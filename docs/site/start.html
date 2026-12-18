@@ -105,6 +105,7 @@ tierline backlog-files --staged        # refuse backlog item files in a reposito
 tierline proof [DIR] --nightly-runs nightly.json --runs runs.jsonl   # is the flow really followed here; exit 1
 tierline proof [DIR] --nightly-runs nightly.json --records           # the same, timed by the tier records
 tierline stats [DIR] --log ships.jsonl --since 2026-12-01            # releases, deploys and landing speed
+tierline flaky --since 2026-12-01 --json                            # hook failures followed by a same-tree pass
 tierline agent-help                    # one page for agents: commands, exit codes, JSON shapes
 </code></pre>
 <div class="scroll" tabindex="0" role="group" aria-label="Table"><table>
@@ -196,8 +197,12 @@ cargo = [&quot;cargo-test&quot;]
 </code></pre>
 <p>The answer of <code>select</code> then has <code>&quot;narrowed&quot;:[{&quot;id&quot;:&quot;cargo-test&quot;,&quot;args&quot;:[&quot;--package&quot;,&quot;app&quot;,&quot;--package&quot;,&quot;core&quot;]}]</code>: the
 changed members and every member that depends on them by <code>path</code>, read from the <code>Cargo.toml</code> files (no
-<code>cargo metadata</code>, no network). <code>command</code> and <code>tierline run</code> still run the whole hook; to run less, call the hook's cargo
-command yourself with <code>args</code> in place of <code>--workspace</code>. A hook is not listed there, and stays whole, when a changed path
+<code>cargo metadata</code>, no network). <code>tierline run --base</code> gives the hook the <code>args</code> in <code>TIERLINE_PACKAGES</code> (unset for a
+whole run), so its entry has to read it:</p>
+<pre tabindex="0"><code class="language-yaml">entry: sh -c 'cargo test --locked ${TIERLINE_PACKAGES:---workspace}'
+</code></pre>
+<p>A narrowed hook counts as deferred in the record, so its pass is never carried as a full one. <code>command</code> of <code>select</code>
+runs the whole hook. A hook is not listed in <code>narrowed</code>, and stays whole, when a changed path
 is not inside a member (the root <code>Cargo.toml</code> and <code>Cargo.lock</code> included), is a build script or a symlink, or when the
 workspace cannot be read (<code>[patch]</code>, <code>[replace]</code>, <code>**</code> in <code>members</code>). A path that a zone of the hook calls <code>safe</code> is
 left out. A crate that reads another crate's files without depending on it (<code>include_str!</code>) is not seen: keep a full
@@ -319,6 +324,10 @@ old commit; the tree match still finds it when the tree did not change.</p>
 <p><code>hooks.jsonl</code> is one line per hook, <code>{&quot;id&quot;:&quot;clippy&quot;,&quot;result&quot;:&quot;pass&quot;,&quot;s&quot;:41.2}</code> (<code>pass</code>, <code>fail</code> or <code>skipped</code>).
 The record keeps them as <code>hooks</code>; <code>record check</code> ignores them, and <code>shard --times-from-records N</code> uses the median of
 the last N passes of each hook. Version 0.4.0 and older read such a record and drop the list.</p>
+<p><code>tierline flaky [--since YYYY-MM-DD] [--json]</code> reports each hook that failed and later passed on the same tree.
+It reads local notes across tiers and exits 0 even when it finds flakes. The optional start date includes runs
+from midnight UTC. Each hook's <code>count</code> is the number of distinct <code>trees</code>. Its <code>lost_s</code> sums the recorded seconds
+of all failed attempts before a strictly later pass on those trees. Untimed failures still count.</p>
 <p><code>proof --records</code> takes the timed runs of <code>time</code> from these records, and adds the condition <code>deferred</code>: the newest
 commit of the default branch with a green full run (a pass of <code>landing</code>, <code>nightly</code> or <code>release</code> with nothing deferred)
 covers all before it, the commits after it are listed as open, and it fails when an open one is older than 36 hours or

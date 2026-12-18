@@ -14,7 +14,7 @@ use serde::Serialize;
 use tierline_core::budget;
 use tierline_core::check::Checkout as _;
 use tierline_core::record::{self, DEFAULT_REF, HookResult, HookRun, Standing};
-use tierline_core::run::{Lane, Plan, Sharding, Step, lanes, plan};
+use tierline_core::run::{Lane, PACKAGES_VARIABLE, Plan, Sharding, Step, lanes, plan};
 use tierline_core::select::{Mode, Selection};
 use tierline_core::shard::times_from_records;
 
@@ -193,6 +193,8 @@ fn execute(gate: &Gate<'_>, shard: usize, steps: &[Step]) -> Result<Ran, Failure
                     .map(|logs| capture_of(logs, shard, step)),
                 ..Caller::default()
             };
+            // removed for a whole hook: an inherited value must not narrow a run recorded as whole
+            let packages = (!step.packages.is_empty()).then(|| step.packages.join(" "));
             let done = limited::run(
                 &step.command,
                 &args.tier,
@@ -200,6 +202,7 @@ fn execute(gate: &Gate<'_>, shard: usize, steps: &[Step]) -> Result<Ran, Failure
                 &caller,
                 gate.load_fair,
                 &waits,
+                &[(PACKAGES_VARIABLE, packages)],
             )?;
             if gate.interrupts.caught() {
                 gate.cancel.store(true, Ordering::SeqCst);

@@ -96,6 +96,7 @@ tierline backlog-files --staged        # refuse backlog item files in a reposito
 tierline proof [DIR] --nightly-runs nightly.json --runs runs.jsonl   # is the flow really followed here; exit 1
 tierline proof [DIR] --nightly-runs nightly.json --records           # the same, timed by the tier records
 tierline stats [DIR] --log ships.jsonl --since 2026-12-01            # releases, deploys and landing speed
+tierline flaky --since 2026-12-01 --json                            # hook failures followed by a same-tree pass
 tierline agent-help                    # one page for agents: commands, exit codes, JSON shapes
 ```
 
@@ -176,8 +177,15 @@ cargo = ["cargo-test"]
 
 The answer of `select` then has `"narrowed":[{"id":"cargo-test","args":["--package","app","--package","core"]}]`: the
 changed members and every member that depends on them by `path`, read from the `Cargo.toml` files (no
-`cargo metadata`, no network). `command` and `tierline run` still run the whole hook; to run less, call the hook's cargo
-command yourself with `args` in place of `--workspace`. A hook is not listed there, and stays whole, when a changed path
+`cargo metadata`, no network). `tierline run --base` gives the hook the `args` in `TIERLINE_PACKAGES` (unset for a
+whole run), so its entry has to read it:
+
+```yaml
+entry: sh -c 'cargo test --locked ${TIERLINE_PACKAGES:---workspace}'
+```
+
+A narrowed hook counts as deferred in the record, so its pass is never carried as a full one. `command` of `select`
+runs the whole hook. A hook is not listed in `narrowed`, and stays whole, when a changed path
 is not inside a member (the root `Cargo.toml` and `Cargo.lock` included), is a build script or a symlink, or when the
 workspace cannot be read (`[patch]`, `[replace]`, `**` in `members`). A path that a zone of the hook calls `safe` is
 left out. A crate that reads another crate's files without depending on it (`include_str!`) is not seen: keep a full
@@ -335,6 +343,11 @@ old commit; the tree match still finds it when the tree did not change.
 `hooks.jsonl` is one line per hook, `{"id":"clippy","result":"pass","s":41.2}` (`pass`, `fail` or `skipped`).
 The record keeps them as `hooks`; `record check` ignores them, and `shard --times-from-records N` uses the median of
 the last N passes of each hook. Version 0.4.0 and older read such a record and drop the list.
+
+`tierline flaky [--since YYYY-MM-DD] [--json]` reports each hook that failed and later passed on the same tree.
+It reads local notes across tiers and exits 0 even when it finds flakes. The optional start date includes runs
+from midnight UTC. Each hook's `count` is the number of distinct `trees`. Its `lost_s` sums the recorded seconds
+of all failed attempts before a strictly later pass on those trees. Untimed failures still count.
 
 `proof --records` takes the timed runs of `time` from these records, and adds the condition `deferred`: the newest
 commit of the default branch with a green full run (a pass of `landing`, `nightly` or `release` with nothing deferred)

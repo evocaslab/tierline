@@ -339,6 +339,7 @@ pub(crate) fn time(args: &TimeArgs) -> Result<ExitCode, Failure> {
         &args.caller,
         load_fair,
         &args.waits,
+        &[],
     )?;
     if let Some(path) = &args.result {
         write_result(path, name, &done, !args.caller.longs.is_empty());

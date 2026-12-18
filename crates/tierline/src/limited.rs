@@ -253,6 +253,7 @@ pub(crate) fn run(
     caller: &Caller,
     load_fair: bool,
     waits: &Waits,
+    variables: &[(&str, Option<String>)],
 ) -> Result<Done, Failure> {
     let Some((program, rest)) = argv.split_first() else {
         return Err(Failure::usage("no command after `--`"));
@@ -262,6 +263,12 @@ pub(crate) fn run(
     let mut warned = false;
     let mut command: Command = platform::command(program, rest)?;
     let mut tail = capture(&mut command, caller)?;
+    for (name, value) in variables {
+        match value {
+            Some(value) => command.env(name, value),
+            None => command.env_remove(name),
+        };
+    }
     let started = Instant::now();
     let mut child = command.spawn().map_err(|error| Failure {
         message: format!("{program}: {error}"),

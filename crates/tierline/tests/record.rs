@@ -76,6 +76,32 @@ fn note(repo: &Fixture, tier: &str, result: &str, age: i64, deferred: &str) {
 }
 
 #[test]
+fn flaky_reports_a_same_tree_retry_and_exits_zero() {
+    let repo = repo();
+    let tree = repo.git_out(&["rev-parse", "HEAD:"]);
+    for (age, result) in [(20, "fail"), (10, "pass")] {
+        let line = format!(
+            r#"{{"schema":"tier-record/1","tree":"{tree}","tier":"landing","result":"{result}","ts":"{}","deferred":[],"hooks":[{{"id":"lint","result":"{result}","s":2.5}}]}}"#,
+            iso(now() - age)
+        );
+        repo.git(&["notes", "--ref", NOTES, "append", "-m", &line, "HEAD"]);
+    }
+    let done = run(&repo, &["flaky", "--json"]);
+    assert_eq!(done.status.code(), Some(0), "{done:?}");
+    let answer: Value = serde_json::from_slice(&done.stdout).unwrap();
+    assert_eq!(
+        answer,
+        json!({"schema_version": 1, "hooks": [{"hook": "lint", "trees": [tree], "count": 1, "lost_s": 2.5}]})
+    );
+    assert_eq!(
+        lines(&run(&repo, &["flaky"]).stdout),
+        vec![format!("lint: count=1 lost_s=2.5 trees={tree}")]
+    );
+    let later = run(&repo, &["flaky", "--since", "2099-01-01"]);
+    assert_eq!(lines(&later.stdout), vec!["No flaky hooks found."]);
+}
+
+#[test]
 fn a_declared_periodic_tier_is_recorded_and_an_unknown_name_is_refused() {
     let repo = repo();
     let args = ["record", "add", "--tier", "weekly", "--result", "pass"];

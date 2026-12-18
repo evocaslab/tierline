@@ -190,6 +190,27 @@ fn a_base_defers_what_the_changes_do_not_need_and_a_dry_run_runs_nothing() {
 }
 
 #[test]
+fn a_narrowed_hook_gets_its_packages_and_its_pass_is_not_carried_as_full() {
+    let repo = Repo::new(&["a"], "[select.narrow]\ncargo = [\"a\"]\n");
+    let prek = "#!/bin/sh\necho \"got:$TIERLINE_PACKAGES\" >>\"$CALLS\"\n";
+    std::fs::write(repo.outside().join("bin").join("prek"), prek).unwrap();
+    repo.repo
+        .write("Cargo.toml", "[workspace]\nmembers = [\"a\", \"b\"]\n");
+    repo.repo.write("a/Cargo.toml", "[package]\nname = \"a\"\n");
+    repo.repo.write("b/Cargo.toml", "[package]\nname = \"b\"\n");
+    repo.repo.commit("workspace", "2030-01-02T00:00:00Z");
+    repo.repo.git(&["checkout", "-qb", "work"]);
+    repo.repo.write("a/x.rs", "x\n");
+    repo.repo.commit("work", "2030-01-03T00:00:00Z");
+
+    assert_eq!(code(&repo.run(&["--base", "main"])), 0);
+    assert_eq!(repo.calls(), ["got:--package a"]);
+    assert_eq!(repo.note()["deferred"], json!(["a"]));
+    assert_eq!(code(&repo.run(&[])), 0);
+    assert_eq!(repo.calls(), ["got:"]);
+}
+
+#[test]
 fn changes_in_the_work_tree_are_run_and_not_recorded_and_a_skip_variable_is_refused() {
     let repo = Repo::new(&["a"], "");
     repo.repo.write("loose.txt", "x\n");

@@ -12,6 +12,9 @@ use crate::shard::{self, Times};
 /// The stages of a whole gate: a run that leaves out one of their hooks defers it.
 pub const GATE_STAGES: [&str; 2] = ["pre-commit", "pre-push"];
 
+/// The variable that gives a narrowed hook its `--package` arguments, separated by spaces.
+pub const PACKAGES_VARIABLE: &str = "TIERLINE_PACKAGES";
+
 /// One call of the hook runner.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Step {
@@ -21,6 +24,9 @@ pub struct Step {
     pub stage: String,
     /// The argument vector.
     pub command: Vec<String>,
+    /// The `--package` arguments of a narrowed hook, given in [`PACKAGES_VARIABLE`]; empty for a whole run.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub packages: Vec<String>,
 }
 
 impl Plan {
@@ -39,7 +45,7 @@ impl Plan {
 pub struct Plan {
     /// The calls, stage by stage in the asked order, the hooks of a stage in config order.
     pub steps: Vec<Step>,
-    /// The hooks of the gate that no step runs; `None` when that cannot be told.
+    /// The hooks of the gate that no step runs, or runs only in part; `None` when that cannot be told.
     pub deferred: Option<Vec<String>>,
 }
 
@@ -75,6 +81,11 @@ pub fn plan(
                             hook: Some(hook.id.clone()),
                             stage: stage.to_owned(),
                             command,
+                            packages: selection
+                                .narrowed
+                                .iter()
+                                .find(|narrowed| narrowed.id == hook.id)
+                                .map_or_else(Vec::new, |narrowed| narrowed.args.clone()),
                         }),
                 );
             }
@@ -84,9 +95,9 @@ pub fn plan(
         all.into_iter()
             .map(|hook| hook.id)
             .filter(|id| {
-                !steps
-                    .iter()
-                    .any(|step| step.hook.as_deref() == Some(id.as_str()))
+                !steps.iter().any(|step| {
+                    step.hook.as_deref() == Some(id.as_str()) && step.packages.is_empty()
+                })
             })
             .collect()
     });
@@ -108,6 +119,7 @@ fn whole_stages(selection: &Selection, stages: &[&str]) -> Plan {
                 hook: None,
                 stage: stage.to_owned(),
                 command: command.clone(),
+                packages: Vec::new(),
             }
         })
         .collect();
@@ -204,7 +216,42 @@ pub fn lanes(
 mod tests {
     use super::{GATE_STAGES, plan};
     use crate::flow::Zones;
-    use crate::select::{Change, Request, Runner, select};
+    use crate::select::{Change, Manifest, Request, Runner, select};
+
+    #[test]
+    fn a_narrowed_hook_gets_its_packages_and_counts_as_deferred() {
+        let config =
+            "repos:\n-   repo: local\n    hooks:\n    -   id: test\n        always_run: true\n";
+        let manifest = |path: &str, text: &str| Manifest {
+            path: path.to_owned(),
+            text: text.to_owned(),
+        };
+        let manifests = [
+            manifest("Cargo.toml", "[workspace]\nmembers = [\"a\", \"b\"]\n"),
+            manifest("a/Cargo.toml", "[package]\nname = \"a\"\n"),
+            manifest("b/Cargo.toml", "[package]\nname = \"b\"\n"),
+        ];
+        let zones = Zones::default();
+        let narrow = ["test".to_owned()];
+        let selection = select(&Request {
+            config: Some(config),
+            files: &[],
+            changes: &[Change::file("b/src/lib.rs")],
+            full: None,
+            full_on: &[],
+            zones: &zones,
+            narrow: &narrow,
+            manifests: &manifests,
+            stages: &GATE_STAGES,
+            runner: Runner::Prek,
+        });
+        let plan = plan(&selection, Some(config), &[], &GATE_STAGES, Runner::Prek);
+        assert_eq!(
+            plan.steps.first().map(|step| step.packages.join(" ")),
+            Some("--package b".to_owned())
+        );
+        assert_eq!(plan.deferred, Some(vec!["test".to_owned()]));
+    }
 
     const CONFIG: &str = "repos:\n-   repo: local\n    hooks:\n    -   id: a\n        files: ^a/\n    -   id: b\n        files: ^b/\n    -   id: late\n        stages: [pre-push]\n        always_run: true\n";
 
