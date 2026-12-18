@@ -4,10 +4,10 @@
 # Usage: scripts/release/proof.sh
 # Fetches refs/notes/tierline from origin and the scheduled nightly runs with `gh` (GH_TOKEN with `actions: read`),
 # prints every condition and exits 1 unless each required one is `ok`. Not required: `t0` (the hook of a developer's
-# clone), `time` (commit runs are recorded only there) and `release` (it looks for a recipe named `release`).
+# clone) and `time` (commit runs are recorded only there).
 set -euo pipefail
 
-required=(t2 t4 model deferred periodic)
+required=(t2 t4 release model deferred periodic)
 
 cd "$(git rev-parse --show-toplevel)"
 git fetch --quiet origin +refs/notes/tierline:refs/notes/tierline

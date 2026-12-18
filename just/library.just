@@ -21,4 +21,5 @@ dev-wheel:
 [metadata('manual')]
 [positional-arguments]
 release-cut *args:
+    just q-passed
     scripts/release/release.sh "$@"

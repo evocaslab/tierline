@@ -21,9 +21,9 @@ rule is `unknown` there.
 
 The `nightly` workflow runs `just q-nightly`: the full gate, whose result it records as tier `nightly` in the
 `refs/notes/tierline` notes and pushes. The release workflow runs `scripts/release/proof.sh`: `tierline proof
---records`, and a tag is refused unless `t2`, `t4`, `model`, `deferred` and `periodic` are `ok`. Its other conditions
-are printed and not judged: `t0` is the hook of a developer's clone, `time` needs commit runs that are only recorded
-there, and `release` looks for a recipe named `release` while this repo's is `release-cut`. Before a first release
+--records`, and a tag is refused unless `t2`, `t4`, `release`, `model`, `deferred` and `periodic` are `ok`. Its other
+conditions are printed and not judged: `t0` is the hook of a developer's clone and `time` needs commit runs that are
+only recorded there. Before a first release
 (or after a failed night) run the gate again with `just q-nightly` or wait for the next scheduled run.
 
 A release is a `v*` tag cut by `just release-cut` ([RELEASING](RELEASING.md)). A refusal at commit or landing is fixed

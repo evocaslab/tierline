@@ -95,7 +95,7 @@ repository with tier records. Each is `ok`, `fail` or `unknown`, and `unknown` i
 | `t0` | commit-stage hooks are configured; the installed pre-commit hook is executable and runs `hook-impl` |
 | `t2` | `just q-check` exists |
 | `t4` | every daily workflow named "nightly" has a green scheduled run no older than 36 hours (`--nightly-runs`) |
-| `release` | `just release` runs the gate before anything else, or there is no release recipe and no release tag |
+| `release` | `just release` (or `release-cut`) runs the gate before anything else, or there is no such recipe and no release tag |
 | `model` | `AGENTS.md` links a `dev-flow.md` page of the repository that exists, and `docs/architecture/dev-flow/atlas.yaml` exists |
 | `time` | commit and landing each have 5 or more runs in 7 days, within budget, and no row is unreadable (`--runs` or `--records`) |
 | `deferred` | every commit of the default branch since the last green full run is at most 36 hours old (`--records`) |
@@ -106,7 +106,7 @@ The readings of scripts are narrow on purpose; what they cannot follow is not `o
 - `t0`: the folder is the top of its clone. The hook is the shim of `prek` (its last command is `hook-impl`) or the
   template of `pre-commit`, with no `exit 0` in it.
 - `release`: the gate is `just q-check`, `just q-gate-cached`, `just q-passed` or `gate*.sh passed`. It is the first
-  dependency of the `release` recipe, or its first command, or the first command of the script the recipe runs first.
+  dependency of the `release` (or `release-cut`) recipe, or its first command, or the first command of the script the recipe runs first.
   Only comments, `set`, plain variable assignments and `cd` may stand before it. In a script, `set -e` must be on
   before the call. The call may end in `|| exit` with a status from 1 to 255 or `$?`, and nothing else.
 - `release` without a recipe: a shallow clone, or one set not to fetch tags, is `unknown`.
