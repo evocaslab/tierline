@@ -332,3 +332,48 @@ fn proof_times_the_runs_of_the_records() {
         "{none:#?}"
     );
 }
+
+#[test]
+fn hook_results_are_recorded_and_feed_the_shard_times() {
+    let repo = repo();
+    repo.write(
+        ".pre-commit-config.yaml",
+        "repos:\n  - repo: local\n    hooks:\n      - {id: a, name: a, language: system, entry: x}\n",
+    );
+    repo.commit("hooks", "2030-01-02T00:00:00Z");
+    for (seconds, result) in [(1, "pass"), (9, "pass"), (500, "fail"), (5, "pass")] {
+        repo.write(
+            ".git/hooks.jsonl",
+            &format!("{{\"id\":\"a\",\"result\":\"{result}\",\"s\":{seconds}}}\n"),
+        );
+        let added = add(
+            &repo,
+            &[&PASS[..], &["--hooks", ".git/hooks.jsonl"]].concat(),
+        );
+        assert_eq!(added["hooks"][0]["result"], result);
+    }
+    let done = run(
+        &repo,
+        &[
+            "shard",
+            "--times-from-records",
+            "20",
+            "--cores",
+            "2",
+            "--shards",
+            "1",
+        ],
+    );
+    let out = String::from_utf8_lossy(&done.stdout);
+    // the median of the passes 1, 9 and 5; the failed 500 does not count
+    assert!(out.contains("\"predicted_s\":5.0"), "{done:?}");
+
+    repo.write(".git/bad.jsonl", "{\"id\":\"a\",\"result\":\"ok\"}\n");
+    let args = [
+        &["record", "add"],
+        &PASS[..],
+        &["--hooks", ".git/bad.jsonl"],
+    ]
+    .concat();
+    assert_eq!(run(&repo, &args).status.code(), Some(2));
+}

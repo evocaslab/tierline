@@ -195,6 +195,7 @@ you measured. It runs no hook. `FILE` of `--times` is JSON lines, one per hook i
 ```bash
 tierline shard --times times.jsonl --budget 420 --cores 16   # the fewest shards that meet 420 s
 tierline shard --times times.jsonl --shards 3 --cores 16     # 3 shards; add --budget to judge them
+tierline shard --times-from-records 20 --shards 3 --cores 16   # times from the tier records, no FILE
 tierline shard --times times.jsonl --shards 3 --cores 16 --deferred docs links   # without what `select` skipped
 ```
 
@@ -225,6 +226,7 @@ on another. Records are JSON lines (`tier-record/1`) in the notes of `refs/notes
 
 ```bash
 tierline record add --tier landing --result pass --run-s 312.5 --deferred docs   # HEAD; prints the line
+tierline record add --tier landing --result pass --hooks hooks.jsonl             # with each hook's result
 tierline record check HEAD --tier landing                  # one JSON object; exit 0 only for a proven full pass
 tierline record check HEAD --tier landing --allow-deferred # a selective pass is enough
 ```
@@ -253,6 +255,10 @@ The fetch fails while the remote has no records: push first. What counts as proo
 
 The records are not signed: whoever can push the notes ref can write a pass. A rebase or an amend leaves a note on the
 old commit; the tree match still finds it when the tree did not change.
+
+`hooks.jsonl` is one line per hook, `{"id":"clippy","result":"pass","s":41.2}` (`pass`, `fail` or `skipped`).
+The record keeps them as `hooks`; `record check` ignores them, and `shard --times-from-records N` uses the median of
+the last N passes of each hook. Version 0.4.0 and older read such a record and drop the list.
 
 `proof --records` takes the timed runs of `time` from these records, and adds the condition `deferred`: the newest
 commit of the default branch with a green full run (a pass of `landing`, `nightly` or `release` with nothing deferred)
