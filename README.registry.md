@@ -48,7 +48,7 @@ repos:
         name: dev-flow
         language: python
         entry: tierline check
-        additional_dependencies: ["evocaslab-tierline==0.4.0"]
+        additional_dependencies: ["evocaslab-tierline==0.5.0"]
         pass_filenames: false
 ```
 
@@ -206,7 +206,7 @@ covers = "all"         # or a list of hook ids
 `record add --tier weekly` records its runs, and `proof --records` fails when a tier that blocks something has no pass
 on the default branch within `max-age`, or its newest record there is a failure.
 
-Version 0.3.3 and older refuse a `dev-flow.toml` with `[select]`; 0.4.0 takes only `full-on` (`narrow` and zones need a later release). The manifest of a remote hook is not read (no
+Version 0.3.3 and older refuse a `dev-flow.toml` with `[select]`; 0.4.0 takes only `full-on` (`narrow` and zones need 0.5.0 or newer). The manifest of a remote hook is not read (no
 network): set `stages` in the config for a hook that does not belong to every stage. A hook that reads files outside
 its `files` needs a `full-on` entry or a wider pattern, and a periodic full run catches what slips through.
 
