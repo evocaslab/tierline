@@ -7,7 +7,9 @@ use std::num::{NonZeroU32, NonZeroUsize};
 
 use serde::{Deserialize, Serialize};
 
+use crate::record::{HookResult, Record};
 use crate::select::{self, Runner, Staged};
+use crate::time::timestamp;
 
 /// The largest time a row may state; sums of such times stay finite.
 const MAX_SECONDS: f64 = 1e9;
@@ -58,6 +60,35 @@ pub fn read_times(text: &str) -> Result<Times, String> {
         time.cores = time.cores.max(cores);
     }
     Ok(times)
+}
+
+/// The times of the hooks by the records: the median of the last `last` passes of each, one core each.
+#[must_use]
+pub fn times_from_records(records: &[Record], last: NonZeroUsize) -> Times {
+    let mut ordered: Vec<&Record> = records.iter().collect();
+    ordered.sort_by_key(|record| std::cmp::Reverse(timestamp(&record.ts)));
+    let mut runs: HashMap<&str, Vec<f64>> = HashMap::new();
+    for hook in ordered
+        .iter()
+        .flat_map(|record| record.hooks.iter().flatten())
+    {
+        let seconds = hook.s.filter(|s| (0.0..=MAX_SECONDS).contains(s));
+        if let (HookResult::Pass, Some(s)) = (hook.result, seconds) {
+            let found = runs.entry(&hook.id).or_default();
+            if found.len() < last.get() {
+                found.push(s);
+            }
+        }
+    }
+    runs.into_iter()
+        .filter_map(|(id, mut found)| {
+            found.sort_by(f64::total_cmp);
+            // the upper median: a plan must not look faster than the runs were
+            let s = found.get(found.len() / 2).copied()?;
+            let cores = NonZeroU32::MIN;
+            Some((id.to_owned(), Time { s, cores }))
+        })
+        .collect()
 }
 
 /// What a plan is made from.

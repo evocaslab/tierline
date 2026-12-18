@@ -6,7 +6,7 @@ use std::process::ExitCode;
 use clap::{Args, Subcommand};
 use serde::Serialize;
 use tierline_core::check::Checkout as _;
-use tierline_core::record::{self, DEFAULT_REF, Record, Standing, TIERS};
+use tierline_core::record::{self, DEFAULT_REF, HookRun, Record, Standing, TIERS};
 use tierline_core::time;
 
 use crate::checkout::Disk;
@@ -56,6 +56,9 @@ pub(crate) struct AddArgs {
     /// How many hooks ran.
     #[arg(long)]
     ran: Option<u64>,
+    /// JSON lines {"id","result","s"}: what each hook did (pass, fail or skipped).
+    #[arg(long, value_name = "FILE")]
+    hooks: Option<PathBuf>,
     /// A name for this machine; none is written without it. A pushed note is as public as the remote.
     #[arg(long)]
     machine: Option<String>,
@@ -176,6 +179,26 @@ fn known_tier(disk: &Disk, tier: &str) -> Result<(), Failure> {
     )))
 }
 
+fn hook_runs(path: &Path) -> Result<Vec<HookRun>, Failure> {
+    let at = path.display();
+    let text =
+        std::fs::read_to_string(path).map_err(|error| Failure::usage(format!("{at}: {error}")))?;
+    (1_usize..)
+        .zip(text.lines())
+        .filter(|(_, line)| !line.trim().is_empty())
+        .map(|(number, line)| {
+            serde_json::from_str::<HookRun>(line)
+                .ok()
+                .filter(|run| run.s.is_none_or(|s| (0.0..=1e9).contains(&s)))
+                .ok_or_else(|| {
+                    Failure::usage(format!(
+                        "{at}: line {number}: not {{\"id\":\"ID\",\"result\":\"pass|fail|skipped\",\"s\":SECONDS}}"
+                    ))
+                })
+        })
+        .collect()
+}
+
 fn add(args: &AddArgs) -> Result<ExitCode, Failure> {
     let disk = disk(&args.place.dir)?;
     known_tier(&disk, &args.tier)?;
@@ -198,6 +221,7 @@ fn add(args: &AddArgs) -> Result<ExitCode, Failure> {
             });
         }
     }
+    let hooks = args.hooks.as_deref().map(hook_runs).transpose()?;
     let record = Record {
         schema: record::SCHEMA.to_owned(),
         commit: commit.clone(),
@@ -210,6 +234,7 @@ fn add(args: &AddArgs) -> Result<ExitCode, Failure> {
         machine: args.machine.clone(),
         deferred: Some(args.deferred.clone()),
         ran: args.ran,
+        hooks,
     };
     let line = serde_json::to_string(&record).map_err(|error| Failure::usage(error.to_string()))?;
     let notes = format!("--ref={}", args.place.notes);
