@@ -177,6 +177,64 @@ fn no_merge_base_runs_everything() {
     );
 }
 
+/// The repo of [`repo`] with a zone of the `docs` hook on the base branch.
+fn zoned(mode: &str) -> Fixture {
+    let repo = repo();
+    repo.git(&["switch", "-q", "main"]);
+    repo.write(
+        "dev-flow.toml",
+        &format!(
+            "kind = \"tool\"\n[select]\n{mode}[select.zones.docs]\nneeds = [\"^docs/guide/\"]\nsafe = [\"^docs/\"]\n"
+        ),
+    );
+    repo.commit("zones", "2030-01-01T01:00:00Z");
+    repo.git(&["switch", "-q", "-C", "work"]);
+    repo
+}
+
+#[test]
+fn a_zone_only_reports_a_skip_until_the_file_enforces_it() {
+    for (mode, more) in [("", &[][..]), ("mode = \"enforce\"\n", &["--shadow"])] {
+        let repo = zoned(mode);
+        repo.write("docs/a.md", "new\n");
+        commit(&repo);
+        let answer = select(&repo, more);
+        assert_eq!(answer["would_skip"], json!(["docs"]));
+        assert_eq!(ids(&answer, "selected"), ["docs", "always"]);
+        assert_eq!(
+            answer["command"],
+            json!([["prek", "run", "--all-files", "docs", "always"]])
+        );
+    }
+}
+
+#[test]
+fn an_enforced_zone_skips_the_hook() {
+    let repo = zoned("mode = \"enforce\"\n");
+    repo.write("docs/a.md", "new\n");
+    commit(&repo);
+    let answer = select(&repo, &[]);
+    assert_eq!(answer["would_skip"], Value::Null);
+    assert_eq!(ids(&answer, "selected"), ["always"]);
+    assert_eq!(ids(&answer, "skipped"), ["py", "docs", "push"]);
+    assert_eq!(
+        answer["command"],
+        json!([["prek", "run", "--all-files", "always"]])
+    );
+}
+
+#[test]
+fn a_zone_never_skips_for_an_unmapped_or_needed_path() {
+    for path in ["notes.txt", "docs/guide/a.md"] {
+        let repo = zoned("mode = \"enforce\"\n");
+        repo.write("docs/a.md", "new\n");
+        repo.write(path, "new\n");
+        commit(&repo);
+        let answer = select(&repo, &[]);
+        assert_eq!(ids(&answer, "selected"), ["docs", "always"], "{path}");
+    }
+}
+
 #[test]
 fn wrong_usage_exits_2() {
     let repo = repo();

@@ -10,7 +10,7 @@ use tierline_core::record::{self, DEFAULT_REF, Record, Standing, TIERS};
 use tierline_core::time;
 
 use crate::checkout::Disk;
-use crate::commands::{Failure, SCHEMA_VERSION};
+use crate::commands::{Failure, SCHEMA_VERSION, flow_of};
 use crate::output;
 use crate::report::{folder, json_line, now};
 
@@ -38,8 +38,8 @@ pub(crate) struct Place {
 
 #[derive(Debug, Args)]
 pub(crate) struct AddArgs {
-    /// The tier that ran.
-    #[arg(long, value_parser = TIERS)]
+    /// The tier that ran: a built-in one or a `[periodic.<name>]` of dev-flow.toml.
+    #[arg(long)]
     tier: String,
     /// How it ended.
     #[arg(long, value_parser = ["pass", "fail"])]
@@ -68,7 +68,7 @@ pub(crate) struct CheckArgs {
     /// The commit to ask about.
     commit: String,
     /// The tier whose pass is asked for.
-    #[arg(long, value_parser = TIERS)]
+    #[arg(long)]
     tier: String,
     /// Accept a selective pass, one with deferred hooks.
     #[arg(long)]
@@ -165,8 +165,20 @@ pub(crate) fn lines(disk: &Disk, notes: &str) -> Result<Option<String>, Failure>
     }
 }
 
+/// A built-in tier, or a periodic one the repo declares.
+fn known_tier(disk: &Disk, tier: &str) -> Result<(), Failure> {
+    if TIERS.contains(&tier) || flow_of(&disk.root)?.periodic.contains_key(tier) {
+        return Ok(());
+    }
+    Err(Failure::usage(format!(
+        "unknown tier {tier}: use one of {} or a [periodic.<name>] of dev-flow.toml",
+        TIERS.join(", ")
+    )))
+}
+
 fn add(args: &AddArgs) -> Result<ExitCode, Failure> {
     let disk = disk(&args.place.dir)?;
+    known_tier(&disk, &args.tier)?;
     let commit = object(&disk, &args.commit, "commit")?;
     let tree = object(&disk, &commit, "tree")?;
     // A gate reads the work tree: with changes in it, a pass is not about the commit.
@@ -229,6 +241,7 @@ struct Answer<'a> {
 
 fn check(args: &CheckArgs) -> Result<ExitCode, Failure> {
     let disk = disk(&args.place.dir)?;
+    known_tier(&disk, &args.tier)?;
     let commit = object(&disk, &args.commit, "commit")?;
     let tree = object(&disk, &commit, "tree")?;
     let text = lines(&disk, &args.place.notes)?;

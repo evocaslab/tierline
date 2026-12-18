@@ -17,7 +17,9 @@ use crate::time::{DAY, day_of, timestamp};
 use crate::{budget, yaml};
 
 /// The conditions, in the order they are printed; `deferred` only for a repo with tier records.
-pub const CONDITIONS: [&str; 7] = ["t0", "t2", "t4", "release", "model", "time", "deferred"];
+pub const CONDITIONS: [&str; 8] = [
+    "t0", "t2", "t4", "release", "model", "time", "deferred", "periodic",
+];
 
 /// A green nightly older than this is not proof: one missed night is tolerated.
 const NIGHTLY_MAX_AGE: i64 = 36 * 3600;
@@ -109,6 +111,7 @@ pub fn prove(checkout: &dyn Checkout, evidence: &Evidence) -> Vec<Finding> {
         time(&repo, evidence),
     ];
     findings.extend(deferred(&evidence.records, evidence.now));
+    findings.extend(periodic(&repo, &evidence.records, evidence.now));
     findings
 }
 
@@ -164,6 +167,79 @@ fn deferred(records: &Ledger, now: i64) -> Option<Finding> {
     Some(Finding::unknown(
         RULE,
         "no commit of the default branch has a green full run",
+    ))
+}
+
+/// Each periodic tier that blocks something has a pass no older than its `max-age`, and the newest record of it on
+/// the default branch is not red. `None` when no tier blocks.
+fn periodic(repo: &Repo<'_>, records: &Ledger, now: i64) -> Option<Finding> {
+    const RULE: &str = "periodic";
+    let Some(Ok(flow)) = &repo.flow else {
+        return None;
+    };
+    let mut tiers = flow
+        .periodic
+        .iter()
+        .filter(|(_, tier)| tier.blocks != "nothing")
+        .peekable();
+    tiers.peek()?;
+    let (lines, history) = match records {
+        Ledger::Read {
+            lines: Some(lines),
+            history: Some(history),
+            ..
+        } => (lines, history),
+        Ledger::NotAsked => {
+            return Some(Finding::unknown(
+                RULE,
+                "there are tier records: pass --records",
+            ));
+        }
+        Ledger::Read { history: None, .. } => {
+            return Some(Finding::unknown(RULE, "the history cannot be read"));
+        }
+        Ledger::Read { lines: None, .. } | Ledger::Unused => {
+            return Some(Finding::unknown(RULE, "there are no tier records"));
+        }
+    };
+    let records = record::parse(lines).records;
+    let mut names = Vec::new();
+    for (name, tier) in tiers {
+        let own: Vec<_> = records
+            .iter()
+            .filter(|r| r.tier == *name)
+            .cloned()
+            .collect();
+        let newest = history.lines().find_map(|line| {
+            let mut fields = line.split(' ');
+            let (commit, tree) = (fields.next()?, fields.next()?);
+            match record::standing(&own, tree, &[name], now) {
+                Standing::Nothing => None,
+                Standing::Failed => Some(Err(commit.get(..12).unwrap_or(commit))),
+                Standing::Passed(run) => Some(Ok(timestamp(&run.ts))),
+            }
+        });
+        let why = match newest {
+            None => format!("periodic.{name} has no pass on the default branch"),
+            Some(Err(short)) => format!("periodic.{name} failed on {short}"),
+            Some(Ok(at)) => {
+                #[expect(
+                    clippy::cast_precision_loss,
+                    reason = "an age in seconds is far below 2^52"
+                )]
+                let age = at.map(|at| now.saturating_sub(at) as f64);
+                if age.is_some_and(|age| age <= tier.max_age_s) {
+                    names.push(name.as_str());
+                    continue;
+                }
+                format!("periodic.{name}: the last pass is older than its max-age")
+            }
+        };
+        return Some(Finding::fail(RULE, why));
+    }
+    Some(Finding::ok(
+        RULE,
+        format!("passed in time: {}", names.join(", ")),
     ))
 }
 
