@@ -85,6 +85,7 @@ tierline run --tier landing                            # run the gate hook by ho
 tierline record add --tier landing --result pass       # a tier record as a git note on HEAD
 tierline record check HEAD --tier landing              # exit 0 when the records prove a pass of the tree
 tierline record merge refs/notes/remotes/origin/tierline   # join the fetched records with the local ones
+tierline shadow                        # may the zones that only report be enforced; exit 1 until all may
 tierline budget landing                # the tier's time limit in seconds (dev-flow.toml over the defaults)
 tierline placement [--dir D] [--json]  # the [placement."<action>"] rows of dev-flow.toml, one line per action
 tierline offline                       # true or false: dev-flow.toml's offline

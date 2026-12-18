@@ -36,6 +36,7 @@
       <p id="toc-title">On this page</p>
       <ul>
         <li class="level-2"><a href="#run-only-the-hooks-a-change-needs">Run only the hooks a change needs</a></li>
+        <li class="level-3"><a href="#from-shadow-to-enforce">From shadow to enforce</a></li>
         <li class="level-2"><a href="#run-the-gate">Run the gate</a></li>
         <li class="level-2"><a href="#fail-first-order">Fail-first order</a></li>
         <li class="level-2"><a href="#hooks-that-must-not-run-side-by-side">Hooks that must not run side by side</a></li>
@@ -82,6 +83,19 @@ safe = [&quot;^docs/&quot;]
 <p>A zoned hook is skipped only when every changed path is named by some zone (<code>needs</code> or <code>safe</code>) and none matches the
 <code>needs</code> of a zone of that hook. An <code>always_run</code> hook, a symlink and a submodule are never skipped, and a full run
 ignores zones. <code>select --shadow</code> reports only, whatever the file says.</p>
+<h3 id="from-shadow-to-enforce">From shadow to enforce</h3>
+<p>A zone is enforced on evidence. While zones only report, <code>run --base</code> keeps in its record the name of the zone map and
+the hooks the map would have skipped; a caller with its own runner saves the answer of <code>select</code> and gives it to
+<code>record add --selection FILE</code>, with the results in <code>--hooks</code>. Then:</p>
+<pre tabindex="0"><code class="language-bash">tierline shadow                      # one line for the verdict and one per zoned hook; exit 1 until all are ready
+tierline shadow --days 14 --min-trees 20 --since 2026-12-18 --json
+</code></pre>
+<p>A hook is ready when no would-be skip of it failed, at least <code>--min-trees</code> distinct trees (10) passed it where the
+map would have skipped it, those runs cover <code>--days</code> days (7), and a <code>[periodic.&lt;name&gt;]</code> tier that blocks a release or
+a deploy covers it. A hook that was narrowed, skipped or not recorded proves nothing. A change of <code>full-on</code> or of a
+zone starts the evidence again; a change of <code>mode</code> does not. <code>check</code> refuses <code>mode = &quot;enforce&quot;</code> for a zoned hook that
+no such periodic tier covers. The verdict is only as good as the records, which are not signed: fetch and merge the
+records of the other machines first.</p>
 <p>A cargo hook can be <strong>narrowed</strong> to the workspace packages a change reaches; off unless its id is listed:</p>
 <pre tabindex="0"><code class="language-toml">[select.narrow]
 cargo = [&quot;cargo-test&quot;]

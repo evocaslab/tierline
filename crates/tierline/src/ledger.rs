@@ -5,10 +5,10 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Args, Subcommand};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tierline_core::check::Checkout as _;
 use tierline_core::order::Ranking;
-use tierline_core::record::{self, DEFAULT_REF, HookRun, Record, Standing, TIERS};
+use tierline_core::record::{self, DEFAULT_REF, HookRun, Record, Shadow, Standing, TIERS};
 use tierline_core::time;
 
 use crate::checkout::Disk;
@@ -61,6 +61,9 @@ pub(crate) struct AddArgs {
     /// JSON lines {"id","result","s"}: what each hook did (pass, fail or skipped).
     #[arg(long, value_name = "FILE")]
     hooks: Option<PathBuf>,
+    /// The saved answer of `select` for this commit: keeps what zones in shadow mode would have skipped.
+    #[arg(long, value_name = "FILE")]
+    selection: Option<PathBuf>,
     /// A name for this machine; none is written without it. A pushed note is as public as the remote.
     #[arg(long)]
     machine: Option<String>,
@@ -239,6 +242,34 @@ pub(crate) struct Entry<'a> {
     pub deferred: &'a [String],
     pub ran: Option<u64>,
     pub hooks: Option<Vec<HookRun>>,
+    pub shadow: Option<Shadow>,
+}
+
+/// What the answer of `tierline select` says about zones in shadow mode; its other fields are not read.
+#[derive(Deserialize)]
+struct SelectAnswer {
+    head: Option<String>,
+    zones_map: Option<String>,
+    #[serde(default)]
+    would_skip: Vec<String>,
+}
+
+/// The shadow evidence of a saved `select` answer, which has to be about `commit`; `None` when the zones gave none.
+fn shadow_of(path: &Path, commit: &str) -> Result<Option<Shadow>, Failure> {
+    let at = path.display();
+    let answer: SelectAnswer = std::fs::read_to_string(path)
+        .map_err(|error| error.to_string())
+        .and_then(|text| serde_json::from_str(&text).map_err(|error| error.to_string()))
+        .map_err(|error| Failure::usage(format!("{at}: {error}")))?;
+    if answer.head.as_deref() != Some(commit) {
+        return Err(Failure::usage(format!(
+            "{at}: the selection is not of commit {commit}"
+        )));
+    }
+    Ok(answer.zones_map.map(|map| Shadow {
+        map,
+        would_skip: answer.would_skip,
+    }))
 }
 
 /// Add the record to the commit's note; the line that was written.
@@ -256,6 +287,7 @@ pub(crate) fn append(disk: &Disk, notes: &str, entry: &Entry<'_>) -> Result<Stri
         deferred: Some(entry.deferred.to_vec()),
         ran: entry.ran,
         hooks: entry.hooks.clone(),
+        shadow: entry.shadow.clone(),
     };
     let line = serde_json::to_string(&record).map_err(|error| Failure::usage(error.to_string()))?;
     let notes = format!("--ref={notes}");
@@ -293,6 +325,12 @@ fn add(args: &AddArgs) -> Result<ExitCode, Failure> {
             deferred: &args.deferred,
             ran: args.ran,
             hooks: args.hooks.as_deref().map(hook_runs).transpose()?,
+            shadow: args
+                .selection
+                .as_deref()
+                .map(|path| shadow_of(path, &commit))
+                .transpose()?
+                .flatten(),
         },
     )?;
     output::line(&line);

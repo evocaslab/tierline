@@ -72,6 +72,10 @@ old commit; the tree match still finds it when the tree did not change.</p>
 <p><code>hooks.jsonl</code> is one line per hook, <code>{&quot;id&quot;:&quot;clippy&quot;,&quot;result&quot;:&quot;pass&quot;,&quot;s&quot;:41.2}</code> (<code>pass</code>, <code>fail</code> or <code>skipped</code>).
 The record keeps them as <code>hooks</code>; <code>record check</code> ignores them, and <code>shard --times-from-records N</code> uses the median of
 the last N passes of each hook. Version 0.4.0 and older read such a record and drop the list.</p>
+<p>A record of a run whose zones only report also has
+<code>&quot;shadow&quot;:{&quot;map&quot;:&quot;&lt;16 hex&gt;&quot;,&quot;would_skip&quot;:[&quot;docs&quot;]}</code>: <code>run --base</code> writes it, and so does <code>record add --selection FILE</code>
+with the saved answer of <code>select</code> for that commit. <a href="gate.html#from-shadow-to-enforce"><code>tierline shadow</code></a> reads it.
+Version 0.5.0 and older read such a record and ignore it.</p>
 <p><code>tierline flaky [--since YYYY-MM-DD] [--json]</code> reports each hook that failed and later passed on the same tree.
 It reads local notes across tiers and exits 0 even when it finds flakes. The optional start date includes runs
 from midnight UTC. Each hook's <code>count</code> is the number of distinct <code>trees</code>. Its <code>lost_s</code> sums the recorded seconds

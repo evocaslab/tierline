@@ -13,7 +13,7 @@ use clap::Args;
 use serde::Serialize;
 use tierline_core::budget;
 use tierline_core::check::Checkout as _;
-use tierline_core::record::{self, DEFAULT_REF, HookResult, HookRun, Standing};
+use tierline_core::record::{self, DEFAULT_REF, HookResult, HookRun, Shadow, Standing};
 use tierline_core::run::{Lane, PACKAGES_VARIABLE, Plan, Sharding, Step, lanes, plan};
 use tierline_core::select::{Mode, Selection};
 use tierline_core::shard::times_from_records;
@@ -508,7 +508,7 @@ fn keep(
     disk: &Disk,
     args: &RunArgs,
     before: &Before,
-    deferred: Option<&[String]>,
+    (deferred, shadow): (Option<&[String]>, Option<Shadow>),
     ran: &Ran,
     run_s: f64,
 ) -> Result<bool, Failure> {
@@ -537,6 +537,7 @@ fn keep(
             deferred,
             ran: Some(ran.count),
             hooks: (!ran.hooks.is_empty()).then(|| ran.hooks.clone()),
+            shadow,
         },
     )?;
     Ok(true)
@@ -581,13 +582,18 @@ pub(crate) fn run(args: &RunArgs) -> Result<ExitCode, Failure> {
         || vec![plan.steps.as_slice()],
         |shards| shards.iter().map(|lane| lane.steps.as_slice()).collect(),
     );
+    let shadow = select::shadow_map(&file, &chosen.selection).map(|map| Shadow {
+        map,
+        would_skip: chosen.selection.would_skip.clone(),
+    });
     let ran = execute_all(&disk, args, &order, file.locks)?;
     // a run that waits for its turn is not slow
     let run_s = (started.elapsed().as_secs_f64() - ran.waited_s).max(0.0);
     if let Some(path) = &args.hooks_log {
         hooks_log(path, &ran.hooks)?;
     }
-    let recorded = keep(&disk, args, &before, plan.deferred.as_deref(), &ran, run_s)?;
+    let left = (plan.deferred.as_deref(), shadow);
+    let recorded = keep(&disk, args, &before, left, &ran, run_s)?;
     let (outcome, word, code) = if ran.stopped {
         (Outcome::Stopped, "stopped", STOPPED)
     } else if ran.failed.is_empty() {

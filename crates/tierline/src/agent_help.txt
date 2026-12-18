@@ -36,7 +36,8 @@ Commands
       [run.locks] group waits for any other run of the repo (all worktrees) that holds it. `select` takes
       --order fail-first too and then prints one command per hook.
   tierline record add --tier TIER --result pass|fail [--commit REF] [--deferred ID...] [--run-s S] [--ran N]
-                      [--machine NAME] [--hooks FILE] [--dir DIR] [--ref REF]
+                      [--machine NAME] [--hooks FILE] [--selection FILE] [--dir DIR] [--ref REF]
+      --selection: the `select` answer of this commit, kept as `shadow` (`run --base` does it itself).
       Append one tier-record/1 line to the note of the commit (default HEAD) and print it. TIER: commit, push,
       landing, after-merge, nightly, release, or a [periodic.<name>] of dev-flow.toml. --deferred: the hooks a selective run skipped; without it the record
       claims the whole gate. A pass of HEAD with changes in the work tree is refused (exit 1).
@@ -51,6 +52,10 @@ Commands
       git fetch origin +refs/notes/tierline:refs/notes/remotes/origin/tierline
       tierline record merge refs/notes/remotes/origin/tierline
       git push origin refs/notes/tierline
+  tierline shadow [DIR] [--days N] [--min-trees N] [--since YYYY-MM-DD] [--ref REF] [--json]
+      May the zones be enforced? Per hook, from the `shadow` of records of the current map: no would-be skip
+      failed, 10 passed trees over 7 days, a [periodic.<name>] that blocks release or deploy covers it (`check`
+      asks for that under mode = "enforce"). Exit 1 unless every zoned hook is ready.
   tierline budget TIER [--dir DIR] [--json]
       The time limit of a tier in seconds. TIER: commit (T0), landing (T2), release or nightly.
   tierline placement [--dir DIR] [--json]
@@ -104,6 +109,8 @@ JSON (--json on check, budget, placement, offline, prepare, proof and stats; bac
          "skipped":["docs"],"command":[["prek","run","--all-files","ruff","x"]]}
          base is the merge base. mode is selective or full; unknown hooks run too. Run every argument vector of
          command in order, each must pass; an empty command means nothing has to run.
+         "zones_map":"<16 hex>" is added when zones only report and the diff was judged.
+  shadow: {"schema_version":1,"evidence":{"map","runs","days","ready","hooks":[{"hook","passed","missed":["<tree>"],"unproven","saved_s","backed","why":[]}]}}
   shard: {"schema_version":1,"budget_s":420.0,"cores":16,"makespan_s":388.0,"within_budget":true,
          "shards":[{"hooks":["clippy","ruff"],"predicted_s":388.0,"command":[["prek","run","--all-files",
          "clippy","ruff"]]}],"unmeasured":[]}
@@ -137,5 +144,5 @@ check-result/1 (check --format ommascore): one object per rule and line:
 Environment
   TIERLINE_ATLAS_BIN names the atlas binary; empty means none.
 
-check, select, shard, budget, backlog-files, proof, stats and record check write nothing; record add and record merge
+check, select, shard, shadow, budget, backlog-files, proof, stats and record check write nothing; record add and record merge
 write only the notes ref; run writes it too, and runs the hooks. Everything works offline.

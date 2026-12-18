@@ -63,6 +63,19 @@ pub struct Record {
     /// What each hook did, when the writer says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hooks: Option<Vec<HookRun>>,
+    /// What zones in shadow mode would have skipped; `None` when the run did not ask them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shadow: Option<Shadow>,
+}
+
+/// The answer of zones that only report, kept beside what the hooks then did.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Shadow {
+    /// [`crate::flow::Zones::map_id`] of the map that answered.
+    pub map: String,
+    /// The hooks it would have skipped, often none.
+    #[serde(default)]
+    pub would_skip: Vec<String>,
 }
 
 /// One hook of a run.
