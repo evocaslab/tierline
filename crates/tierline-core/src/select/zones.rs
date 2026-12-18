@@ -5,8 +5,41 @@
 
 use regex::Regex;
 
-use super::{Hook, Request, Verdict, pattern};
-use crate::flow::Zone;
+use super::{Change, Hook, Request, Verdict, pattern};
+use crate::flow::{Zone, Zones};
+
+/// Whether the zones say the hook `id`, which has a zone, need not see this one change.
+pub(super) fn unconcerned(zones: &Zones, id: &str, change: &Change) -> bool {
+    let trusted = |source: &String| pattern(source).ok();
+    let own: Vec<&Zone> = zones
+        .zones
+        .iter()
+        .filter(|(name, zone)| covers(name, zone, id))
+        .map(|(_, zone)| zone)
+        .collect();
+    !own.is_empty()
+        && !change.symlink
+        && !change.submodule
+        && zones
+            .zones
+            .values()
+            .flat_map(|zone| zone.needs.iter().chain(&zone.safe))
+            .filter_map(trusted)
+            .any(|one| one.is_match(&change.path))
+        && own
+            .iter()
+            .flat_map(|zone| &zone.needs)
+            .all(|source| trusted(source).is_some_and(|one| !one.is_match(&change.path)))
+}
+
+/// Whether the zone is about the hook `id`.
+fn covers(name: &str, zone: &Zone, id: &str) -> bool {
+    if zone.hooks.is_empty() {
+        name == id
+    } else {
+        zone.hooks.iter().any(|hook| hook == id)
+    }
+}
 
 /// The ids of `scoped` hooks the zones clear; an `always_run` hook is never one.
 pub(super) fn cleared(request: &Request<'_>, scoped: &[(&Hook, &str, Verdict)]) -> Vec<String> {
@@ -23,13 +56,7 @@ pub(super) fn cleared(request: &Request<'_>, scoped: &[(&Hook, &str, Verdict)]) 
     for (hook, ..) in scoped {
         let own: Vec<&Zone> = zones
             .iter()
-            .filter(|(name, zone)| {
-                if zone.hooks.is_empty() {
-                    **name == hook.id
-                } else {
-                    zone.hooks.contains(&hook.id)
-                }
-            })
+            .filter(|(name, zone)| covers(name, zone, &hook.id))
             .map(|(_, zone)| zone)
             .collect();
         let always = scoped

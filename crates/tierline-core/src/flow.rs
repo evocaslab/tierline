@@ -87,6 +87,8 @@ pub struct FlowFile {
     pub full_on: Vec<String>,
     /// `[select] mode` and `zones`.
     pub zones: Zones,
+    /// `[select.narrow] cargo`: the hooks to narrow to workspace packages.
+    pub narrow: Vec<String>,
     /// The `[periodic.<name>]` tiers by name.
     pub periodic: BTreeMap<String, Periodic>,
     /// `[run.locks]`: named groups of hook ids that never run side by side.
@@ -306,7 +308,7 @@ pub fn parse(content: &str) -> Result<FlowFile, FlowError> {
         .map(diagram)
         .transpose()?
         .unwrap_or_default();
-    let (full_on, zones) = data
+    let (full_on, zones, narrow) = data
         .get("select")
         .map(zones::select)
         .transpose()?
@@ -321,6 +323,7 @@ pub fn parse(content: &str) -> Result<FlowFile, FlowError> {
         locks,
         full_on,
         zones,
+        narrow,
         periodic,
         kind: kind.to_owned(),
         tool,
