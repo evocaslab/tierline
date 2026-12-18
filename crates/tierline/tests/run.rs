@@ -324,3 +324,32 @@ fn a_lock_group_stays_in_one_shard() {
     assert_eq!(shards, [json!(["a", "c"]), json!(["b"])]);
     assert_eq!(repo.calls(), Vec::<String>::new());
 }
+
+#[test]
+fn a_named_lock_makes_a_run_in_another_worktree_wait_and_say_who_holds_it() {
+    let repo = Repo::new(&["nap"], "[run.locks]\ne2e = [\"nap\"]\n");
+    let other = repo.outside().join("other");
+    let other = other.to_str().unwrap();
+    repo.repo.git(&["worktree", "add", "-q", "--detach", other]);
+    let (first, second) = std::thread::scope(|scope| {
+        let first = scope.spawn(|| repo.run(&[]));
+        let started = Instant::now();
+        // the first run holds the lock once its hook was called
+        while !repo.outside().join("calls").exists() {
+            assert!(started.elapsed().as_secs() < 30, "the first run never ran");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        let result = repo.outside().join("result.json");
+        let second = repo.run(&["--no-carry", "--result", result.to_str().unwrap(), other]);
+        (first.join().unwrap(), second)
+    });
+    assert_eq!((code(&first), code(&second)), (0, 0));
+    let said = String::from_utf8_lossy(&second.stderr).into_owned();
+    assert!(said.contains("lock e2e: waiting, held by pid "), "{said}");
+    assert!(said.contains("(tier landing, nap)"), "{said}");
+    assert!(said.contains("lock e2e: taken"), "{said}");
+    let result = std::fs::read_to_string(repo.outside().join("result.json")).unwrap();
+    let result: Value = serde_json::from_str(&result).unwrap();
+    // the wait, about as long as the hook, is not counted
+    assert!(result["run_s"].as_f64().unwrap() < 7.0, "{result}");
+}

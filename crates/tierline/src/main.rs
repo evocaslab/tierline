@@ -6,6 +6,7 @@ mod init;
 mod ledger;
 mod limited;
 mod load;
+mod locks;
 mod output;
 mod records;
 mod report;

@@ -160,6 +160,7 @@ Tiers with `run` (T0 is unchanged: prek runs the staged files on commit):
   repo runs its fixers before `run` (its `q-fix`), not inside the gate.
 - Shards in one checkout share files and build folders. A hook config may name a `lock` group in `dev-flow.toml`
   (`[run.locks] cargo = ["clippy", "cargo-test"]`); hooks of one group go to one shard.
+  A call also holds a file lock of each of its groups under the git common dir, so runs in other worktrees wait.
 - No network, no new dependency: notes are pushed by the caller, as today. The `wiring` rule learns that a landing
   recipe calling `tierline run --tier landing` is a wired gate.
 - Not in scope: defining checks, input hashing per hook, a cache of outputs, remote execution, retries (flakes are
