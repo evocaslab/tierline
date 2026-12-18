@@ -29,7 +29,7 @@ pub const KINDS: [&str; 8] = [
 pub const BUDGETS: [&str; 4] = ["commit", "landing", "release", "nightly"];
 
 const TIERS: [&str; 5] = ["T0", "T1", "T2", "T3", "T4"];
-const KEYS: [&str; 12] = [
+const KEYS: [&str; 13] = [
     "kind",
     "tool",
     "tiers",
@@ -42,10 +42,12 @@ const KEYS: [&str; 12] = [
     "load-fair",
     "select",
     "periodic",
+    "run",
 ];
 const OVERRIDE_KEYS: [&str; 3] = ["tier", "limit", "reason"];
 const PLACEMENT_KEYS: [&str; 3] = ["needs-merged-tree", "scope", "cacheable-by"];
 const DIAGRAM_KEYS: [&str; 1] = ["current-by"];
+const RUN_KEYS: [&str; 1] = ["locks"];
 const SCOPES: [&str; 2] = ["changed-files", "all"];
 const CACHEABLE_BY: [&str; 2] = ["tree", "none"];
 
@@ -87,6 +89,8 @@ pub struct FlowFile {
     pub zones: Zones,
     /// The `[periodic.<name>]` tiers by name.
     pub periodic: BTreeMap<String, Periodic>,
+    /// `[run.locks]`: named groups of hook ids that never run side by side.
+    pub locks: BTreeMap<String, Vec<String>>,
 }
 
 /// One `[placement."<action>"]` row; a key the row does not set is `None`.
@@ -312,7 +316,9 @@ pub fn parse(content: &str) -> Result<FlowFile, FlowError> {
         .map(zones::periodic)
         .transpose()?
         .unwrap_or_default();
+    let locks = data.get("run").map(locks).transpose()?.unwrap_or_default();
     Ok(FlowFile {
+        locks,
         full_on,
         zones,
         periodic,
@@ -332,6 +338,28 @@ pub fn parse(content: &str) -> Result<FlowFile, FlowError> {
         prepare,
         placement,
     })
+}
+
+fn locks(value: &Value) -> Result<BTreeMap<String, Vec<String>>, FlowError> {
+    let Some(groups) = table(value, "run", &RUN_KEYS)?.get("locks") else {
+        return Ok(BTreeMap::new());
+    };
+    let Value::Table(groups) = groups else {
+        return invalid("run.locks must be a table");
+    };
+    let mut found = BTreeMap::new();
+    for (name, ids) in groups {
+        let ids: Option<Vec<String>> = ids.as_array().and_then(|ids| {
+            ids.iter()
+                .map(|id| id.as_str().filter(|id| !id.is_empty()).map(str::to_owned))
+                .collect()
+        });
+        match ids {
+            Some(ids) if !ids.is_empty() => found.insert(name.clone(), ids),
+            _ => return invalid(format!("run.locks.{name} must be a list of hook ids")),
+        };
+    }
+    Ok(found)
 }
 
 fn is_version(text: &str) -> bool {
@@ -436,6 +464,11 @@ mod tests {
                 "select.full-on 1 must be a non-empty string",
             ),
             ("[diagram]\nage = 1", "diagram has unknown keys: age"),
+            ("[run]\nshards = 2", "run has unknown keys: shards"),
+            (
+                "[run.locks]\ncargo = []",
+                "run.locks.cargo must be a list of hook ids",
+            ),
             (
                 "[diagram]\ncurrent-by = \" \"",
                 "diagram.current-by must be a non-empty string",

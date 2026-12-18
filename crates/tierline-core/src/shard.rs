@@ -2,11 +2,12 @@
 //!
 //! Every hook of the asked stages lands in a shard, and `within_budget` is true only when the measured times show it.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::num::{NonZeroU32, NonZeroUsize};
 
 use serde::{Deserialize, Serialize};
 
+use crate::order::Ranking;
 use crate::record::{HookResult, Record};
 use crate::select::{self, Runner, Staged};
 use crate::time::timestamp;
@@ -112,6 +113,10 @@ pub struct Request<'a> {
     pub runner: Runner,
     /// Hook ids left out: `skipped` of a selective run.
     pub deferred: &'a [String],
+    /// Named groups of hook ids that go to one shard.
+    pub locks: &'a BTreeMap<String, Vec<String>>,
+    /// The fail-first order inside a shard; empty keeps the config order.
+    pub ranking: &'a Ranking,
 }
 
 /// One shard; shards run side by side.
@@ -142,9 +147,9 @@ pub struct Plan {
     pub unmeasured: Vec<String>,
 }
 
-/// A hook id to place.
+/// What goes to one shard as a whole: a hook id, or the hooks of a lock group.
 struct Unit<'a> {
-    hook: Staged<'a>,
+    hooks: Vec<Staged<'a>>,
     /// The seconds of all its calls; 1 for each when nothing is measured, only to spread the hooks.
     seconds: f64,
     cores: u32,
@@ -197,6 +202,24 @@ fn fewest(units: &[Unit<'_>], budget_s: f64, most: usize) -> Vec<Bin> {
     best
 }
 
+/// Join the units of each lock group; groups that share a hook become one.
+fn lock<'a>(mut units: Vec<Unit<'a>>, locks: &BTreeMap<String, Vec<String>>) -> Vec<Unit<'a>> {
+    for ids in locks.values() {
+        let (found, mut rest): (Vec<_>, Vec<_>) = units
+            .into_iter()
+            .partition(|unit| unit.hooks.iter().any(|hook| ids.contains(&hook.id)));
+        let joined = found.into_iter().reduce(|mut all, unit| {
+            all.hooks.extend(unit.hooks);
+            all.seconds += unit.seconds;
+            all.cores = all.cores.max(unit.cores);
+            all
+        });
+        rest.extend(joined);
+        units = rest;
+    }
+    units
+}
+
 /// Place every hook of the asked stages.
 ///
 /// # Errors
@@ -222,10 +245,16 @@ pub fn shard(request: &Request<'_>) -> Result<Plan, String> {
             Unit {
                 seconds: hook.stages.iter().map(|_| one).sum(),
                 cores: cores.map_or(1, NonZeroU32::get),
-                hook,
+                hooks: vec![hook],
             }
         })
         .collect();
+    // the place of each hook in the config, which a joined group would lose
+    let order: Vec<String> = units
+        .iter()
+        .flat_map(|unit| unit.hooks.iter().map(|hook| hook.id.clone()))
+        .collect();
+    let units = lock(units, request.locks);
     let widest = units.iter().map(|unit| unit.cores).max().unwrap_or(1);
     // shards that may run side by side without more cores than there are
     let room = usize::try_from(request.cores.get() / widest).unwrap_or(usize::MAX);
@@ -244,23 +273,29 @@ pub fn shard(request: &Request<'_>) -> Result<Plan, String> {
     let shards = bins
         .into_iter()
         .map(|mut bin| {
-            bin.units.sort_unstable();
-            let calls: Vec<(&str, &str)> = bin
+            let mut hooks: Vec<&Staged<'_>> = bin
                 .units
+                .drain(..)
+                .flat_map(|index| &units[index].hooks)
+                .collect();
+            hooks.sort_by_key(|hook| order.iter().position(|id| *id == hook.id));
+            request.ranking.sort(&mut hooks, |hook| &hook.id);
+            let calls: Vec<(&str, &str)> = hooks
                 .iter()
-                .flat_map(|&index| {
-                    let hook = &units[index].hook;
-                    hook.stages.iter().map(|&stage| (hook.id.as_str(), stage))
-                })
+                .flat_map(|hook| hook.stages.iter().map(|&stage| (hook.id.as_str(), stage)))
                 .collect();
             Shard {
-                hooks: bin
-                    .units
-                    .iter()
-                    .map(|&index| units[index].hook.id.clone())
-                    .collect(),
+                hooks: hooks.iter().map(|hook| hook.id.clone()).collect(),
                 predicted_s: (!blind).then_some(bin.seconds),
-                command: select::commands(request.runner, request.stages, &calls),
+                // one call each keeps an order: a runner runs the ids of one call in its own
+                command: if request.ranking.is_empty() {
+                    select::commands(request.runner, request.stages, &calls)
+                } else {
+                    calls
+                        .iter()
+                        .flat_map(|&call| select::commands(request.runner, &[call.1], &[call]))
+                        .collect()
+                },
             }
         })
         .collect();

@@ -6,14 +6,15 @@ use std::process::ExitCode;
 
 use clap::Args;
 use serde::Serialize;
+use tierline_core::order::Ranking;
 use tierline_core::record::{self, DEFAULT_REF};
 use tierline_core::shard::{self, Plan, Request, Times, read_times, times_from_records};
 
 use crate::checkout::Disk;
-use crate::commands::{Failure, SCHEMA_VERSION};
-use crate::ledger::lines;
+use crate::commands::{Failure, SCHEMA_VERSION, flow_of};
+use crate::ledger::{self, lines};
 use crate::report::json_line;
-use crate::select::{Program, Stage, checkout_at, files_of, stage_names};
+use crate::select::{Order, Program, Stage, checkout_at, files_of, stage_names};
 
 #[derive(Debug, Args)]
 pub(crate) struct ShardArgs {
@@ -44,9 +45,12 @@ pub(crate) struct ShardArgs {
     /// Hooks left out: `skipped` of `select`.
     #[arg(long, num_args = 0.., value_name = "ID")]
     deferred: Vec<String>,
+    /// The order inside a shard.
+    #[arg(long, value_enum, default_value_t = Order::Config)]
+    order: Order,
 }
 
-fn budget_seconds(text: &str) -> Result<f64, &'static str> {
+pub(crate) fn budget_seconds(text: &str) -> Result<f64, &'static str> {
     text.parse()
         .ok()
         .filter(|seconds: &f64| seconds.is_finite() && *seconds > 0.0)
@@ -82,6 +86,12 @@ pub(crate) fn shard(args: &ShardArgs) -> Result<ExitCode, Failure> {
     let times = times_of(args, &disk)?;
     let files = files_of(&disk)?;
     let stages = stage_names(&args.stages);
+    let locks = flow_of(&disk.root)?.locks;
+    let ranking = if args.order == Order::FailFirst {
+        ledger::ranking(&disk, DEFAULT_REF)?
+    } else {
+        Ranking::default()
+    };
     let plan = shard::shard(&Request {
         config: files.config.as_deref(),
         files: &files.all,
@@ -92,6 +102,8 @@ pub(crate) fn shard(args: &ShardArgs) -> Result<ExitCode, Failure> {
         stages: &stages,
         runner: args.runner.runner(),
         deferred: &args.deferred,
+        locks: &locks,
+        ranking: &ranking,
     })
     .map_err(Failure::usage)?;
     json_line(&Answer {
