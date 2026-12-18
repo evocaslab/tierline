@@ -163,6 +163,22 @@ A zoned hook is skipped only when every changed path is named by some zone (`nee
 `needs` of a zone of that hook. An `always_run` hook, a symlink and a submodule are never skipped, and a full run
 ignores zones. `select --shadow` reports only, whatever the file says.
 
+A cargo hook can be **narrowed** to the workspace packages a change reaches; off unless its id is listed:
+
+```toml
+[select.narrow]
+cargo = ["cargo-test"]
+```
+
+The answer of `select` then has `"narrowed":[{"id":"cargo-test","args":["--package","app","--package","core"]}]`: the
+changed members and every member that depends on them by `path`, read from the `Cargo.toml` files (no
+`cargo metadata`, no network). `command` and `tierline run` still run the whole hook; to run less, call the hook's cargo
+command yourself with `args` in place of `--workspace`. A hook is not listed there, and stays whole, when a changed path
+is not inside a member (the root `Cargo.toml` and `Cargo.lock` included), is a build script or a symlink, or when the
+workspace cannot be read (`[patch]`, `[replace]`, `**` in `members`). A path that a zone of the hook calls `safe` is
+left out. A crate that reads another crate's files without depending on it (`include_str!`) is not seen: keep a full
+run in a periodic tier.
+
 A **periodic tier** runs on a clock instead of on each change:
 
 ```toml
@@ -177,7 +193,7 @@ covers = "all"         # or a list of hook ids
 `record add --tier weekly` records its runs, and `proof --records` fails when a tier that blocks something has no pass
 on the default branch within `max-age`, or its newest record there is a failure.
 
-Version 0.3.3 and older refuse a `dev-flow.toml` with `[select]`; 0.4.0 takes only `full-on`. The manifest of a remote hook is not read (no
+Version 0.3.3 and older refuse a `dev-flow.toml` with `[select]`; 0.4.0 takes only `full-on` (`narrow` and zones need a later release). The manifest of a remote hook is not read (no
 network): set `stages` in the config for a hook that does not belong to every stage. A hook that reads files outside
 its `files` needs a `full-on` entry or a wider pattern, and a periodic full run catches what slips through.
 

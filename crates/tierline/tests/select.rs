@@ -236,6 +236,57 @@ fn a_zone_never_skips_for_an_unmapped_or_needed_path() {
 }
 
 #[test]
+fn a_cargo_hook_is_narrowed_only_when_select_narrow_names_it() {
+    let repo = repo();
+    repo.write(
+        ".pre-commit-config.yaml",
+        "repos:\n  - repo: local\n    hooks:\n      - {id: cargo-test, name: t, language: system, entry: cargo test}\n",
+    );
+    repo.write("Cargo.toml", "[workspace]\nmembers = [\"crates/*\"]\n");
+    repo.write("crates/core/Cargo.toml", "[package]\nname = \"core\"\n");
+    repo.write(
+        "crates/app/Cargo.toml",
+        "[package]\nname = \"app\"\n[dependencies]\ncore = { path = \"../core\" }\n",
+    );
+    repo.git(&["switch", "-q", "main"]);
+    commit(&repo);
+    repo.git(&["switch", "-q", "-C", "work"]);
+    repo.write("crates/core/src/lib.rs", "//! new\n");
+
+    assert_eq!(select(&repo, &[])["narrowed"], Value::Null);
+
+    repo.write(
+        "dev-flow.toml",
+        "kind = \"tool\"\n[select.narrow]\ncargo = [\"cargo-test\"]\n",
+    );
+    repo.git(&["add", "dev-flow.toml"]);
+    repo.git(&["switch", "-q", "main"]);
+    repo.git(&[
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@t",
+        "commit",
+        "-qm",
+        "narrow",
+    ]);
+    repo.git(&["switch", "-q", "-C", "work"]);
+    let answer = select(&repo, &[]);
+    assert_eq!(
+        answer["narrowed"],
+        json!([{"id": "cargo-test", "args": ["--package", "app", "--package", "core"]}])
+    );
+    assert_eq!(
+        answer["command"],
+        json!([["prek", "run", "--all-files", "cargo-test"]])
+    );
+
+    repo.write("Cargo.lock", "");
+    assert_eq!(select(&repo, &[])["mode"], "full");
+    assert_eq!(select(&repo, &[])["narrowed"], Value::Null);
+}
+
+#[test]
 fn wrong_usage_exits_2() {
     let repo = repo();
     for args in [

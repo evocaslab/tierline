@@ -7,7 +7,8 @@ use toml::{Table, Value};
 use super::{FlowError, invalid, seconds, table, text};
 use crate::select::pattern;
 
-const SELECT_KEYS: [&str; 4] = ["full-on", "unmapped", "mode", "zones"];
+const SELECT_KEYS: [&str; 5] = ["full-on", "unmapped", "mode", "zones", "narrow"];
+const NARROW_KEYS: [&str; 1] = ["cargo"];
 const ZONE_KEYS: [&str; 3] = ["hooks", "needs", "safe"];
 const PERIODIC_KEYS: [&str; 5] = ["command", "cadence", "max-age", "blocks", "covers"];
 const CADENCES: [&str; 4] = ["merge", "daily", "weekly", "monthly"];
@@ -48,7 +49,10 @@ pub struct Periodic {
     pub covers: Vec<String>,
 }
 
-pub(super) fn select(value: &Value) -> Result<(Vec<String>, Zones), FlowError> {
+/// `full-on`, the zones and `narrow.cargo`.
+type Select = (Vec<String>, Zones, Vec<String>);
+
+pub(super) fn select(value: &Value) -> Result<Select, FlowError> {
     let row = table(value, "select", &SELECT_KEYS)?;
     let full_on = patterns(row, "full-on", "select")?;
     choice(row, "unmapped", "select", &["run"])?;
@@ -60,7 +64,14 @@ pub(super) fn select(value: &Value) -> Result<(Vec<String>, Zones), FlowError> {
         }
     }
     let enforce = mode.as_deref() == Some("enforce");
-    Ok((full_on, Zones { enforce, zones }))
+    let narrow = match row.get("narrow") {
+        None => Vec::new(),
+        Some(value) => {
+            let narrow = table(value, "select.narrow", &NARROW_KEYS)?;
+            strings(narrow.get("cargo"), "select.narrow.cargo")?
+        }
+    };
+    Ok((full_on, Zones { enforce, zones }, narrow))
 }
 
 fn zone(value: &Value, name: &str) -> Result<Zone, FlowError> {
@@ -187,6 +198,14 @@ mod tests {
                 "select: mode must be one of shadow, enforce",
             ),
             ("[select]\nzones = 1", "select.zones must be a table"),
+            (
+                "[select.narrow]\npytest = []",
+                "select.narrow has unknown keys: pytest",
+            ),
+            (
+                "[select.narrow]\ncargo = \"a\"",
+                "select.narrow.cargo must be a list of strings",
+            ),
             (
                 "[select.zones.rust]\nsafe = []",
                 "select.zones.rust.needs must name at least one pattern",

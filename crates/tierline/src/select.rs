@@ -7,7 +7,7 @@ use clap::{Args, ValueEnum};
 use serde::Serialize;
 use tierline_core::check::Checkout;
 use tierline_core::flow::FlowFile;
-use tierline_core::select::{self, Change, Request, Runner, Selection, raw_changes};
+use tierline_core::select::{self, Change, Manifest, Request, Runner, Selection, raw_changes};
 
 use crate::checkout::Disk;
 use crate::commands::{Failure, SCHEMA_VERSION, flow_of};
@@ -172,6 +172,20 @@ pub(crate) fn files_of(disk: &Disk) -> Result<Files, Failure> {
     })
 }
 
+/// The `Cargo.toml` files among `files` that can be read.
+fn manifests_of(disk: &Disk, files: &[String]) -> Vec<Manifest> {
+    files
+        .iter()
+        .filter(|path| path.rsplit('/').next() == Some("Cargo.toml"))
+        .filter_map(|path| {
+            Some(Manifest {
+                path: path.clone(),
+                text: disk.read(path)?,
+            })
+        })
+        .collect()
+}
+
 /// The asked stages once each, in the asked order; without one, pre-commit and pre-push.
 pub(crate) fn stage_names(asked: &[Stage]) -> Vec<&'static str> {
     let asked: &[Stage] = if asked.is_empty() {
@@ -230,6 +244,11 @@ pub(crate) fn choose(
         Some(base) => read_diff(disk, base, &files.untracked, &mut diff).err(),
         None => Some("no base: every hook runs".to_owned()),
     };
+    let manifests = if file.narrow.is_empty() {
+        Vec::new()
+    } else {
+        manifests_of(disk, &files.all)
+    };
     let selection = select::select(&Request {
         config: files.config.as_deref(),
         files: &files.all,
@@ -237,6 +256,8 @@ pub(crate) fn choose(
         full,
         full_on: &file.full_on,
         zones: &file.zones,
+        narrow: &file.narrow,
+        manifests: &manifests,
         stages,
         runner,
     });
