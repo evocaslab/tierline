@@ -1,6 +1,6 @@
 //! The names of the steps running below a command, from a table of processes.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::hash::BuildHasher;
 
 /// One process of the table.
@@ -101,29 +101,88 @@ fn step_of<S: BuildHasher>(leaf: i32, root: i32, table: &HashMap<i32, Proc, S>) 
         .unwrap_or_default()
 }
 
-/// The steps running now below `root`: one name for every process without a child.
+/// Programs that only copy a pipe on: idle for as long as the stage that feeds them is.
+const PASSIVE: [&str; 2] = ["tee", "cat"];
+
+/// `top` and its descendants in the table.
+fn tree_of(top: i32, children: &HashMap<i32, Vec<i32>>) -> BTreeSet<i32> {
+    let mut seen = BTreeSet::new();
+    let mut todo = vec![top];
+    while let Some(pid) = todo.pop() {
+        if seen.insert(pid) {
+            todo.extend(children.get(&pid).into_iter().flatten());
+        }
+    }
+    seen
+}
+
+/// A process that has ended and is not yet collected runs nothing: it has no command line (`ps` says `<defunct>`).
+fn ended(found: &Proc) -> bool {
+    found.args.first().is_none_or(|first| first == "<defunct>")
+}
+
+/// The steps running now below `root`: one name for every process without a child. `queued` holds the processes
+/// that wait in a queue; they and what they started are no step. `None` when the run as a whole waits: one of its
+/// processes is queued, and nothing runs beside it but passive pipe readers next to it or one of its ancestors, as
+/// in `stage 2>&1 | tee log`.
 #[must_use]
-pub fn running<S: BuildHasher>(root: i32, table: &HashMap<i32, Proc, S>) -> BTreeSet<String> {
+pub fn running<S: BuildHasher, T: BuildHasher>(
+    root: i32,
+    table: &HashMap<i32, Proc, S>,
+    queued: &HashSet<i32, T>,
+) -> Option<BTreeSet<String>> {
     let mut children: HashMap<i32, Vec<i32>> = HashMap::new();
     for (&pid, found) in table {
-        children.entry(found.parent).or_default().push(pid);
-    }
-    let mut seen = BTreeSet::new();
-    let mut todo = vec![root];
-    let mut names = BTreeSet::new();
-    while let Some(pid) = todo.pop() {
-        if !table.contains_key(&pid) || !seen.insert(pid) {
-            continue;
+        // without a queue the ended ones change nothing
+        if queued.is_empty() || !ended(found) {
+            children.entry(found.parent).or_default().push(pid);
         }
-        match children.get(&pid) {
-            Some(below) => todo.extend(below),
-            None => {
-                names.insert(step_of(pid, root, table));
+    }
+    let tree: BTreeSet<i32> = tree_of(root, &children)
+        .into_iter()
+        .filter(|pid| {
+            table
+                .get(pid)
+                .is_some_and(|found| queued.is_empty() || !ended(found))
+        })
+        .collect();
+    let waiters: BTreeSet<i32> = tree
+        .iter()
+        .filter(|pid| queued.contains(pid))
+        .flat_map(|&pid| tree_of(pid, &children))
+        .collect();
+    // the ancestors of the waiters
+    let mut above = BTreeSet::new();
+    for pid in &waiters {
+        let mut next = table.get(pid).map(|found| found.parent);
+        while let Some(parent) = next.filter(|parent| tree.contains(parent)) {
+            if !above.insert(parent) {
+                break;
             }
+            next = table.get(&parent).map(|found| found.parent);
         }
     }
+    let passive = |found: &Proc| {
+        above.contains(&found.parent)
+            && found
+                .args
+                .first()
+                .is_some_and(|first| PASSIVE.contains(&file_name(first)))
+    };
+    let leaves: Vec<i32> = tree
+        .into_iter()
+        .filter(|pid| !children.contains_key(pid) && !waiters.contains(pid))
+        .filter(|pid| table.get(pid).is_some_and(|found| !passive(found)))
+        .collect();
+    if leaves.is_empty() && !waiters.is_empty() {
+        return None;
+    }
+    let mut names: BTreeSet<String> = leaves
+        .into_iter()
+        .map(|pid| step_of(pid, root, table))
+        .collect();
     names.remove("");
-    names
+    Some(names)
 }
 
 #[cfg(test)]
@@ -140,7 +199,49 @@ mod tests {
     }
 
     fn names(table: &HashMap<i32, Proc>) -> Vec<String> {
-        running(10, table).into_iter().collect()
+        found(table, &[]).unwrap()
+    }
+
+    fn found(table: &HashMap<i32, Proc>, queued: &[i32]) -> Option<Vec<String>> {
+        let queued: HashSet<i32> = queued.iter().copied().collect();
+        running(10, table, &queued).map(|names| names.into_iter().collect())
+    }
+
+    #[test]
+    fn a_queued_process_with_only_passive_readers_beside_it_waits() {
+        let waiting = table(&[
+            (10, 1, &["bash", "gate.sh"]),
+            (11, 10, &["bash", "lock.sh"]),
+            (12, 11, &["sleep", "1"]),
+            (13, 10, &["/usr/bin/tee", "gate.log"]),
+            // ended and not collected yet
+            (14, 10, &[]),
+            (15, 10, &["<defunct>"]),
+        ]);
+        assert_eq!(found(&waiting, &[11]), None);
+        // the root itself may be the one that waits
+        assert_eq!(found(&waiting, &[10]), None);
+        // a ticket of a process outside the run says nothing
+        assert_eq!(found(&waiting, &[99]).unwrap(), ["gate.sh"]);
+    }
+
+    #[test]
+    fn a_running_step_beside_a_queued_process_is_no_wait() {
+        let busy = table(&[
+            (10, 1, &["bash", "gate.sh"]),
+            (11, 10, &["bash", "lock.sh"]),
+            (12, 11, &["sleep", "1"]),
+            (13, 10, &["cargo", "clippy"]),
+        ]);
+        assert_eq!(found(&busy, &[11]).unwrap(), ["gate.sh"]);
+        // a reader that is not next to a waiter or an ancestor of one is a running step
+        let elsewhere = table(&[
+            (10, 1, &["bash", "gate.sh"]),
+            (11, 10, &["bash", "lock.sh"]),
+            (13, 10, &["bash", "other.sh"]),
+            (14, 13, &["cat", "big"]),
+        ]);
+        assert!(found(&elsewhere, &[11]).is_some());
     }
 
     #[test]

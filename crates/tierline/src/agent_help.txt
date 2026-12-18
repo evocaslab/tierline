@@ -5,9 +5,33 @@ Commands
       Write the smallest setup that passes check into the root of a git repository. Changes no file: when one is
       there already it writes nothing and exits 1.
   tierline check [DIR] [--json] [--warn] [--base REF] [--kind K] [--registry-kind K]
-                 [--required NAME]... [--required-file FILE] [--format ommascore [--subject NAME]]
-      One line per broken rule. --warn reports and exits 0. --base also asks for a changelog entry.
+                 [--required NAME]... [--required-file FILE] [--format ommascore [--subject NAME]] [--skip RULE]...
+      One line per broken rule. --skip leaves a rule out (agents, tiers, release, changelog, diagram, ci,
+      no-vendored, wiring). --warn reports and exits 0. --base also asks for a changelog entry.
       --format ommascore: one check-result/1 record per rule instead (not with --json), for `ommascore verdict`.
+  tierline select [DIR] --base REF [--stage pre-commit|manual|pre-push]... [--runner prek|pre-commit]
+      The hooks of .pre-commit-config.yaml that the changes since merge-base(REF, HEAD) need, work not yet committed
+      included, and the commands that run them: one JSON object (below), no --json. Runs no hook. DIR is the root of
+      the checkout. Default stages: pre-commit and pre-push. mode `full` with a reason when the diff cannot decide.
+  tierline shard [DIR] --times FILE --cores N (--shards N | --budget SECONDS) [--stage S]... [--runner R]
+                 [--deferred ID...]
+      Split the hook ids of the asked stages into shards that can run side by side, longest measured time first:
+      one JSON object (below). Runs no hook. FILE: JSON lines {"hook":"ruff","s":4.2,"cores":1}. --deferred: the
+      `skipped` hooks of `select`. Exit 0 also when the budget is not met: read within_budget.
+  tierline record add --tier TIER --result pass|fail [--commit REF] [--deferred ID...] [--run-s S] [--ran N]
+                      [--machine NAME] [--dir DIR] [--ref REF]
+      Append one tier-record/1 line to the note of the commit (default HEAD) and print it. TIER: commit, push,
+      landing, after-merge, nightly, release. --deferred: the hooks a selective run skipped; without it the record
+      claims the whole gate. A pass of HEAD with changes in the work tree is refused (exit 1).
+  tierline record check REF --tier TIER [--allow-deferred] [--dir DIR] [--ref REF]
+      Exit 0 when the records prove a pass of the tree of REF at TIER: one JSON object (below), no --json.
+      A failure of any tier cancels the passes that are not later; after it only a pass with nothing deferred counts.
+      A pass with deferred hooks needs --allow-deferred. Records are not signed.
+  tierline record merge REF [--dir DIR] [--ref REF]
+      git notes merge -s cat_sort_uniq of a fetched ref (under refs/notes/) into the records. No fetch, no push:
+      git fetch origin +refs/notes/tierline:refs/notes/remotes/origin/tierline
+      tierline record merge refs/notes/remotes/origin/tierline
+      git push origin refs/notes/tierline
   tierline budget TIER [--dir DIR] [--json]
       The time limit of a tier in seconds. TIER: commit (T0), landing (T2), release or nightly.
   tierline placement [--dir DIR] [--json]
@@ -16,31 +40,59 @@ Commands
       true or false: whether commit and landing checks download nothing (false when not declared).
   tierline prepare [--dir DIR] [--json]
       The `prepare` command lines of dev-flow.toml, one per line. The release limit is `budget release`.
-  tierline time --tier TIER [--dir DIR] -- COMMAND...
+  tierline time --tier TIER [--dir DIR] [--wait-log FILE... --wait-open TEXT --wait-done TEXT] [--wait-queue DIR]...
+                [--result FILE] -- COMMAND...
       Run COMMAND, warn over the limit, stop it and all it started past twice the limit; a stop names the slowest step.
       With `load-fair = true` in dev-flow.toml (default false) a wall second counts as (cpus/load)^2 seconds, at least
       0.25, while the load is above the CPU count; a stuck run still stops at 8x the limit in wall time.
+      Waits count for nothing: while a --wait-log has its last open text after its last done text, or while a file
+      `...-<pid>` in a --wait-queue names a process of the run and nothing but tee/cat runs beside it (a `*` part of
+      DIR is every subfolder).
+      --result: one JSON object about the finished run (below).
+      For a caller with its own limits: --limit S (instead of the file's), --spent S (counted seconds of earlier
+      steps, counted against the limit), --warn-only (never stop), --keep-if-exists FILE (never stop once it exists),
+      --long TEXT=S (at least S once a process of the run has TEXT in its command line; --result adds long_seen).
   tierline backlog-files [--staged] [FILE]...
       Fail on backlog item files (docs/backlog/B-*.md).
-  tierline proof [DIR] [--nightly-runs FILE] [--runs FILE] [--name NAME] [--json]
+  tierline proof [DIR] [--nightly-runs FILE] [--runs FILE | --records[=REF]] [--name NAME] [--json]
       Whether the flow is really followed: t0, t2, t4, release, model, time; one line each. Exit 1 unless all are ok.
       --nightly-runs: saved `gh run list --event schedule --status completed --json conclusion,createdAt,event,workflowName`.
       --runs: JSON lines with ts, tier, run_s and optionally repo. --name: this repo in those rows (the folder name).
+      --records: time by the tier records (refs/notes/tierline) and add `deferred`: every commit since the last
+      green full run is listed as open and at most 36 hours old. With records and no --records, `deferred` is
+      unknown.
   tierline stats [DIR] [--log FILE] [--repo NAME] [--since YYYY-MM-DD] [--json]
       Release and deploy tags per week; with a ship log (JSON lines; ts and repo required) landing speed per repo.
 
 Exit codes
   0  ok
-  1  a rule is broken, a condition is not ok, a refused file, or a budget the repository may not set
+  1  a rule is broken, a condition is not ok, no proven pass or a pass not recorded, a refused file, or a budget the repository may not set
   2  wrong usage, or a folder, tool or file that cannot be read
   time passes on the command's own exit code (128 + signal when it is killed); 124 when it was stopped over the
   limit, 127 when it cannot be started.
 
-JSON (--json on check, budget, placement, offline, prepare, proof and stats; time and backlog-files have none)
+JSON (--json on check, budget, placement, offline, prepare, proof and stats; backlog-files has none)
   check, proof: one object per rule or condition and line:
          {"schema_version":1,"rule":"tiers","state":"ok","message":"..."}
          state is ok, fail or unknown; unknown is not a pass.
+  select: {"schema_version":1,"base":"<sha>","head":"<sha>","mode":"selective","reason":null,
+         "selected":[{"id":"ruff","why":"files: src/app.py"}],"unknown":[{"id":"x","why":"types: bin/tool"}],
+         "skipped":["docs"],"command":[["prek","run","--all-files","ruff","x"]]}
+         base is the merge base. mode is selective or full; unknown hooks run too. Run every argument vector of
+         command in order, each must pass; an empty command means nothing has to run.
+  shard: {"schema_version":1,"budget_s":420.0,"cores":16,"makespan_s":388.0,"within_budget":true,
+         "shards":[{"hooks":["clippy","ruff"],"predicted_s":388.0,"command":[["prek","run","--all-files",
+         "clippy","ruff"]]}],"unmeasured":[]}
+         Run the shards side by side and every command of a shard in order. within_budget is null without
+         --budget; true only when every hook is measured, the makespan fits and the cores hold the shards.
+         An unmeasured hook counts as the largest measured time; with no time at all makespan_s is null.
+  record add: the line it wrote: {"schema":"tier-record/1","commit":"<sha>","tree":"<sha>","tier":"landing",
+         "result":"pass","tool":"tierline X.Y.Z","ts":"...","run_s":312.5,"deferred":[],"ran":41}
+  record check: {"schema_version":1,"commit":"<sha>","tree":"<sha>","tier":"landing","ok":false,"reason":"...",
+         "deferred":["docs"],"records":[...of this tree...],"unreadable":0}
   budget: {"schema_version":1,"tier":"landing","seconds":180.0,"source":"..."}
+  time --result: {"schema_version":1,"tier":"landing","run_s":41.2,"wall_s":95.6,"waited_s":54.4,"stopped":false,
+         "slowest_step":{"name":"...","seconds":30.0}}; run_s is the counted seconds; slowest_step may be null.
   placement: {"schema_version":1,"placement":{"lint":{"scope":"all","needs-merged-tree":true}}}; keys not set are absent.
   offline: {"schema_version":1,"offline":true}; prepare: {"schema_version":1,"prepare":["cmd",...]}.
   A refused dev-flow.toml: one `tierline: dev-flow.toml: ...` line on stderr, exit 1.
@@ -55,4 +107,5 @@ check-result/1 (check --format ommascore): one object per rule and line:
 Environment
   TIERLINE_ATLAS_BIN names the atlas binary; empty means none.
 
-check, budget, backlog-files, proof and stats write nothing. Everything works offline.
+check, select, shard, budget, backlog-files, proof, stats and record check write nothing; record add and record merge
+write only the notes ref. Everything works offline.

@@ -89,11 +89,14 @@ Pick the number by hand from this table; these checks refuse a wrong one:
 
 3. Watch `gh run watch`, then check `uvx --from evocaslab-tierline tierline --version` and
    `cargo install --locked evocaslab-tierline`. The links in `README.registry.md` answer only once the tag is there:
-   the same `dossier` command with `registry --live` asks them.
+   the `verify` job asks them (`dossier registry --live`) and publishes nothing when one is dead.
 
 4. When the new version is on PyPI, move this repo's own pin to it: `tool` in `dev-flow.toml`, the `dev-flow` and
    `no-backlog-files` hooks in `.pre-commit-config.yaml` and the `pipx run` step in `.github/workflows/ci.yml`
    (`just q-check` refuses a `dev-flow` mismatch). Change the Atlas model in `docs/architecture/dev-flow/` in the same
    commit.
+
+The `binaries` job also attaches one archive per target and proves `cargo binstall` fetches it; name `cargo binstall`
+in the README only after that job passed for a release.
 
 A published version cannot be replaced: yank a bad one on PyPI and crates.io and release the next patch.

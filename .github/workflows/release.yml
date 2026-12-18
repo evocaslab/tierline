@@ -1,5 +1,6 @@
 # Release: a pushed `v*` tag builds the wheels and sdist, publishes the package to PyPI and the crates to crates.io,
-# and creates the GitHub release with the artifacts, SHA256SUMS and build-provenance attestations.
+# and creates the GitHub release with the artifacts, SHA256SUMS and build-provenance attestations; then the shared
+# release kit adds per-target binary archives to it.
 # Both registries use trusted publishing (OIDC). The one exception is the very first crates.io release, which needs a
 # token because a trusted publisher can only be added to an existing crate (secret CARGO_REGISTRY_TOKEN of the
 # environment crates-io, deleted afterwards). One-time setup and the tag command: docs/RELEASING.md. Re-running the
@@ -58,6 +59,11 @@ jobs:
           else
             echo "no earlier tag: nothing to compare"
           fi
+      # The links in README.registry.md name this tag: each one of this repository must answer before anything is
+      # published. dossier v0.2.0, pinned by commit.
+      - run: >-
+          pipx run --spec git+https://github.com/evocaslab/dossier@384b9c48eb894b015a0b5bd7184aa82a6aae92b0
+          dossier registry --live
 
   wheels:
     name: wheel (${{ matrix.name }})
@@ -235,6 +241,20 @@ jobs:
           CORE: ${{ steps.todo.outputs.evocaslab-tierline-core }}
           BIN: ${{ steps.todo.outputs.evocaslab-tierline }}
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token || secrets.CARGO_REGISTRY_TOKEN }}
+
+  binaries:
+    # Per-target archives for `cargo binstall` with attestations, added to the release made above (SHA256SUMS keeps
+    # both sets of lines), then a check that binstall fetches the released version without compiling it.
+    needs: [github-release, publish-crates]
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    uses: evocaslab/.github/.github/workflows/rust-cli-release.yml@fa5d64dd6b76a52efa96f9d899beb2f829a18757 # main
+    with:
+      bin: tierline
+      package: evocaslab-tierline
+      binstall-check: true
 
   github-release:
     needs: [attest, publish-pypi]

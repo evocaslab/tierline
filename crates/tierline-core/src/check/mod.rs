@@ -117,10 +117,30 @@ pub struct Options {
     pub base: String,
     /// The required checks of the default branch; `None`: not read.
     pub required: Option<Vec<String>>,
+    /// Rules to leave out, by name (one of [`RULES`]).
+    pub skip: Vec<String>,
 }
 
-/// Every rule's findings for a checkout.
+/// The names of the rules `check` runs, in the order it prints them.
+pub const RULES: [&str; 8] = [
+    "agents",
+    "tiers",
+    "release",
+    "changelog",
+    "diagram",
+    "ci",
+    "no-vendored",
+    "wiring",
+];
+
+/// Every rule's findings for a checkout, without the rules in `options.skip`.
 pub fn check(checkout: &dyn Checkout, options: &Options) -> Vec<Finding> {
+    let mut findings = run_all(checkout, options);
+    findings.retain(|finding| !options.skip.iter().any(|name| name == finding.rule));
+    findings
+}
+
+fn run_all(checkout: &dyn Checkout, options: &Options) -> Vec<Finding> {
     let repo = Repo::load(checkout, options);
     let mut findings = agents::check(&repo);
     findings.extend(tiers::check(&repo));

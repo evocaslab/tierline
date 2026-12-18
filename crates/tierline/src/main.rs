@@ -3,12 +3,16 @@
 mod checkout;
 mod commands;
 mod init;
+mod ledger;
 mod limited;
 mod load;
 mod output;
 mod records;
 mod report;
+mod select;
+mod shard;
 mod tree;
+mod waits;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -29,6 +33,13 @@ enum Command {
     Check(commands::CheckArgs),
     /// Write the smallest setup that passes `check` into a git repository that has none of it.
     Init(init::InitArgs),
+    /// Name the hooks that the changes since a base need, and the commands that run them (one JSON object).
+    Select(select::SelectArgs),
+    /// Split the hooks into shards by their measured seconds (one JSON object). Runs no hook.
+    Shard(shard::ShardArgs),
+    /// Keep tier records as git notes: add, check, merge. Fetch and push are the caller's.
+    #[command(subcommand)]
+    Record(ledger::Action),
     /// Print the time limit of a tier, in seconds.
     Budget {
         /// commit (T0), landing (T2), release or nightly.
@@ -67,7 +78,7 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
-    /// Prove the flow is followed: six conditions, each ok, fail or unknown; exit 1 unless all are ok.
+    /// Prove the flow is followed: conditions, each ok, fail or unknown; exit 1 unless all are ok.
     Proof(report::ProofArgs),
     /// How often the repo releases and, with a ship log, how fast branches land.
     Stats(report::StatsArgs),
@@ -81,17 +92,7 @@ enum Command {
         command: Vec<String>,
     },
     /// Run a command and stop it, with all it started, over twice the tier's time limit (exit 124).
-    Time {
-        /// commit (T0), landing (T2), release or nightly.
-        #[arg(long)]
-        tier: String,
-        /// The repo folder whose dev-flow.toml counts.
-        #[arg(long, default_value = ".")]
-        dir: PathBuf,
-        /// The command, after `--`.
-        #[arg(last = true, required = true)]
-        command: Vec<String>,
-    },
+    Time(commands::TimeArgs),
     /// Fail on any backlog item file (docs/backlog/B-*.md), for a repo whose items live elsewhere.
     BacklogFiles {
         /// Paths to check (the hook passes them).
@@ -106,6 +107,9 @@ fn main() -> ExitCode {
     let done = match Cli::parse().command {
         Command::Check(args) => commands::check(&args),
         Command::Init(args) => init::init(&args),
+        Command::Select(args) => select::select(&args),
+        Command::Shard(args) => shard::shard(&args),
+        Command::Record(action) => ledger::record(&action),
         Command::Proof(args) => report::proof(&args),
         Command::Stats(args) => report::stats(&args),
         Command::AgentHelp => Ok(commands::agent_help()),
@@ -113,7 +117,7 @@ fn main() -> ExitCode {
         Command::Placement { dir, json } => commands::placement(&dir, json),
         Command::Offline { dir, json } => commands::offline(&dir, json),
         Command::Prepare { dir, json } => commands::prepare(&dir, json),
-        Command::Time { tier, dir, command } => commands::time(&tier, &dir, &command),
+        Command::Time(args) => commands::time(&args),
         #[cfg(unix)]
         Command::NewSession { command } => Err(limited::in_new_session(&command)),
         Command::BacklogFiles { files, staged } => commands::backlog_files(files, staged),

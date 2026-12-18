@@ -76,6 +76,8 @@ The keys `prepare`, `offline` and `[placement.<action>]` are optional. `check` o
 The optional key `load-fair = true` (default `false`) makes `tierline time` count a wall second of a machine whose load
 is above its CPU count as `(cpus / load)^2` seconds, never less than 0.25, so that other work on the machine does not
 fail a run; a stuck run is still stopped at 8 times the limit in wall time.
+The optional table `[select]` has one key, `full-on`: regular expressions of paths whose change makes `tierline select`
+ask for every hook, added to the built-in ones (hook configs, `dev-flow.toml`, `.gitmodules`, lockfiles).
 `check` (`agents`) asks for a repo kind (`--kind`, else this file, else a `dev-flow: <kind>` line in `AGENTS.md`) and
 asks `AGENTS.md` to link the flow.
 
@@ -83,8 +85,8 @@ asks `AGENTS.md` to link the flow.
 
 ## Proving the flow
 
-`tierline proof` answers six questions from the checkout and the records you pass. Each is `ok`, `fail` or `unknown`,
-and `unknown` is not a pass.
+`tierline proof` answers six questions from the checkout and the records you pass, and a seventh, `deferred`, in a
+repository with tier records. Each is `ok`, `fail` or `unknown`, and `unknown` is not a pass.
 
 | Condition | `ok` means |
 | --- | --- |
@@ -93,7 +95,8 @@ and `unknown` is not a pass.
 | `t4` | every daily workflow named "nightly" has a green scheduled run no older than 36 hours (`--nightly-runs`) |
 | `release` | `just release` runs the gate before anything else, or there is no release recipe and no release tag |
 | `model` | `AGENTS.md` links a `dev-flow.md` page of the repository that exists, and `docs/architecture/dev-flow/atlas.yaml` exists |
-| `time` | commit and landing each have 5 or more runs in 7 days, within budget, and no row is unreadable (`--runs`) |
+| `time` | commit and landing each have 5 or more runs in 7 days, within budget, and no row is unreadable (`--runs` or `--records`) |
+| `deferred` | every commit of the default branch since the last green full run is at most 36 hours old (`--records`) |
 
 The readings of scripts are narrow on purpose; what they cannot follow is not `ok`.
 
@@ -116,6 +119,13 @@ gh run list --workflow nightly --event schedule --status completed --json conclu
 `--runs` takes JSON lines, one per timed run: `ts` (ISO 8601), `tier` (`commit` or `landing`), `run_s` (seconds) and
 optionally `repo`; a row that names another repository is not counted. A broken line, a row without `tier`, and a row
 of the tier without a readable past `ts` or a `run_s` of 0 or more make `time` `unknown`.
+
+`record add` writes a tier record as a git note (`refs/notes/tierline`), and `record check` and `proof --records`
+read them; fetching and pushing the ref is the caller's. A record proves a pass of its tree only. A failure cancels the
+passes of that tree that are not later, after it only a full pass counts, and whatever cannot be read proves nothing.
+For `deferred`, a green full run is a pass of `landing`, `nightly` or `release` with no deferred hook. A record that a
+selective run wrote without its deferred hooks claims a full run: the records are as true as whoever writes them, and
+they are not signed.
 
 ## Measuring speed
 

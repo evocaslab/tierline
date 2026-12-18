@@ -18,6 +18,28 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # The Python checks of the repo's scripts and tests. One job per checker: the README badges read each job's result.
+  ruff:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv run --locked ruff check .
+      - run: uv run --locked ruff format --check .
+
+  basedpyright:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv run --locked basedpyright
+
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -36,7 +58,7 @@ jobs:
         with:
           tool: just,cargo-deny
       # This repo's own development flow: by the pinned published version, then by the code under test.
-      - run: pipx run --spec evocaslab-tierline==0.3.0 tierline check .
+      - run: pipx run --spec evocaslab-tierline==0.3.3 tierline check .
       - run: cargo run --locked -p evocaslab-tierline -- check .
       # The repo's flow and documents, judged by OmmaScore: `tierline check` and dossier write check-result/1 records
       # about one subject and ommascore gives one verdict under strict@1 (the job fails on reject or undecidable).
@@ -51,7 +73,7 @@ jobs:
           {
             cargo run --quiet --locked -p evocaslab-tierline -- check --format ommascore \
               --subject evocaslab/tierline --required-file "$RUNNER_TEMP/rules.json" .
-            pipx run --spec git+https://github.com/evocaslab/dossier@e732239f7596f1b3ad710a985354e3768950e310 dossier check --format check-result
+            pipx run --spec git+https://github.com/evocaslab/dossier@384b9c48eb894b015a0b5bd7184aa82a6aae92b0 dossier check --format check-result
           } | ommascore verdict --policy strict@1
       - run: cargo test --workspace --locked
       - run: cargo deny check
@@ -60,11 +82,12 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: uv run --script scripts/docs/site.py check
       - run: bash scripts/docs/site-a11y.sh
+      - run: uv run --locked pytest
 
   # The one required check of the `main` ruleset: it needs every other job, so splitting a job never leaves the rule
   # waiting for a name that no longer runs.
   gate:
-    needs: [test]
+    needs: [ruff, basedpyright, test]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

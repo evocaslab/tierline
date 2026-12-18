@@ -31,7 +31,8 @@
   --color-mark-tile: #14324A;
   --color-tier-first: #4E9C8C;
   --color-tier-second: #7FE0C2;
-  --color-tier-third: #FFC857;
+  --color-tier-third: #C4F1E3;
+  --color-mark-check: #FFC857;
   --color-mark-idle: #3A5A72;
   --color-mark-fail: #FF6B6B;
   --color-focus: #14151E;
@@ -54,7 +55,8 @@
     --color-mark-tile: #1B4160;
     --color-tier-first: #4E9C8C;
     --color-tier-second: #7FE0C2;
-    --color-tier-third: #FFC857;
+    --color-tier-third: #C4F1E3;
+    --color-mark-check: #FFC857;
     --color-mark-idle: #4A6C86;
     --color-mark-fail: #FF6B6B;
     --color-focus: #EDEFF8;
@@ -75,7 +77,8 @@
   --color-mark-tile: #1B4160;
   --color-tier-first: #4E9C8C;
   --color-tier-second: #7FE0C2;
-  --color-tier-third: #FFC857;
+  --color-tier-third: #C4F1E3;
+  --color-mark-check: #FFC857;
   --color-mark-idle: #4A6C86;
   --color-mark-fail: #FF6B6B;
   --color-focus: #EDEFF8;
@@ -95,7 +98,8 @@
   --color-mark-tile: #14324A;
   --color-tier-first: #4E9C8C;
   --color-tier-second: #7FE0C2;
-  --color-tier-third: #FFC857;
+  --color-tier-third: #C4F1E3;
+  --color-mark-check: #FFC857;
   --color-mark-idle: #3A5A72;
   --color-mark-fail: #FF6B6B;
   --color-focus: #14151E;

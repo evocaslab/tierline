@@ -5,8 +5,10 @@ use std::process::ExitCode;
 
 use clap::{Args, ValueEnum};
 use serde::Serialize;
-use tierline_core::budget::{self, KILL_FACTOR};
-use tierline_core::check::{Finding, Options, State, check as run_rules, required_from_rules};
+use tierline_core::budget;
+use tierline_core::check::{
+    Finding, Options, RULES, State, check as run_rules, required_from_rules,
+};
 use tierline_core::flow;
 
 use crate::checkout::{Disk, flow_file, tool_timeout};
@@ -14,6 +16,7 @@ use crate::limited;
 use crate::output;
 use crate::records;
 use crate::tree::output_within;
+use crate::waits::Waits;
 
 /// The version of the `--json` shapes; a breaking change to one of them raises it.
 pub(crate) const SCHEMA_VERSION: u32 = 1;
@@ -66,6 +69,9 @@ pub(crate) struct CheckArgs {
     /// A saved answer of GitHub's `repos/<owner>/<repo>/rules/branches/<branch>`, for the required checks.
     #[arg(long, conflicts_with = "required")]
     required_file: Option<PathBuf>,
+    /// Leave one rule out (repeatable): agents, tiers, release, changelog, diagram, ci, no-vendored or wiring.
+    #[arg(long, value_name = "RULE", value_parser = clap::builder::PossibleValuesParser::new(RULES))]
+    skip: Vec<String>,
     /// One JSON object per finding.
     #[arg(long)]
     json: bool,
@@ -82,9 +88,9 @@ enum Format {
     Ommascore,
 }
 
-fn not_blank(text: &str) -> Result<String, &'static str> {
+pub(crate) fn not_blank(text: &str) -> Result<String, &'static str> {
     if text.trim().is_empty() {
-        Err("the subject is empty")
+        Err("the text is empty")
     } else {
         Ok(text.to_owned())
     }
@@ -113,6 +119,7 @@ pub(crate) fn check(args: &CheckArgs) -> Result<ExitCode, Failure> {
         registry_kind: args.registry_kind.clone(),
         base: args.base.clone(),
         required,
+        skip: args.skip.clone(),
     };
     let disk = Disk { root };
     let findings = run_rules(&disk, &options);
@@ -202,7 +209,7 @@ pub(crate) fn budget(tier: &str, dir: &Path, json: bool) -> Result<ExitCode, Fai
 }
 
 /// The valid `dev-flow.toml` of `dir` (the empty one when there is none), or a refusal as one line, exit 1.
-fn flow_of(dir: &Path) -> Result<flow::FlowFile, Failure> {
+pub(crate) fn flow_of(dir: &Path) -> Result<flow::FlowFile, Failure> {
     if !dir.is_dir() {
         return Err(Failure::usage(format!("{} is not a folder", dir.display())));
     }
@@ -270,50 +277,129 @@ pub(crate) fn agent_help() -> ExitCode {
     ExitCode::SUCCESS
 }
 
-pub(crate) fn time(tier: &str, dir: &Path, command: &[String]) -> Result<ExitCode, Failure> {
+#[derive(Debug, Args)]
+pub(crate) struct TimeArgs {
+    /// commit (T0), landing (T2), release or nightly.
+    #[arg(long)]
+    tier: String,
+    /// The repo folder whose dev-flow.toml counts.
+    #[arg(long, default_value = ".")]
+    dir: PathBuf,
+    #[command(flatten)]
+    waits: Waits,
+    #[command(flatten)]
+    caller: limited::Caller,
+    /// Write one JSON object about the finished run to this file: `run_s` (the counted seconds), `wall_s`,
+    /// `waited_s`, `stopped`, `slowest_step` and, with --long, `long_seen`.
+    #[arg(long, value_name = "FILE")]
+    result: Option<PathBuf>,
+    /// The command, after `--`.
+    #[arg(last = true, required = true)]
+    command: Vec<String>,
+}
+
+/// The `--result` file of a finished run; a write that fails is said and changes no exit code.
+fn write_result(path: &Path, tier: &str, done: &limited::Done, long_asked: bool) {
+    let slowest = done
+        .slowest
+        .as_ref()
+        .map(|(step, seconds)| serde_json::json!({"name": step, "seconds": seconds}));
+    let mut object = serde_json::json!({
+        "schema_version": SCHEMA_VERSION,
+        "tier": tier,
+        "run_s": done.counted,
+        "wall_s": done.wall,
+        "waited_s": done.waited,
+        "stopped": done.stopped,
+        "slowest_step": slowest,
+    });
+    if long_asked && let Some(fields) = object.as_object_mut() {
+        fields.insert("long_seen".to_owned(), done.long_seen.into());
+    }
+    if let Err(error) = std::fs::write(path, format!("{object}\n")) {
+        output::error(&format!(
+            "tierline: --result {}: {error}",
+            tierline_core::text::printable(&path.display().to_string())
+        ));
+    }
+}
+
+pub(crate) fn time(args: &TimeArgs) -> Result<ExitCode, Failure> {
     let Limit {
         name,
-        seconds: limit,
+        seconds,
         source,
         load_fair,
-    } = limit_of(tier, dir)?;
-    let done = limited::run(command, limit * KILL_FACTOR, load_fair)?;
+    } = limit_of(&args.tier, &args.dir)?;
+    let given = args.caller.limit.unwrap_or(seconds);
+    let done = limited::run(
+        &args.command,
+        name,
+        given,
+        &args.caller,
+        load_fair,
+        &args.waits,
+    )?;
+    if let Some(path) = &args.result {
+        write_result(path, name, &done, !args.caller.longs.is_empty());
+    }
+    let limit = done.limit;
+    let source = if limit > given {
+        "--long"
+    } else if args.caller.limit.is_some() {
+        "--limit"
+    } else {
+        source.name()
+    };
+    let spent = args.caller.spent.unwrap_or(0.0);
+    let earlier = args.caller.spent.map_or_else(String::new, |spent| {
+        format!(", plus {spent:.1} s of earlier steps")
+    });
     let took = done.took.as_secs_f64();
-    let (wall, fair) = (done.wall, done.counted);
+    let (wall, counted, waited) = (done.wall, done.counted, done.waited);
     let unknown = if done.load_unknown {
         ", load unknown: wall seconds counted"
     } else {
         ""
     };
-    let both = format!("{wall:.1} s wall, {fair:.1} s fair counted{unknown}");
+    // whether the counted seconds can differ from the wall seconds, so that the messages name both
+    let detailed = load_fair || args.waits.given();
+    let left_out = if args.waits.given() {
+        format!("{waited:.1} s waited, ")
+    } else {
+        String::new()
+    };
+    let fair = if load_fair { "fair " } else { "" };
+    let both =
+        format!("{wall:.1} s wall, {left_out}{counted:.1} s {fair}counted{unknown}{earlier}");
     if done.stopped {
-        let counted = if load_fair {
+        let counted = if detailed {
             both
         } else {
-            format!("{took:.0} s counted")
+            format!("{took:.0} s counted{earlier}")
         };
-        let slowest = done.slowest.map_or_else(
-            || "unknown".to_owned(),
-            |(step, seconds)| format!("{step} ({seconds:.1} s)"),
-        );
+        let slowest = limited::slowest_text(done.slowest);
         output::error(&format!(
-            "stopped: over twice the {name} time limit of {limit} s ({counted}); slowest step: {}; limit: {}; next: \
+            "stopped: over twice the {name} time limit of {limit} s ({counted}); slowest step: {slowest}; limit: {source}; next: \
              make the slowest step faster; a limit this run cannot meet is raised with [[override]] and its reason; \
-             if the gate of this tree already passed, carry the PASS record: re-ship without rerunning the gate",
-            tierline_core::text::printable(&slowest),
-            source.name()
+             if the gate of this tree already passed, carry the PASS record: re-ship without rerunning the gate"
         ));
-    } else if load_fair && fair > limit {
+    } else if detailed && counted + spent > limit {
         output::error(&format!(
             "warning: over the {name} time limit of {limit} s ({both})"
         ));
-    } else if load_fair && wall > limit {
+    } else if detailed && wall + spent > limit {
+        let why = if waited > 0.0 {
+            "without its waits"
+        } else {
+            "under load"
+        };
         output::error(&format!(
-            "note: within the {name} time limit of {limit} s under load ({both})"
+            "note: within the {name} time limit of {limit} s {why} ({both})"
         ));
-    } else if !load_fair && took > limit {
+    } else if !detailed && took + spent > limit {
         output::error(&format!(
-            "warning: over the {name} time limit of {limit} s ({took:.1} s)"
+            "warning: over the {name} time limit of {limit} s ({took:.1} s{earlier})"
         ));
     }
     Ok(ExitCode::from(done.code))

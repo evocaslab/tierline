@@ -1,6 +1,7 @@
 //! `proof`: whether the flow is really followed here, from the checkout and the records the caller passes.
 //!
-//! Six conditions, each `ok`, `fail` or `unknown`. What cannot be read is `unknown`, never a pass.
+//! Six conditions, and `deferred` for a repo with tier records, each `ok`, `fail` or `unknown`. What cannot be
+//! read is `unknown`, never a pass.
 
 use std::collections::BTreeMap;
 
@@ -11,11 +12,12 @@ use super::script::{self, First, Shim};
 use super::tiers::{all_recipes, commit_hooks};
 use super::{Checkout, Finding, MODEL_DIR, Options};
 use crate::pattern::{Pattern, compile};
+use crate::record::{self, CLOCK_SKEW, FULL_TIERS, Standing};
 use crate::time::{DAY, day_of, timestamp};
 use crate::{budget, yaml};
 
-/// The conditions, in the order they are printed.
-pub const CONDITIONS: [&str; 6] = ["t0", "t2", "t4", "release", "model", "time"];
+/// The conditions, in the order they are printed; `deferred` only for a repo with tier records.
+pub const CONDITIONS: [&str; 7] = ["t0", "t2", "t4", "release", "model", "time", "deferred"];
 
 /// A green nightly older than this is not proof: one missed night is tolerated.
 const NIGHTLY_MAX_AGE: i64 = 36 * 3600;
@@ -24,9 +26,6 @@ const WINDOW: i64 = 7 * DAY;
 /// Fewer runs of a tier are not judged: one slow run is not a slow tier.
 const MIN_RUNS: usize = 5;
 const TIMED_TIERS: [&str; 2] = ["commit", "landing"];
-
-/// A clock this far ahead of ours still writes a row of now.
-const CLOCK_SKEW: i64 = 300;
 
 /// A markdown link to a page named `dev-flow.md`.
 static FLOW_LINK: Pattern =
@@ -63,6 +62,24 @@ pub enum Record {
     Text(String),
 }
 
+/// The tier records of the clone.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Ledger {
+    /// Not asked for, and the clone has none.
+    Unused,
+    /// Not asked for, and the clone has some.
+    NotAsked,
+    /// Asked for.
+    Read {
+        /// The notes ref.
+        notes: String,
+        /// The lines of its notes; `None` without the ref.
+        lines: Option<String>,
+        /// `commit tree time` of the default branch, newest first, first parents only; `None` when unreadable.
+        history: Option<String>,
+    },
+}
+
 /// What the checkout does not hold.
 #[derive(Debug)]
 pub struct Evidence {
@@ -72,23 +89,99 @@ pub struct Evidence {
     pub nightly_runs: Record,
     /// JSON lines of timed runs.
     pub runs: Record,
+    /// Tier records; when read, they are the timed runs instead of `runs`.
+    pub records: Ledger,
     /// The repo's name, for the rows of `runs` that name one.
     pub name: String,
     /// Now, in epoch seconds.
     pub now: i64,
 }
 
-/// The six findings, in the order of [`CONDITIONS`].
+/// The findings, in the order of [`CONDITIONS`].
 pub fn prove(checkout: &dyn Checkout, evidence: &Evidence) -> Vec<Finding> {
     let repo = Repo::load(checkout, &Options::default());
-    vec![
+    let mut findings = vec![
         t0(&repo, &evidence.hook),
         t2(&repo),
         t4(&repo, &evidence.nightly_runs, evidence.now),
         release(&repo),
         model(&repo),
         time(&repo, evidence),
-    ]
+    ];
+    findings.extend(deferred(&evidence.records, evidence.now));
+    findings
+}
+
+/// Every commit of the default branch since the last green full run is at most a night old, so that a hook a
+/// selective run skipped is run within one night.
+fn deferred(records: &Ledger, now: i64) -> Option<Finding> {
+    const RULE: &str = "deferred";
+    let (notes, lines, history) = match records {
+        Ledger::Unused => return None,
+        Ledger::NotAsked => {
+            return Some(Finding::unknown(
+                RULE,
+                "there are tier records: pass --records",
+            ));
+        }
+        Ledger::Read {
+            notes,
+            lines,
+            history,
+        } => (notes, lines, history),
+    };
+    let Some(lines) = lines else {
+        return Some(Finding::unknown(RULE, format!("no {notes}")));
+    };
+    let Some(history) = history else {
+        return Some(Finding::unknown(RULE, "the history cannot be read"));
+    };
+    let records = record::parse(lines).records;
+    let mut open: Vec<(&str, i64)> = Vec::new();
+    for line in history.lines() {
+        let mut fields = line.split(' ');
+        let (Some(commit), Some(tree), Some(at)) = (
+            fields.next(),
+            fields.next(),
+            fields.next().and_then(|at| at.parse::<i64>().ok()),
+        ) else {
+            return Some(Finding::unknown(RULE, "the history cannot be read"));
+        };
+        let short = commit.get(..12).unwrap_or(commit);
+        match record::standing(&records, tree, &FULL_TIERS, now) {
+            Standing::Failed => {
+                return Some(Finding::fail(
+                    RULE,
+                    format!("a run of {short} failed and no full pass came after it"),
+                ));
+            }
+            Standing::Passed(run) if run.deferred.as_ref().is_some_and(Vec::is_empty) => {
+                return Some(covered(short, &run.ts, &open, now));
+            }
+            Standing::Passed(_) | Standing::Nothing => open.push((short, at)),
+        }
+    }
+    Some(Finding::unknown(
+        RULE,
+        "no commit of the default branch has a green full run",
+    ))
+}
+
+/// The answer once the last green full run is found: `open` holds the commits after it, newest first.
+fn covered(commit: &str, ts: &str, open: &[(&str, i64)], now: i64) -> Finding {
+    const RULE: &str = "deferred";
+    let day = timestamp(ts).map_or_default(day_of);
+    let last = format!("the last green full run is of {commit} ({day})");
+    let Some(oldest) = open.iter().map(|(_, at)| *at).min() else {
+        return Finding::ok(RULE, format!("nothing open: {last}"));
+    };
+    let named: Vec<&str> = open.iter().map(|(commit, _)| *commit).collect();
+    let listed = format!("{} open: {}; {last}", named.len(), named.join(" "));
+    if now - oldest > NIGHTLY_MAX_AGE {
+        Finding::fail(RULE, format!("open longer than a night: {listed}"))
+    } else {
+        Finding::ok(RULE, listed)
+    }
 }
 
 /// Commit hooks are configured and installed in this clone.
@@ -418,10 +511,24 @@ fn median_p90(sorted: &[f64]) -> Option<(f64, f64)> {
 /// Commit and landing runs of the last 7 days are within their limits; too few runs never pass.
 fn time(repo: &Repo<'_>, evidence: &Evidence) -> Finding {
     const RULE: &str = "time";
-    let text = match &evidence.runs {
-        Record::Absent => return Finding::unknown(RULE, "no run records: pass --runs"),
-        Record::Unreadable => return Finding::unknown(RULE, "the run records cannot be read"),
-        Record::Text(text) => text,
+    // A tier record has the fields of a timed run.
+    let text = match (&evidence.records, &evidence.runs) {
+        (
+            Ledger::Read {
+                lines: Some(lines), ..
+            },
+            _,
+        ) => lines,
+        (Ledger::Read { notes, .. }, _) => {
+            return Finding::unknown(RULE, format!("no {notes}"));
+        }
+        (_, Record::Absent) => {
+            return Finding::unknown(RULE, "no run records: pass --runs or --records");
+        }
+        (_, Record::Unreadable) => {
+            return Finding::unknown(RULE, "the run records cannot be read");
+        }
+        (_, Record::Text(text)) => text,
     };
     let flow = match &repo.flow {
         Some(Ok(flow)) => Some(flow),

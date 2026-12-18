@@ -25,7 +25,7 @@ pub const KINDS: [&str; 8] = [
 pub const BUDGETS: [&str; 4] = ["commit", "landing", "release", "nightly"];
 
 const TIERS: [&str; 5] = ["T0", "T1", "T2", "T3", "T4"];
-const KEYS: [&str; 10] = [
+const KEYS: [&str; 11] = [
     "kind",
     "tool",
     "tiers",
@@ -36,10 +36,12 @@ const KEYS: [&str; 10] = [
     "placement",
     "diagram",
     "load-fair",
+    "select",
 ];
 const OVERRIDE_KEYS: [&str; 3] = ["tier", "limit", "reason"];
 const PLACEMENT_KEYS: [&str; 3] = ["needs-merged-tree", "scope", "cacheable-by"];
 const DIAGRAM_KEYS: [&str; 1] = ["current-by"];
+const SELECT_KEYS: [&str; 1] = ["full-on"];
 const SCOPES: [&str; 2] = ["changed-files", "all"];
 const CACHEABLE_BY: [&str; 2] = ["tree", "none"];
 
@@ -75,6 +77,8 @@ pub struct FlowFile {
     pub prepare: Vec<String>,
     /// The `[placement."<action>"]` rows by action name.
     pub placement: BTreeMap<String, Placement>,
+    /// `[select] full-on`: patterns of paths whose change runs every hook.
+    pub full_on: Vec<String>,
 }
 
 /// One `[placement."<action>"]` row; a key the row does not set is `None`.
@@ -187,6 +191,23 @@ fn diagram(value: &Value) -> Result<String, FlowError> {
     Ok(hook.as_str().unwrap_or_default().to_owned())
 }
 
+fn full_on(value: &Value) -> Result<Vec<String>, FlowError> {
+    let row = table(value, "select", &SELECT_KEYS)?;
+    let Some(value) = row.get("full-on") else {
+        return Ok(Vec::new());
+    };
+    let Value::Array(rows) = value else {
+        return invalid("select.full-on must be a list of patterns");
+    };
+    (1_usize..)
+        .zip(rows)
+        .map(|(index, row)| {
+            text(row, &format!("select.full-on {index}"))?;
+            Ok(row.as_str().unwrap_or_default().to_owned())
+        })
+        .collect()
+}
+
 fn placement(value: &Value) -> Result<BTreeMap<String, Placement>, FlowError> {
     let Value::Table(actions) = value else {
         return invalid("placement must be a table of actions");
@@ -290,7 +311,13 @@ pub fn parse(content: &str) -> Result<FlowFile, FlowError> {
         .map(diagram)
         .transpose()?
         .unwrap_or_default();
+    let full_on = data
+        .get("select")
+        .map(full_on)
+        .transpose()?
+        .unwrap_or_default();
     Ok(FlowFile {
+        full_on,
         kind: kind.to_owned(),
         tool,
         budgets,
@@ -400,6 +427,16 @@ mod tests {
             ),
             ("prepare = \"x\"", "prepare must be a list of command lines"),
             ("diagram = 1", "diagram must be a table"),
+            ("select = 1", "select must be a table"),
+            ("[select]\nx = 1", "select has unknown keys: x"),
+            (
+                "[select]\nfull-on = \"a\"",
+                "select.full-on must be a list of patterns",
+            ),
+            (
+                "[select]\nfull-on = [1]",
+                "select.full-on 1 must be a non-empty string",
+            ),
             ("[diagram]\nage = 1", "diagram has unknown keys: age"),
             (
                 "[diagram]\ncurrent-by = \" \"",

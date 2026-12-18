@@ -22,9 +22,9 @@ def _git(repo: Path, *args: str) -> None:
 
 
 def _write(repo: Path, version: str, changelog: str, golden: str = "a\nb\n") -> None:
-    (repo / "Cargo.toml").write_text(f'[workspace.package]\nversion = "{version}"\n', encoding="utf-8")
-    (repo / "CHANGELOG.md").write_text(changelog, encoding="utf-8")
-    (repo / _GOLDEN).write_text(golden, encoding="utf-8")
+    _ = (repo / "Cargo.toml").write_text(f'[workspace.package]\nversion = "{version}"\n', encoding="utf-8")
+    _ = (repo / "CHANGELOG.md").write_text(changelog, encoding="utf-8")
+    _ = (repo / _GOLDEN).write_text(golden, encoding="utf-8")
 
 
 @pytest.fixture

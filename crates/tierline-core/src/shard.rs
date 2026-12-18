@@ -1,0 +1,247 @@
+//! Split the hooks of a config into shards by their measured seconds, the longest first.
+//!
+//! Every hook of the asked stages lands in a shard, and `within_budget` is true only when the measured times show it.
+
+use std::collections::HashMap;
+use std::num::{NonZeroU32, NonZeroUsize};
+
+use serde::{Deserialize, Serialize};
+
+use crate::select::{self, Runner, Staged};
+
+/// The largest time a row may state; sums of such times stay finite.
+const MAX_SECONDS: f64 = 1e9;
+
+/// One row of the times file. Other keys are ignored.
+#[derive(Deserialize)]
+struct Row {
+    hook: String,
+    s: f64,
+    cores: Option<NonZeroU32>,
+}
+
+/// What one hook id takes.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Time {
+    /// Seconds of one call.
+    pub s: f64,
+    /// Cores it uses.
+    pub cores: NonZeroU32,
+}
+
+/// The measured times by hook id.
+pub type Times = HashMap<String, Time>;
+
+/// Read the JSON lines `{"hook","s","cores"}`; `cores` is 1 when absent. Of several rows of a hook the largest
+/// seconds and cores count.
+///
+/// # Errors
+/// A line that is not such a row, or seconds outside 0 to 1e9: a row left out could make a plan look faster.
+pub fn read_times(text: &str) -> Result<Times, String> {
+    let mut times = Times::new();
+    for (index, line) in text.lines().enumerate() {
+        if line.trim().is_empty() {
+            continue;
+        }
+        let row = serde_json::from_str::<Row>(line)
+            .ok()
+            .filter(|row| (0.0..=MAX_SECONDS).contains(&row.s))
+            .ok_or_else(|| {
+                format!(
+                    "line {}: not {{\"hook\":\"ID\",\"s\":SECONDS,\"cores\":N}} with SECONDS from 0 to 1e9 and N from 1",
+                    index + 1
+                )
+            })?;
+        let cores = row.cores.unwrap_or(NonZeroU32::MIN);
+        let time = times.entry(row.hook).or_insert(Time { s: row.s, cores });
+        time.s = time.s.max(row.s);
+        time.cores = time.cores.max(cores);
+    }
+    Ok(times)
+}
+
+/// What a plan is made from.
+#[derive(Debug)]
+pub struct Request<'a> {
+    /// The text of the hook config, `None` without one.
+    pub config: Option<&'a str>,
+    /// Every file of the checkout, to find nested configs.
+    pub files: &'a [String],
+    /// The measured times.
+    pub times: &'a Times,
+    /// The number of shards; without it the fewest that meet the budget.
+    pub shards: Option<NonZeroUsize>,
+    /// The seconds the run may take.
+    pub budget_s: Option<f64>,
+    /// The cores of the machine that runs the shards.
+    pub cores: NonZeroU32,
+    /// The stages of the gate, in the order to run them.
+    pub stages: &'a [&'a str],
+    /// The program of the commands.
+    pub runner: Runner,
+    /// Hook ids left out: `skipped` of a selective run.
+    pub deferred: &'a [String],
+}
+
+/// One shard; shards run side by side.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct Shard {
+    /// The hook ids, in config order.
+    pub hooks: Vec<String>,
+    /// The seconds it should take; `None` when nothing is measured.
+    pub predicted_s: Option<f64>,
+    /// Argument vectors, to run in order.
+    pub command: Vec<Vec<String>>,
+}
+
+/// The answer.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct Plan {
+    /// The asked budget.
+    pub budget_s: Option<f64>,
+    /// The asked cores.
+    pub cores: NonZeroU32,
+    /// The seconds of the longest shard; `None` when nothing is measured.
+    pub makespan_s: Option<f64>,
+    /// `None` without a budget. True only with every hook measured, the makespan within the budget and enough cores.
+    pub within_budget: Option<bool>,
+    /// No shard is empty.
+    pub shards: Vec<Shard>,
+    /// Hooks without a time; each counts as the largest measured one.
+    pub unmeasured: Vec<String>,
+}
+
+/// A hook id to place.
+struct Unit<'a> {
+    hook: Staged<'a>,
+    /// The seconds of all its calls; 1 for each when nothing is measured, only to spread the hooks.
+    seconds: f64,
+    cores: u32,
+}
+
+/// The units of one shard and their seconds.
+#[derive(Clone, Default)]
+struct Bin {
+    units: Vec<usize>,
+    seconds: f64,
+}
+
+/// Longest processing time first: each unit goes to the shard with the least work so far.
+fn longest_first(units: &[Unit<'_>], count: usize) -> Vec<Bin> {
+    let mut order: Vec<usize> = (0..units.len()).collect();
+    // a stable sort: equal times stay in config order
+    order.sort_by(|&a, &b| units[b].seconds.total_cmp(&units[a].seconds));
+    let mut bins = vec![Bin::default(); count];
+    for index in order {
+        let least = bins.iter_mut().min_by(|a, b| {
+            a.seconds
+                .total_cmp(&b.seconds)
+                .then(a.units.len().cmp(&b.units.len()))
+        });
+        if let Some(bin) = least {
+            bin.units.push(index);
+            bin.seconds += units[index].seconds;
+        }
+    }
+    bins.retain(|bin| !bin.units.is_empty());
+    bins
+}
+
+fn makespan(bins: &[Bin]) -> f64 {
+    bins.iter().map(|bin| bin.seconds).fold(0.0, f64::max)
+}
+
+/// The fewest shards within the budget, else the fewest with the shortest makespan, never more than `most`.
+fn fewest(units: &[Unit<'_>], budget_s: f64, most: usize) -> Vec<Bin> {
+    let mut best = longest_first(units, most.min(1));
+    for count in 2..=most {
+        if makespan(&best) <= budget_s {
+            break;
+        }
+        let next = longest_first(units, count);
+        if makespan(&next) < makespan(&best) {
+            best = next;
+        }
+    }
+    best
+}
+
+/// Place every hook of the asked stages.
+///
+/// # Errors
+/// There is no config, or it does not name every hook that would run.
+pub fn shard(request: &Request<'_>) -> Result<Plan, String> {
+    let mut hooks = select::staged(request.config, request.files, request.stages)?;
+    hooks.retain(|hook| !request.deferred.contains(&hook.id));
+    let largest_s = request.times.values().map(|time| time.s).reduce(f64::max);
+    let largest_cores = request.times.values().map(|time| time.cores).max();
+    let unmeasured: Vec<String> = hooks
+        .iter()
+        .filter(|hook| !request.times.contains_key(&hook.id))
+        .map(|hook| hook.id.clone())
+        .collect();
+    // no time at all to go by
+    let blind = largest_s.is_none() && !hooks.is_empty();
+    let units: Vec<Unit<'_>> = hooks
+        .into_iter()
+        .map(|hook| {
+            let time = request.times.get(&hook.id);
+            let one = time.map(|time| time.s).or(largest_s).unwrap_or(1.0);
+            let cores = time.map(|time| time.cores).or(largest_cores);
+            Unit {
+                seconds: hook.stages.iter().map(|_| one).sum(),
+                cores: cores.map_or(1, NonZeroU32::get),
+                hook,
+            }
+        })
+        .collect();
+    let widest = units.iter().map(|unit| unit.cores).max().unwrap_or(1);
+    // shards that may run side by side without more cores than there are
+    let room = usize::try_from(request.cores.get() / widest).unwrap_or(usize::MAX);
+    let most = room.max(1).min(units.len());
+    let bins = match (request.shards, request.budget_s) {
+        (Some(count), _) => longest_first(&units, count.get().min(units.len())),
+        (None, Some(budget_s)) if !blind => fewest(&units, budget_s, most),
+        (None, _) => longest_first(&units, most),
+    };
+    let makespan_s = (!blind).then(|| makespan(&bins));
+    let within_budget = request.budget_s.map(|budget_s| {
+        unmeasured.is_empty()
+            && makespan_s.is_some_and(|seconds| seconds <= budget_s)
+            && (bins.is_empty() || bins.len() <= room)
+    });
+    let shards = bins
+        .into_iter()
+        .map(|mut bin| {
+            bin.units.sort_unstable();
+            let calls: Vec<(&str, &str)> = bin
+                .units
+                .iter()
+                .flat_map(|&index| {
+                    let hook = &units[index].hook;
+                    hook.stages.iter().map(|&stage| (hook.id.as_str(), stage))
+                })
+                .collect();
+            Shard {
+                hooks: bin
+                    .units
+                    .iter()
+                    .map(|&index| units[index].hook.id.clone())
+                    .collect(),
+                predicted_s: (!blind).then_some(bin.seconds),
+                command: select::commands(request.runner, request.stages, &calls),
+            }
+        })
+        .collect();
+    Ok(Plan {
+        budget_s: request.budget_s,
+        cores: request.cores,
+        makespan_s,
+        within_budget,
+        shards,
+        unmeasured,
+    })
+}
+
+#[cfg(test)]
+mod tests;

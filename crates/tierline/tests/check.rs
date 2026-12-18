@@ -45,6 +45,20 @@ fn the_good_repo_passes_every_rule() {
 }
 
 #[test]
+fn a_skipped_rule_is_not_run_and_a_wrong_name_is_refused() {
+    let repo = Fixture::good();
+    std::fs::remove_file(repo.root().join("AGENTS.md")).unwrap();
+    repo.fails_with("dev-flow agents: no AGENTS.md");
+    let done = repo.run(&["check", "--json", "--skip", "agents"]);
+    assert!(
+        !String::from_utf8_lossy(&done.stdout).contains(r#""rule":"agents""#),
+        "{done:?}"
+    );
+    let done = repo.run(&["check", "--skip", "nope"]);
+    assert_eq!(done.status.code(), Some(2), "{done:?}");
+}
+
+#[test]
 fn agents_needs_a_kind_and_the_link() {
     let repo = Fixture::good();
     repo.write("dev-flow.toml", "kind = \"app\"\n");
@@ -80,7 +94,9 @@ fn each_tier_names_something_that_exists() {
     repo.write("AGENTS.md", &AGENTS.replace("`just smoke`", "none"));
     repo.passes();
     repo.write("AGENTS.md", &AGENTS.replace("`just q-check`", "none"));
-    repo.fails_with("dev-flow tiers: T2 maps to no recipe, hook or workflow that exists");
+    repo.fails_with(
+        "dev-flow tiers: T2 maps to no recipe, hook or workflow that exists (its line names nothing in backticks)",
+    );
     repo.write(
         "AGENTS.md",
         &AGENTS.replace("T4 nightly: `nightly.yml`.", ""),
@@ -256,6 +272,21 @@ fn a_pin_only_commit_leaves_the_model_current() {
     repo.replace(CONFIG_PATH, "prettier@3.0.0", "prettier@3.1.0");
     repo.replace(CONFIG_PATH, "tierline==0.1.0", "tierline==0.1.1");
     repo.replace("dev-flow.toml", "0.1.0", "0.1.1");
+    repo.commit("bump", LATER);
+    repo.passes();
+}
+
+#[test]
+fn a_version_move_in_a_run_line_leaves_the_model_current() {
+    let repo = pinned();
+    repo.replace(
+        CI_PATH,
+        "    steps:\n",
+        "    steps:\n      - run: pipx run --spec tool==0.3.1 tool check .\n",
+    );
+    repo.write(MODEL_PATH, "atlas: 0\n# with run\n");
+    repo.commit("run", "2030-01-03T00:00:00Z");
+    repo.replace(CI_PATH, "tool==0.3.1", "tool==0.3.2");
     repo.commit("bump", LATER);
     repo.passes();
 }
