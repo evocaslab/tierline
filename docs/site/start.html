@@ -22,6 +22,9 @@
         <ul>
         <li><a href="index.html"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-play"/></svg>Try it</a></li>
         <li><a href="start.html" aria-current="page"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-download"/></svg>Get started</a></li>
+        <li><a href="gate.html"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-terminal"/></svg>Running the gate</a></li>
+        <li><a href="records.html"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-check"/></svg>Records</a></li>
+        <li><a href="limits.html"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-clock"/></svg>Time limits</a></li>
         <li><a href="method.html"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-book"/></svg>The method</a></li>
         <li><a href="tiers.html"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-layers"/></svg>Gate tiers</a></li>
         <li><a href="https://github.com/evocaslab/tierline"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-code"/></svg>Source</a></li>
@@ -35,16 +38,6 @@
         <li class="level-2"><a href="#install">Install</a></li>
         <li class="level-2"><a href="#start-a-repository">Start a repository</a></li>
         <li class="level-2"><a href="#use">Use</a></li>
-        <li class="level-3"><a href="#run-only-the-hooks-a-change-needs">Run only the hooks a change needs</a></li>
-        <li class="level-3"><a href="#run-the-gate">Run the gate</a></li>
-        <li class="level-3"><a href="#fail-first-order">Fail-first order</a></li>
-        <li class="level-3"><a href="#hooks-that-must-not-run-side-by-side">Hooks that must not run side by side</a></li>
-        <li class="level-3"><a href="#split-the-hooks-into-shards">Split the hooks into shards</a></li>
-        <li class="level-3"><a href="#tier-records-as-git-notes">Tier records as git notes</a></li>
-        <li class="level-3"><a href="#time-limits-on-a-loaded-machine">Time limits on a loaded machine</a></li>
-        <li class="level-3"><a href="#waits-that-do-not-count">Waits that do not count</a></li>
-        <li class="level-3"><a href="#a-caller-with-its-own-limits">A caller with its own limits</a></li>
-        <li class="level-3"><a href="#a-verdict-over-the-flow-and-other-checks">A verdict over the flow and other checks</a></li>
         <li class="level-2"><a href="#use-with-ai-agents">Use with AI agents</a></li>
       </ul>
     </nav>
@@ -78,7 +71,7 @@ tierline check                # prints no broken rule, exit 0
 just q-check                  # runs tierline run --tier landing
 </code></pre>
 <p>The generated <code>q-check</code> needs <code>tierline</code> and <code>prek</code> on PATH, even if you use <code>pre-commit</code> for commits.
-Keep any project-specific fixers before the <a href="#run-the-gate">gate</a> and coverage reports after it in the recipe.</p>
+Keep any project-specific fixers before the <a href="gate.html#run-the-gate">gate</a> and coverage reports after it in the recipe.</p>
 <p><code>tierline init</code> writes <code>AGENTS.md</code>, <code>dev-flow.toml</code>, <code>.pre-commit-config.yaml</code> (the <code>dev-flow</code> hook), a <code>justfile</code> with the landing
 gate <code>q-check</code> and a <code>release</code> recipe, <code>.github/workflows/dev-flow.yml</code>, <code>docs/dev-flow.md</code> and a small model in
 <code>docs/architecture/dev-flow/</code>. It needs <code>just</code> and <code>git</code>. It changes no file: when one of these (or a <code>Justfile</code>,
@@ -154,252 +147,15 @@ tierline agent-help                    # one page for agents: commands, exit cod
 <a href="method.html">the development flow</a> and <a href="tiers.html">the gate tiers</a>.</p>
 <p>Everything works offline. <code>--required-file</code> takes the JSON of GitHub's &quot;rules for a branch&quot;, fetched by the caller.
 <code>TIERLINE_ATLAS_BIN</code> names the atlas binary.</p>
-<h3 id="run-only-the-hooks-a-change-needs">Run only the hooks a change needs</h3>
-<p><code>tierline select [DIR] --base REF</code> reads <code>.pre-commit-config.yaml</code> and the changes since <code>merge-base(REF, HEAD)</code>, work
-not yet committed included, and prints which hooks they concern. It runs none of them. <code>DIR</code> is the root of the
-checkout.</p>
-<pre tabindex="0"><code class="language-bash">tierline select --base origin/main                        # stages pre-commit and pre-push, commands for prek
-tierline select --base origin/main --stage pre-commit --runner pre-commit   # one call per hook id
-</code></pre>
-<pre tabindex="0"><code class="language-json">{&quot;schema_version&quot;:1,&quot;base&quot;:&quot;&lt;sha&gt;&quot;,&quot;head&quot;:&quot;&lt;sha&gt;&quot;,&quot;mode&quot;:&quot;selective&quot;,&quot;reason&quot;:null,&quot;selected&quot;:[{&quot;id&quot;:&quot;ruff&quot;,&quot;why&quot;:&quot;files: src/app.py&quot;}],&quot;unknown&quot;:[],&quot;skipped&quot;:[&quot;docs&quot;],&quot;command&quot;:[[&quot;prek&quot;,&quot;run&quot;,&quot;--all-files&quot;,&quot;ruff&quot;]]}
-</code></pre>
-<p>Run every argument vector of <code>command</code> in order; each must pass, and an empty list means nothing has to run. The named
-hooks run on all files: the selection picks hooks, not files. <code>--stage</code> (repeatable) is <code>pre-commit</code>, <code>manual</code> or
-<code>pre-push</code>. A deleted file and both names of a rename count as touched. A hook is selected when:</p>
+<p>The longer reference:</p>
 <ul>
-<li>it has <code>always_run</code>, or has no <code>files</code> and anything changed;</li>
-<li>a touched path passes the <code>files</code>/<code>exclude</code> of the config and of the hook, and its <code>types</code> (decided by extension);</li>
-<li>a touched path is named in its <code>entry</code> or <code>args</code>.</li>
+<li><a href="gate.html">Running the gate</a>: run only the hooks a change needs (<code>select</code>, zones, narrowed cargo
+hooks, periodic tiers), <code>run</code>, fail-first order, locks and shards.</li>
+<li><a href="records.html">Tier records and verdicts</a>: records as git notes, what counts as proof, and
+<code>check --format ommascore</code>.</li>
+<li><a href="limits.html">Time limits</a>: a loaded machine, waits that do not count, a caller with its own
+limits.</li>
 </ul>
-<p>A hook the config cannot decide (a pattern that only Python can read, a type that needs the file's content) is listed
-under <code>unknown</code> and runs too. <code>mode</code> is <code>full</code>, with a <code>reason</code>, and every hook runs when there is no merge base, the
-config cannot be read, is <code>prek.toml</code>, is nested or has a <code>repo: meta</code> hook, a submodule changed, or a changed path is
-a hook config, <code>dev-flow.toml</code>, <code>.gitmodules</code>, a lockfile or matches <code>[select] full-on</code>:</p>
-<pre tabindex="0"><code class="language-toml">[select]
-full-on = [&quot;^codegen/&quot;, &quot;^tests/fixtures/&quot;]   # regular expressions, added to the built-in ones
-</code></pre>
-<p>A regular expression that cannot be read is refused.</p>
-<p>A <strong>zone</strong> says which paths a hook looks at, so a change elsewhere need not run it:</p>
-<pre tabindex="0"><code class="language-toml">[select]
-mode = &quot;shadow&quot;        # the default: report `would_skip`, skip nothing; &quot;enforce&quot; skips
-unmapped = &quot;run&quot;       # the only value: a path no zone names runs every zoned hook
-
-[select.zones.rust]    # the zone name is the hook id, unless `hooks` lists ids
-needs = [&quot;\\.rs$&quot;, &quot;^Cargo\\.&quot;]
-safe = [&quot;^docs/&quot;]
-</code></pre>
-<p>A zoned hook is skipped only when every changed path is named by some zone (<code>needs</code> or <code>safe</code>) and none matches the
-<code>needs</code> of a zone of that hook. An <code>always_run</code> hook, a symlink and a submodule are never skipped, and a full run
-ignores zones. <code>select --shadow</code> reports only, whatever the file says.</p>
-<p>A cargo hook can be <strong>narrowed</strong> to the workspace packages a change reaches; off unless its id is listed:</p>
-<pre tabindex="0"><code class="language-toml">[select.narrow]
-cargo = [&quot;cargo-test&quot;]
-</code></pre>
-<p>The answer of <code>select</code> then has <code>&quot;narrowed&quot;:[{&quot;id&quot;:&quot;cargo-test&quot;,&quot;args&quot;:[&quot;--package&quot;,&quot;app&quot;,&quot;--package&quot;,&quot;core&quot;]}]</code>: the
-changed members and every member that depends on them by <code>path</code>, read from the <code>Cargo.toml</code> files (no
-<code>cargo metadata</code>, no network). <code>tierline run --base</code> gives the hook the <code>args</code> in <code>TIERLINE_PACKAGES</code> (unset for a
-whole run), so its entry has to read it:</p>
-<pre tabindex="0"><code class="language-yaml">entry: sh -c 'cargo test --locked ${TIERLINE_PACKAGES:---workspace}'
-</code></pre>
-<p>A narrowed hook counts as deferred in the record, so its pass is never carried as a full one. <code>command</code> of <code>select</code>
-runs the whole hook. A hook is not listed in <code>narrowed</code>, and stays whole, when a changed path
-is not inside a member (the root <code>Cargo.toml</code> and <code>Cargo.lock</code> included), is a build script or a symlink, or when the
-workspace cannot be read (<code>[patch]</code>, <code>[replace]</code>, <code>**</code> in <code>members</code>). A path that a zone of the hook calls <code>safe</code> is
-left out. A crate that reads another crate's files without depending on it (<code>include_str!</code>) is not seen: keep a full
-run in a periodic tier.</p>
-<p>A <strong>periodic tier</strong> runs on a clock instead of on each change:</p>
-<pre tabindex="0"><code class="language-toml">[periodic.weekly]
-command = &quot;just q-weekly&quot;
-cadence = &quot;weekly&quot;     # merge, daily, weekly or monthly
-max-age = 691200       # seconds
-blocks = &quot;release&quot;     # release, deploy or nothing
-covers = &quot;all&quot;         # or a list of hook ids
-</code></pre>
-<p><code>record add --tier weekly</code> records its runs, and <code>proof --records</code> fails when a tier that blocks something has no pass
-on the default branch within <code>max-age</code>, or its newest record there is a failure.</p>
-<p>Version 0.3.3 and older refuse a <code>dev-flow.toml</code> with <code>[select]</code>; 0.4.0 takes only <code>full-on</code> (<code>narrow</code> and zones need 0.5.0 or newer). The manifest of a remote hook is not read (no
-network): set <code>stages</code> in the config for a hook that does not belong to every stage. A hook that reads files outside
-its <code>files</code> needs a <code>full-on</code> entry or a wider pattern, and a periodic full run catches what slips through.</p>
-<h3 id="run-the-gate">Run the gate</h3>
-<p><code>tierline run [DIR] --tier T</code> runs the hooks of the <code>pre-commit</code> and <code>pre-push</code> stages (<code>--stage</code> picks others),
-one <code>prek run --all-files &lt;id&gt;</code> call each, fail-first, and records what each did on <code>HEAD</code>.</p>
-<pre tabindex="0"><code class="language-bash">tierline run --tier landing                        # every hook; stop at the first red
-tierline run --tier push --base origin/main        # only what `select` names; the rest is recorded as deferred
-tierline run --tier nightly --keep-going --result run.json   # every failure listed
-tierline run --tier landing --dry-run              # the plan as JSON, nothing runs
-tierline run --tier landing --shards 3             # three shards side by side
-tierline run --tier landing --budget 420           # the fewest shards that fit in 420 s
-</code></pre>
-<ul>
-<li>A run is stopped at twice the limit of its tier (<code>commit</code>, <code>landing</code>, <code>release</code>, <code>nightly</code>; other tiers have
-none), counted as <code>tierline time</code> counts. Waits inside a hook are not marked, so they count.</li>
-<li>A tree whose full pass of the tier is recorded is not run again: the run says <code>carried</code>. <code>--no-carry</code> runs it,
-which a hook that reads more than the tree needs (an advisory database, for one).</li>
-<li>The record is written only when the work tree was clean, for a pass also after the run. <code>SKIP</code> and <code>PREK_SKIP</code>
-are refused.</li>
-<li><code>--hooks-log FILE</code> writes <code>{&quot;id&quot;,&quot;result&quot;,&quot;s&quot;}</code> lines, the format <code>record add --hooks</code> reads.</li>
-<li>Exit codes: 0 pass or carried, 1 a hook failed, 2 usage, 3 stopped at twice the limit.</li>
-<li>It fixes nothing and retries nothing: a hook that rewrites files fails, as in <code>prek</code>.</li>
-<li>With <code>--shards</code> or <code>--budget</code> the hooks are split as <code>shard</code> does it, by the times of the last 20 records,
-and the shards run side by side. A line of output starts with its shard, as in <code>[2]</code>, and each hook has a log in
-<code>.git/tierline/run/</code>. The first red of any shard stops the others, unless <code>--keep-going</code>; a hook stopped that
-way is recorded as skipped. Each shard counts its own time against twice the limit. Without process groups
-(not Unix) stopping ends the runner and not all it started.</li>
-<li>One call runs one hook, so the <code>priority</code> of <code>prek</code> has no effect here. Hooks that rewrite files can make a
-hook that runs beside them report changed files: put them in one lock group, or run without shards.</li>
-</ul>
-<h3 id="fail-first-order">Fail-first order</h3>
-<p><code>run</code> (by default) and <code>select</code> and <code>shard</code> (with <code>--order fail-first</code>) put first the hooks that are likely
-to fail soonest for the least time, from the per-hook results of the tier records:</p>
-<ol>
-<li>hooks that failed in the newest record of a commit among the last 20 of the branch;</li>
-<li>then by (failures in the last 20 records + 1) / (median seconds of the passes, rounded up, + 1), the higher
-first. A hook never seen passing counts as the slowest one.</li>
-</ol>
-<p>Equal hooks keep the order of the config, and without per-hook results (or with <code>--order config</code>) nothing
-moves. <code>select</code> then prints one command for each hook; <code>shard</code> orders the hooks inside each shard.</p>
-<h3 id="hooks-that-must-not-run-side-by-side">Hooks that must not run side by side</h3>
-<p>Hooks that share a build folder or another resource go into one shard:</p>
-<pre tabindex="0"><code class="language-toml">[run.locks]
-cargo = [&quot;clippy&quot;, &quot;cargo-test&quot;]
-</code></pre>
-<p>Groups that share a hook join. <code>run</code> and <code>shard</code> read the key; a release without it refuses the file.</p>
-<p><code>run</code> also holds each lock of a hook while the hook runs, against every other <code>run</code> in the same repo: in another
-worktree, of any tier. The one that waits says who holds it, and <code>lock e2e: taken</code> when its turn comes:</p>
-<pre tabindex="0"><code class="language-text">lock e2e: waiting, held by pid 4242 in /home/me/app/.worktrees/fix (tier landing, e2e)
-</code></pre>
-<p>The wait counts against no limit and is left out of the recorded seconds. The locks are files under the git
-folder the worktrees share (<code>tierline/locks/</code>); the system frees those of a run that dies. Separate clones do not see
-each other, and a hook that itself calls <code>run</code> for a lock it holds waits for ever.</p>
-<h3 id="split-the-hooks-into-shards">Split the hooks into shards</h3>
-<p><code>tierline shard [DIR]</code> splits the hooks of <code>.pre-commit-config.yaml</code> into shards that can run side by side, from times
-you measured. It runs no hook. <code>FILE</code> of <code>--times</code> is JSON lines, one per hook id:</p>
-<pre tabindex="0"><code class="language-json">{&quot;hook&quot;:&quot;clippy&quot;,&quot;s&quot;:310.5,&quot;cores&quot;:8}
-{&quot;hook&quot;:&quot;ruff&quot;,&quot;s&quot;:4.2,&quot;cores&quot;:1}
-</code></pre>
-<p><code>s</code> is the seconds of one call (your p50 or p90); <code>cores</code> is 1 when absent.</p>
-<pre tabindex="0"><code class="language-bash">tierline shard --times times.jsonl --budget 420 --cores 16   # the fewest shards that meet 420 s
-tierline shard --times times.jsonl --shards 3 --cores 16     # 3 shards; add --budget to judge them
-tierline shard --times-from-records 20 --shards 3 --cores 16   # times from the tier records, no FILE
-tierline shard --times times.jsonl --shards 3 --cores 16 --deferred docs links   # without what `select` skipped
-</code></pre>
-<pre tabindex="0"><code class="language-json">{&quot;schema_version&quot;:1,&quot;budget_s&quot;:420.0,&quot;cores&quot;:16,&quot;makespan_s&quot;:310.5,&quot;within_budget&quot;:true,&quot;shards&quot;:[{&quot;hooks&quot;:[&quot;clippy&quot;],&quot;predicted_s&quot;:310.5,&quot;command&quot;:[[&quot;prek&quot;,&quot;run&quot;,&quot;--all-files&quot;,&quot;clippy&quot;]]},{&quot;hooks&quot;:[&quot;ruff&quot;],&quot;predicted_s&quot;:4.2,&quot;command&quot;:[[&quot;prek&quot;,&quot;run&quot;,&quot;--all-files&quot;,&quot;ruff&quot;]]}],&quot;unmeasured&quot;:[]}
-</code></pre>
-<p>The longest hooks are placed first, each in the shard with the least work. Run the shards side by side and the
-<code>command</code> vectors of a shard in order; a shard keeps the hooks in config order (<code>--order fail-first</code> changes
-that), and the hooks of a <code>[run.locks]</code> group share a shard. <code>--stage</code> and <code>--runner</code> are those of
-<code>select</code>. <code>--deferred</code> takes the <code>skipped</code> list of a <code>select</code> run with the same stages. The exit code is 0 also when
-the budget is not met.</p>
-<ul>
-<li><code>--budget</code> without <code>--shards</code> takes the fewest shards within it, at most <code>--cores</code> divided by the most cores one hook
-needs. <code>--shards</code> is kept as asked, except that no shard is empty.</li>
-<li>A hook without a time counts as the largest measured one and is listed under <code>unmeasured</code>.</li>
-<li><code>within_budget</code> is <code>true</code> only when every hook is measured, <code>makespan_s</code> fits and the cores hold the shards. With no
-time at all <code>makespan_s</code> is <code>null</code>.</li>
-<li>A times line that is not such a row is refused (exit 2), and so is a config that does not name every hook (none,
-unreadable, <code>prek.toml</code>, nested).</li>
-</ul>
-<p>Shards of one checkout share its files and build locks: hooks that rewrite files or use one build folder can wait for
-or break each other, and order holds only inside a shard.</p>
-<h3 id="tier-records-as-git-notes">Tier records as git notes</h3>
-<p>A record says that a tier passed or failed on a commit and its tree, so that a run made on one machine can be checked
-on another. Records are JSON lines (<code>tier-record/1</code>) in the notes of <code>refs/notes/tierline</code> (<code>--ref</code> names another).</p>
-<pre tabindex="0"><code class="language-bash">tierline record add --tier landing --result pass --run-s 312.5 --deferred docs   # HEAD; prints the line
-tierline record add --tier landing --result pass --hooks hooks.jsonl             # with each hook's result
-tierline record check HEAD --tier landing                  # one JSON object; exit 0 only for a proven full pass
-tierline record check HEAD --tier landing --allow-deferred # a selective pass is enough
-</code></pre>
-<pre tabindex="0"><code class="language-json">{&quot;schema&quot;:&quot;tier-record/1&quot;,&quot;commit&quot;:&quot;&lt;sha&gt;&quot;,&quot;tree&quot;:&quot;&lt;sha&gt;&quot;,&quot;tier&quot;:&quot;landing&quot;,&quot;result&quot;:&quot;pass&quot;,&quot;tool&quot;:&quot;tierline &lt;version&gt;&quot;,&quot;ts&quot;:&quot;2026-12-17T10:00:00Z&quot;,&quot;run_s&quot;:312.5,&quot;deferred&quot;:[&quot;docs&quot;]}
-</code></pre>
-<p>Give <code>--deferred</code> the <code>skipped</code> hooks of a <code>select</code> run; without it the record claims that the whole gate ran. No
-machine name is written unless <code>--machine</code> gives one. tierline runs no network command, so fetch and push are yours:</p>
-<pre tabindex="0"><code class="language-bash">git fetch origin +refs/notes/tierline:refs/notes/remotes/origin/tierline
-tierline record merge refs/notes/remotes/origin/tierline
-git push origin refs/notes/tierline                       # rejected: fetch, merge and push again
-</code></pre>
-<p>The fetch fails while the remote has no records: push first. What counts as proof:</p>
-<ul>
-<li>A record counts for every commit with the same tree, and for no other tree.</li>
-<li>A failure cancels every pass of that tree that is not later than it, whatever their tiers. After a failure only a
-pass with nothing deferred counts.</li>
-<li>A pass with no <code>deferred</code> list, no readable time or a time more than 5 minutes ahead counts for nothing, and so does
-a line that is no <code>tier-record/1</code>.</li>
-<li><code>add</code> refuses a pass of <code>HEAD</code> while the work tree has changes.</li>
-</ul>
-<p>The records are not signed: whoever can push the notes ref can write a pass. A rebase or an amend leaves a note on the
-old commit; the tree match still finds it when the tree did not change.</p>
-<p><code>hooks.jsonl</code> is one line per hook, <code>{&quot;id&quot;:&quot;clippy&quot;,&quot;result&quot;:&quot;pass&quot;,&quot;s&quot;:41.2}</code> (<code>pass</code>, <code>fail</code> or <code>skipped</code>).
-The record keeps them as <code>hooks</code>; <code>record check</code> ignores them, and <code>shard --times-from-records N</code> uses the median of
-the last N passes of each hook. Version 0.4.0 and older read such a record and drop the list.</p>
-<p><code>tierline flaky [--since YYYY-MM-DD] [--json]</code> reports each hook that failed and later passed on the same tree.
-It reads local notes across tiers and exits 0 even when it finds flakes. The optional start date includes runs
-from midnight UTC. Each hook's <code>count</code> is the number of distinct <code>trees</code>. Its <code>lost_s</code> sums the recorded seconds
-of all failed attempts before a strictly later pass on those trees. Untimed failures still count.</p>
-<p><code>proof --records</code> takes the timed runs of <code>time</code> from these records, and adds the condition <code>deferred</code>: the newest
-commit of the default branch with a green full run (a pass of <code>landing</code>, <code>nightly</code> or <code>release</code> with nothing deferred)
-covers all before it, the commits after it are listed as open, and it fails when an open one is older than 36 hours or
-a run after the green one failed. It adds <code>periodic</code> when a <code>[periodic.&lt;name&gt;]</code> tier blocks a release or a
-deploy.</p>
-<h3 id="time-limits-on-a-loaded-machine">Time limits on a loaded machine</h3>
-<p><code>load-fair = true</code> in <code>dev-flow.toml</code> (default <code>false</code>; since 0.3.1, and 0.3.0 refuses the key)
-makes <code>tierline time</code> count load-fair. While the 1-minute load is above the CPU count, a wall second counts as
-<code>(cpus / load)^2</code> seconds, never less than 0.25. The warning and the stop (twice the limit) then go by the counted
-seconds, so a stuck run is still stopped at 8 times the limit in wall time. The messages name both the wall and the
-counted (&quot;fair&quot;) seconds; when the load cannot be read, wall seconds are counted and the message says so. The limits
-themselves do not change.</p>
-<p>A time-limit stop, with or without <code>load-fair</code>, names the step that ran longest (from the process table; <code>unknown</code>
-where there is none) and reminds you that a gate which already passed on this tree needs no second run: carry the PASS
-record and re-ship.</p>
-<h3 id="waits-that-do-not-count">Waits that do not count</h3>
-<p>A run that waits for its turn (a lock, a seat, a queue) is not slow. <code>tierline time</code> leaves waits out of the counted
-seconds only when told how to see them:</p>
-<ul>
-<li><code>--wait-log FILE</code> (repeatable) with <code>--wait-open TEXT</code> and <code>--wait-done TEXT</code>: the run waits while, in any such log,
-the last <code>open</code> text comes after the last <code>done</code> text. A log that is not there says nothing.</li>
-<li><code>--wait-queue DIR</code> (repeatable): a file in <code>DIR</code> whose name ends in <code>-&lt;pid&gt;</code>, for a process of the run, says that
-this process waits. The run waits only while it runs nothing else: a <code>tee</code> or <code>cat</code> next to the waiter or one of its
-ancestors (as in <code>stage 2&gt;&amp;1 | tee log</code>) does not count as running. A part of <code>DIR</code> that is just <code>*</code> stands for every
-subfolder. It needs a process table, so it sees nothing on Windows.</li>
-</ul>
-<p>The process tree and the logs are read about twice a second, so a wait is measured to that precision. Waited seconds
-count neither against the limit nor against the 8x wall ceiling of <code>load-fair</code>; a warning or a stop then names the wall,
-waited and counted seconds, and a run over the limit only by its waits gets a <code>note</code>.</p>
-<p><code>--result FILE</code> writes one JSON object about a finished run, stopped or not, for a caller that records it (not written
-when the command cannot start):</p>
-<pre tabindex="0"><code class="language-bash">tierline time --tier landing --wait-log gate.log --wait-open &quot;waiting for a seat&quot; --wait-done &quot;seat taken&quot; \
-    --wait-queue /run/my-gate/queue --result result.json -- just q-check
-</code></pre>
-<pre tabindex="0"><code class="language-json">{&quot;run_s&quot;:41.2,&quot;schema_version&quot;:1,&quot;slowest_step&quot;:{&quot;name&quot;:&quot;cargo nextest&quot;,&quot;seconds&quot;:30.0},&quot;stopped&quot;:false,&quot;tier&quot;:&quot;landing&quot;,&quot;wall_s&quot;:95.6,&quot;waited_s&quot;:54.4}
-</code></pre>
-<p><code>run_s</code> is the counted seconds, the field <code>proof --runs</code> reads together with <code>tier</code>; the caller adds <code>ts</code> and <code>repo</code>.</p>
-<h3 id="a-caller-with-its-own-limits">A caller with its own limits</h3>
-<p>A script that already has its limits, or runs one landing in several steps, gives them to <code>time</code>:</p>
-<ul>
-<li><code>--limit S</code>: the limit in seconds, instead of the one of <code>dev-flow.toml</code>; it may be looser than the shared limit.
-<code>load-fair</code> still comes from <code>dev-flow.toml</code>, and a refused file is still refused.</li>
-<li><code>--spent S</code>: counted seconds that earlier steps of the same run used. They count against the limit, the warning and
-the stop (a step after all the time is used gets about half a second, to show a wait it starts with). The <code>run_s</code> of
-<code>--result</code> stays this step's own seconds: add it to <code>S</code> for the next step. Each step still has its own 8x wall
-ceiling under <code>load-fair</code>.</li>
-<li><code>--warn-only</code>: never stop; say once on stderr, while the run goes on, that it is over twice the limit.</li>
-<li><code>--keep-if-exists FILE</code>: once <code>FILE</code> exists (say the script has started to publish), never stop, and warn as with
-<code>--warn-only</code>. The file is looked for about twice a second, and once more with the run paused before a stop. A file
-left by an earlier run keeps the run from the start: remove it first.</li>
-<li><code>--long TEXT=S</code> (repeatable): when a process of the run has <code>TEXT</code> in its command line (arguments joined by spaces),
-the limit is at least <code>S</code> from then on. It only raises the limit, also one of <code>--limit</code> or of an <code>[[override]]</code>.
-<code>--result</code> then has <code>long_seen</code>: give the longer limit with <code>--limit</code> to the next step. A step shorter than the
-half second between two looks can be missed, and on Windows no command line is seen.</li>
-</ul>
-<pre tabindex="0"><code class="language-bash">tierline time --tier landing --limit 180 --spent 41.2 --long &quot;cargo test=420&quot; --result step.json -- just q-check
-</code></pre>
-<h3 id="a-verdict-over-the-flow-and-other-checks">A verdict over the flow and other checks</h3>
-<p><code>tierline check --format ommascore</code> (since 0.3.1) prints one
-<a href="https://github.com/evocaslab/ommascore"><code>check-result/1</code></a> record per rule, named <code>dev-flow-&lt;rule&gt;</code>, with the outcome
-<code>pass</code>, <code>fail</code>, <code>unknown</code> or <code>n-a</code>, weight 50 and confidence 100. The subject is <code>origin</code>'s <code>owner/name</code>, else the
-folder name; <code>--subject NAME</code> sets it. The exit code is that of a plain <code>check</code>. tierline does not judge the records:
-<a href="https://github.com/evocaslab/ommascore">OmmaScore</a> does, together with those of any other checker of that subject.</p>
-<pre tabindex="0"><code class="language-bash">tierline check --format ommascore . | ommascore verdict --policy strict@1
-</code></pre>
 <h2 id="use-with-ai-agents"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-bot"/></svg>Use with AI agents</h2>
 <p>A coding agent can check a repository with <code>tierline check --json</code> (each object carries <code>schema_version</code>);
 <code>tierline agent-help</code> prints the commands, the exit codes and the JSON shapes. The skill <a href="https://github.com/evocaslab/tierline/blob/main/skills/tierline/SKILL.md"><code>skills/tierline/SKILL.md</code></a> (it needs <code>tierline</code> 0.1.0 or newer on <code>PATH</code>):</p>

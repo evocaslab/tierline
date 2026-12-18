@@ -10,6 +10,11 @@ q-fast:
 q-check:
     scripts/quality/gate.sh full
 
+# The periodic tier: the full gate, then its pass or fail recorded as tier `nightly` on HEAD
+[group('quality')]
+q-nightly:
+    scripts/quality/nightly.sh
+
 # Rust tests only (cargo nextest, then the doc tests nextest skips) and the script tests; no fixers; exit code = test result
 [group('quality')]
 q-test *args:

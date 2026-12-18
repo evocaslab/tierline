@@ -10,7 +10,7 @@ they describe.
 | T1 | push | `just q-gate-bg` (advisory), plus the pre-push hooks |
 | T2 | landing | `just q-check` on the branch merged with `origin/main`, and `just q-integrity` |
 | T3 | after the merge | none beyond the `ci` workflow |
-| T4 | periodic | none; Dependabot opens update pull requests weekly |
+| T4 | periodic | `just q-nightly` daily by the `nightly` workflow; Dependabot opens update pull requests weekly |
 
 The repo checks its own flow: the `dev-flow` hook (T0, and so T2) runs the published version that `dev-flow.toml`
 pins, and the `ci` workflow runs that version and then the code under test. The `ci` workflow also pipes
@@ -18,6 +18,13 @@ pins, and the `ci` workflow runs that version and then the code under test. The 
 `dossier check --format check-result` (the same commit as the `dossier` hook) into
 [OmmaScore](https://github.com/evocaslab/ommascore)'s `strict@1` verdict. CI has no atlas binary, so the `diagram`
 rule is `unknown` there.
+
+The `nightly` workflow runs `just q-nightly`: the full gate, whose result it records as tier `nightly` in the
+`refs/notes/tierline` notes and pushes. The release workflow runs `scripts/release/proof.sh`: `tierline proof
+--records`, and a tag is refused unless `t2`, `t4`, `model`, `deferred` and `periodic` are `ok`. Its other conditions
+are printed and not judged: `t0` is the hook of a developer's clone, `time` needs commit runs that are only recorded
+there, and `release` looks for a recipe named `release` while this repo's is `release-cut`. Before a first release
+(or after a failed night) run the gate again with `just q-nightly` or wait for the next scheduled run.
 
 A release is a `v*` tag cut by `just release-cut` ([RELEASING](RELEASING.md)). A refusal at commit or landing is fixed
 at its cause, never bypassed.

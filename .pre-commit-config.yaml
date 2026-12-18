@@ -209,6 +209,14 @@ repos:
       additional_dependencies: ["evocaslab-needs==0.1.2"]
       files: ^needs\.yaml$
       pass_filenames: false
+    - id: needs-ci
+      # The workflows use nothing that needs.yaml does not list for the ci context.
+      name: needs.yaml covers the workflows
+      entry: needs ci
+      language: python
+      additional_dependencies: ["evocaslab-needs==0.1.2"]
+      files: ^(needs\.yaml|\.github/workflows/)
+      pass_filenames: false
     - id: needs-render
       # The README Needs table is generated from needs.yaml.
       name: needs.yaml render is current

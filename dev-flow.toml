@@ -9,9 +9,18 @@ T0 = "git commit"
 T1 = "just q-gate-bg"
 T2 = "just q-check"
 T3 = "none"
-T4 = "none"
+T4 = "just q-nightly"
 
 [budgets]
 commit = 15
 landing = 180
 release = 1800
+
+# T4: the full gate on a clock. It catches what no change triggers (a new advisory in cargo-deny, a runner update).
+# The nightly workflow runs and records it; a release needs a pass no older than 36 hours.
+[periodic.nightly]
+command = "just q-nightly"
+cadence = "daily"
+max-age = 129600
+blocks = "release"
+covers = "all"

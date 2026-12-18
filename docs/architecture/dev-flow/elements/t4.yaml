@@ -3,4 +3,4 @@ kind: component
 name: "T4 periodic"
 tags: [tier]
 lane: Periodic
-description: "No scheduled workflow; Dependabot weekly."
+description: "just q-nightly daily in the nightly workflow: the full gate, recorded as tier nightly and needed by the release. Dependabot weekly."
