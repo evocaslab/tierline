@@ -61,7 +61,7 @@ This file holds what binds work in this repo.
   `docs/architecture/dev-flow/`. Change them with the hooks, recipes or workflows they describe.
   dev-flow: tool
 - T0 commit: the `pre-commit` hooks, run by `git commit`. T1 push: `just q-gate-bg`, advisory. T2 landing:
-  `just q-check` on the branch merged with `origin/main`. T3 after merge: none. T4 nightly: none.
+  `just q-check` on the branch merged with `origin/main`. T3 after merge: none. T4 nightly: `just q-nightly`, run by the `nightly` workflow.
 - A refusal at commit or landing is fixed at its cause on the branch, then run again. Never `--no-verify` or `SKIP=`,
   never a hand-written push to main; a weakened gate needs a `Gate-change:` line.
 - WIP is committed and pushed to the work branch too. An unlanded or WIP branch merges `origin/main` first, then
