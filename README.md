@@ -92,6 +92,7 @@ tierline backlog-files --staged        # refuse backlog item files in a reposito
 tierline proof [DIR] --nightly-runs nightly.json --runs runs.jsonl   # is the flow really followed here; exit 1
 tierline proof [DIR] --nightly-runs nightly.json --records           # the same, timed by the tier records
 tierline stats [DIR] --log ships.jsonl --since 2026-12-01            # releases, deploys and landing speed
+tierline flaky --since 2026-12-01 --json                            # hook failures followed by a same-tree pass
 tierline agent-help                    # one page for agents: commands, exit codes, JSON shapes
 ```
 
@@ -282,6 +283,11 @@ old commit; the tree match still finds it when the tree did not change.
 `hooks.jsonl` is one line per hook, `{"id":"clippy","result":"pass","s":41.2}` (`pass`, `fail` or `skipped`).
 The record keeps them as `hooks`; `record check` ignores them, and `shard --times-from-records N` uses the median of
 the last N passes of each hook. Version 0.4.0 and older read such a record and drop the list.
+
+`tierline flaky [--since YYYY-MM-DD] [--json]` reports each hook that failed and later passed on the same tree.
+It reads local notes across tiers and exits 0 even when it finds flakes. The optional start date includes runs
+from midnight UTC. Each hook's `count` is the number of distinct `trees`. Its `lost_s` sums the recorded seconds
+of all failed attempts before a strictly later pass on those trees. Untimed failures still count.
 
 `proof --records` takes the timed runs of `time` from these records, and adds the condition `deferred`: the newest
 commit of the default branch with a green full run (a pass of `landing`, `nightly` or `release` with nothing deferred)

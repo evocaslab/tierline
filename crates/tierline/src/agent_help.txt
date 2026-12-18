@@ -72,6 +72,10 @@ Commands
       --records: time by the tier records (refs/notes/tierline) and add `deferred`: every commit since the last
       green full run is listed as open and at most 36 hours old. With records and no --records, `deferred` is
       unknown. `periodic`: a [periodic.<name>] that blocks release or deploy passed within max-age, not red.
+  tierline flaky [--since YYYY-MM-DD] [--json]
+      Report hooks that failed and later passed on the same tree. Counts distinct trees and sums failed hook
+      seconds from local notes. Exit 0 even with flakes. JSON: {"schema_version":1,"hooks":[{"hook":"lint",
+      "trees":["<sha>"],"count":1,"lost_s":2.5}]}.
   tierline stats [DIR] [--log FILE] [--repo NAME] [--since YYYY-MM-DD] [--json]
       Release and deploy tags per week; with a ship log (JSON lines; ts and repo required) landing speed per repo.
 
