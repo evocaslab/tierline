@@ -20,6 +20,8 @@
 
 <!-- dossier:masthead:end -->
 
+[![ruff](https://img.shields.io/github/check-runs/evocaslab/tierline/main?nameFilter=ruff&label=ruff)](https://github.com/evocaslab/tierline/actions/workflows/ci.yml) [![basedpyright](https://img.shields.io/github/check-runs/evocaslab/tierline/main?nameFilter=basedpyright&label=basedpyright)](https://github.com/evocaslab/tierline/actions/workflows/ci.yml) [![tests](https://img.shields.io/github/check-runs/evocaslab/tierline/main?nameFilter=test&label=tests)](https://github.com/evocaslab/tierline/actions/workflows/ci.yml) [![coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fdocs.evocaslab.com%2Ftierline%2Fcoverage.json)](https://github.com/evocaslab/tierline/actions/workflows/pages.yml)
+
 A command-line check of a repository's development flow: tiers from the commit to the periodic run, their time
 budgets and the gate wiring.
 
@@ -348,6 +350,8 @@ just release-check   # on a clean main: the tag equals the `version` in Cargo.to
 - The `uses` badges at the top are claims that dossier checks: each tool is run by a hook or the `ci` workflow, which
   also has [OmmaScore](https://github.com/evocaslab/ommascore) give its `strict@1` verdict on the flow and dossier
   checks.
+- The second badge row is real results: the `ruff`, `basedpyright` and `test` jobs of the `ci` workflow on `main`, and
+  the Rust line coverage the `Pages` workflow measures with `cargo llvm-cov` and publishes as `coverage.json`.
 - Layout: [ARCHITECTURE.md](https://github.com/evocaslab/tierline/blob/v0.3.3/ARCHITECTURE.md). Releasing: [docs/RELEASING.md](https://github.com/evocaslab/tierline/blob/v0.3.3/docs/RELEASING.md).
 
 ## Needs
@@ -372,6 +376,7 @@ Tools and network, generated from [needs.yaml](https://github.com/evocaslab/tier
 | `cargo-nextest` (tool) | develop, test | required | runs the Rust tests (just q-test) |
 | `cargo-deny` (tool) | develop, release | required | advisories, licenses, bans and sources of the Rust dependencies (just q-deny) |
 | `ommascore` (tool) | ci | required | gives the verdict on the flow and dossier check records in the ci workflow |
+| `cargo-llvm-cov` (tool) | ci | required | the Pages workflow measures the coverage the README badge shows |
 | `pypi.org,files.pythonhosted.org,github.com,index.crates.io,static.crates.io` (network) | develop, test, release | required | uv sync, cargo fetch, the hook repos and the cargo-deny advisory database are fetched on first use |
 <!-- needs:end -->
 
