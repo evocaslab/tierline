@@ -75,20 +75,21 @@ Options:
 $ tierline shard --help
 Split the hooks into shards by their measured seconds (one JSON object). Runs no hook
 
-Usage: tierline shard [OPTIONS] --times <TIMES> --cores <CORES> [DIR]
+Usage: tierline shard [OPTIONS] --cores <CORES> [DIR]
 
 Arguments:
   [DIR]  The top folder of the checkout [default: .]
 
 Options:
-      --times <TIMES>       JSON lines {"hook","s","cores"}: the seconds and cores of each hook id
-      --shards <SHARDS>     The number of shards; without it the fewest that meet --budget
-      --budget <BUDGET>     The seconds the run may take
-      --cores <CORES>       The cores of the machine that runs the shards
-      --stage <STAGES>      A stage of the gate (repeatable); without it pre-commit and pre-push [possible values: pre-commit, manual, pre-push]
-      --runner <RUNNER>     The program of the printed commands [default: prek] [possible values: prek, pre-commit]
-      --deferred [<ID>...]  Hooks left out: `skipped` of `select`
-  -h, --help                Print help
+      --times <TIMES>           JSON lines {"hook","s","cores"}: the seconds and cores of each hook id
+      --times-from-records <N>  Instead of --times: the median of the last N passes of each hook in the tier records
+      --shards <SHARDS>         The number of shards; without it the fewest that meet --budget
+      --budget <BUDGET>         The seconds the run may take
+      --cores <CORES>           The cores of the machine that runs the shards
+      --stage <STAGES>          A stage of the gate (repeatable); without it pre-commit and pre-push [possible values: pre-commit, manual, pre-push]
+      --runner <RUNNER>         The program of the printed commands [default: prek] [possible values: prek, pre-commit]
+      --deferred [<ID>...]      Hooks left out: `skipped` of `select`
+  -h, --help                    Print help
 
 $ tierline record --help
 Keep tier records as git notes: add, check, merge. Fetch and push are the caller's
@@ -238,16 +239,18 @@ Commands
       included, and the commands that run them: one JSON object (below), no --json. Runs no hook. DIR is the root of
       the checkout. Default stages: pre-commit and pre-push. mode `full` with a reason when the diff cannot decide.
       [select.zones.<name>] of dev-flow.toml (hooks, needs, safe) reports `would_skip`; only mode = "enforce" skips.
-  tierline shard [DIR] --times FILE --cores N (--shards N | --budget SECONDS) [--stage S]... [--runner R]
+  tierline shard [DIR] (--times FILE | --times-from-records N) --cores N (--shards N | --budget SECONDS) [--stage S]... [--runner R]
                  [--deferred ID...]
       Split the hook ids of the asked stages into shards that can run side by side, longest measured time first:
       one JSON object (below). Runs no hook. FILE: JSON lines {"hook":"ruff","s":4.2,"cores":1}. --deferred: the
       `skipped` hooks of `select`. Exit 0 also when the budget is not met: read within_budget.
   tierline record add --tier TIER --result pass|fail [--commit REF] [--deferred ID...] [--run-s S] [--ran N]
-                      [--machine NAME] [--dir DIR] [--ref REF]
+                      [--machine NAME] [--hooks FILE] [--dir DIR] [--ref REF]
       Append one tier-record/1 line to the note of the commit (default HEAD) and print it. TIER: commit, push,
       landing, after-merge, nightly, release, or a [periodic.<name>] of dev-flow.toml. --deferred: the hooks a selective run skipped; without it the record
       claims the whole gate. A pass of HEAD with changes in the work tree is refused (exit 1).
+      --hooks: JSON lines {"id","result":"pass|fail|skipped","s"}, kept as `hooks`; `shard --times-from-records N`
+      takes the median of the last N passes of each.
   tierline record check REF --tier TIER [--allow-deferred] [--dir DIR] [--ref REF]
       Exit 0 when the records prove a pass of the tree of REF at TIER: one JSON object (below), no --json.
       A failure of any tier cancels the passes that are not later; after it only a pass with nothing deferred counts.

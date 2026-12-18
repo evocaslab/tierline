@@ -58,6 +58,34 @@ pub struct Record {
     /// How many hooks ran.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ran: Option<u64>,
+    /// What each hook did, when the writer says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hooks: Option<Vec<HookRun>>,
+}
+
+/// One hook of a run.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HookRun {
+    /// The hook id.
+    pub id: String,
+    /// `pass`, `fail` or `skipped`.
+    pub result: HookResult,
+    /// The seconds it took.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub s: Option<f64>,
+}
+
+/// How a hook ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum HookResult {
+    /// It passed.
+    Pass,
+    /// It failed.
+    Fail,
+    /// It did not run.
+    Skipped,
 }
 
 /// The records of a notes ref.

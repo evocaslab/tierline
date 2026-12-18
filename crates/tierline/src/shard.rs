@@ -6,9 +6,12 @@ use std::process::ExitCode;
 
 use clap::Args;
 use serde::Serialize;
-use tierline_core::shard::{self, Plan, Request, read_times};
+use tierline_core::record::{self, DEFAULT_REF};
+use tierline_core::shard::{self, Plan, Request, Times, read_times, times_from_records};
 
+use crate::checkout::Disk;
 use crate::commands::{Failure, SCHEMA_VERSION};
+use crate::ledger::lines;
 use crate::report::json_line;
 use crate::select::{Program, Stage, checkout_at, files_of, stage_names};
 
@@ -18,8 +21,11 @@ pub(crate) struct ShardArgs {
     #[arg(default_value = ".")]
     dir: PathBuf,
     /// JSON lines {"hook","s","cores"}: the seconds and cores of each hook id.
-    #[arg(long)]
-    times: PathBuf,
+    #[arg(long, required_unless_present = "times_from_records")]
+    times: Option<PathBuf>,
+    /// Instead of --times: the median of the last N passes of each hook in the tier records.
+    #[arg(long, value_name = "N", conflicts_with = "times")]
+    times_from_records: Option<NonZeroUsize>,
     /// The number of shards; without it the fewest that meet --budget.
     #[arg(long, required_unless_present = "budget")]
     shards: Option<NonZeroUsize>,
@@ -54,12 +60,26 @@ struct Answer {
     plan: Plan,
 }
 
+fn times_of(args: &ShardArgs, disk: &Disk) -> Result<Times, Failure> {
+    if let Some(last) = args.times_from_records {
+        let text =
+            lines(disk, DEFAULT_REF)?.ok_or_else(|| Failure::usage(format!("no {DEFAULT_REF}")))?;
+        return Ok(times_from_records(&record::parse(&text).records, last));
+    }
+    let Some(path) = &args.times else {
+        return Err(Failure::usage(
+            "--times or --times-from-records is needed".to_owned(),
+        ));
+    };
+    let at = path.display();
+    let text =
+        std::fs::read_to_string(path).map_err(|error| Failure::usage(format!("{at}: {error}")))?;
+    read_times(&text).map_err(|why| Failure::usage(format!("{at}: {why}")))
+}
+
 pub(crate) fn shard(args: &ShardArgs) -> Result<ExitCode, Failure> {
     let disk = checkout_at(&args.dir)?;
-    let at = args.times.display();
-    let text = std::fs::read_to_string(&args.times)
-        .map_err(|error| Failure::usage(format!("{at}: {error}")))?;
-    let times = read_times(&text).map_err(|why| Failure::usage(format!("{at}: {why}")))?;
+    let times = times_of(args, &disk)?;
     let files = files_of(&disk)?;
     let stages = stage_names(&args.stages);
     let plan = shard::shard(&Request {

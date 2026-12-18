@@ -205,6 +205,7 @@ you measured. It runs no hook. <code>FILE</code> of <code>--times</code> is JSON
 <p><code>s</code> is the seconds of one call (your p50 or p90); <code>cores</code> is 1 when absent.</p>
 <pre tabindex="0"><code class="language-bash">tierline shard --times times.jsonl --budget 420 --cores 16   # the fewest shards that meet 420 s
 tierline shard --times times.jsonl --shards 3 --cores 16     # 3 shards; add --budget to judge them
+tierline shard --times-from-records 20 --shards 3 --cores 16   # times from the tier records, no FILE
 tierline shard --times times.jsonl --shards 3 --cores 16 --deferred docs links   # without what `select` skipped
 </code></pre>
 <pre tabindex="0"><code class="language-json">{&quot;schema_version&quot;:1,&quot;budget_s&quot;:420.0,&quot;cores&quot;:16,&quot;makespan_s&quot;:310.5,&quot;within_budget&quot;:true,&quot;shards&quot;:[{&quot;hooks&quot;:[&quot;clippy&quot;],&quot;predicted_s&quot;:310.5,&quot;command&quot;:[[&quot;prek&quot;,&quot;run&quot;,&quot;--all-files&quot;,&quot;clippy&quot;]]},{&quot;hooks&quot;:[&quot;ruff&quot;],&quot;predicted_s&quot;:4.2,&quot;command&quot;:[[&quot;prek&quot;,&quot;run&quot;,&quot;--all-files&quot;,&quot;ruff&quot;]]}],&quot;unmeasured&quot;:[]}
@@ -228,6 +229,7 @@ or break each other, and order holds only inside a shard.</p>
 <p>A record says that a tier passed or failed on a commit and its tree, so that a run made on one machine can be checked
 on another. Records are JSON lines (<code>tier-record/1</code>) in the notes of <code>refs/notes/tierline</code> (<code>--ref</code> names another).</p>
 <pre tabindex="0"><code class="language-bash">tierline record add --tier landing --result pass --run-s 312.5 --deferred docs   # HEAD; prints the line
+tierline record add --tier landing --result pass --hooks hooks.jsonl             # with each hook's result
 tierline record check HEAD --tier landing                  # one JSON object; exit 0 only for a proven full pass
 tierline record check HEAD --tier landing --allow-deferred # a selective pass is enough
 </code></pre>
@@ -250,6 +252,9 @@ a line that is no <code>tier-record/1</code>.</li>
 </ul>
 <p>The records are not signed: whoever can push the notes ref can write a pass. A rebase or an amend leaves a note on the
 old commit; the tree match still finds it when the tree did not change.</p>
+<p><code>hooks.jsonl</code> is one line per hook, <code>{&quot;id&quot;:&quot;clippy&quot;,&quot;result&quot;:&quot;pass&quot;,&quot;s&quot;:41.2}</code> (<code>pass</code>, <code>fail</code> or <code>skipped</code>).
+The record keeps them as <code>hooks</code>; <code>record check</code> ignores them, and <code>shard --times-from-records N</code> uses the median of
+the last N passes of each hook. Version 0.4.0 and older read such a record and drop the list.</p>
 <p><code>proof --records</code> takes the timed runs of <code>time</code> from these records, and adds the condition <code>deferred</code>: the newest
 commit of the default branch with a green full run (a pass of <code>landing</code>, <code>nightly</code> or <code>release</code> with nothing deferred)
 covers all before it, the commits after it are listed as open, and it fails when an open one is older than 36 hours or
