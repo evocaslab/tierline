@@ -15,7 +15,9 @@ releases refuse a `dev-flow.toml` with the new keys.
   records the result with each hook's seconds, and does not run a tree with a recorded full pass again.
 - `tierline run --shards N` or `--budget S` runs shards side by side, with a log for each hook; the first red stops
   the others.
-- `[run.locks]` in `dev-flow.toml` keeps hooks that must not run side by side in one shard.
+- `[run.locks]` in `dev-flow.toml` keeps hooks that must not run side by side in one shard. A group also holds between
+  `run`s in different worktrees of one repo: the second one waits and says who holds the lock, and the wait is not
+  counted.
 - `[select]` takes `unmapped`, `mode` and `[select.zones.<name>]`. `select` reports `would_skip` and skips a zoned
   hook only under `mode = "enforce"`; new flag `select --shadow`.
 - `[periodic.<name>]` declares a periodic tier: `record add` and `record check` take its name as `--tier`, and `proof`
