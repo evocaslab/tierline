@@ -23,6 +23,9 @@ releases refuse a `dev-flow.toml` with the new keys.
 - `record add --hooks FILE` keeps what each hook did, and `shard --times-from-records N` takes each hook's median of
   the last N passes from the records.
 - `tierline flaky` reports hooks that failed and later passed on unchanged trees.
+- `[select.narrow] cargo = [...]` narrows a listed cargo hook to the changed workspace members and their dependents:
+  `select` adds the `--package` arguments as `narrowed`, and `run --base` hands them to the hook in
+  `TIERLINE_PACKAGES` and records the hook as deferred.
 
 ### Changed
 
