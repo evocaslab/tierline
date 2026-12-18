@@ -7,10 +7,14 @@ use clap::{Args, ValueEnum};
 use serde::Serialize;
 use tierline_core::check::Checkout;
 use tierline_core::flow::FlowFile;
+use tierline_core::order::Ranking;
+use tierline_core::record::DEFAULT_REF;
+use tierline_core::run;
 use tierline_core::select::{self, Change, Request, Runner, Selection, raw_changes};
 
 use crate::checkout::Disk;
 use crate::commands::{Failure, SCHEMA_VERSION, flow_of};
+use crate::ledger;
 use crate::output;
 
 #[derive(Debug, Args)]
@@ -30,6 +34,15 @@ pub(crate) struct SelectArgs {
     /// Only report what the zones would skip, whatever `[select] mode` says.
     #[arg(long)]
     shadow: bool,
+    /// The order of the printed commands.
+    #[arg(long, value_enum, default_value_t = Order::Config)]
+    order: Order,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub(crate) enum Order {
+    Config,
+    FailFirst,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -247,6 +260,30 @@ pub(crate) fn choose(
     }
 }
 
+/// One command for each hook, fail-first; a runner keeps its own order inside one command.
+fn reorder(
+    selection: &mut Selection,
+    files: &Files,
+    stages: &[&str],
+    runner: Runner,
+    ranking: &Ranking,
+) {
+    if ranking.is_empty() {
+        return;
+    }
+    let mut plan = run::plan(
+        selection,
+        files.config.as_deref(),
+        &files.all,
+        stages,
+        runner,
+    );
+    if plan.steps.iter().all(|step| step.hook.is_some()) {
+        plan.fail_first(ranking);
+        selection.command = plan.steps.into_iter().map(|step| step.command).collect();
+    }
+}
+
 pub(crate) fn select(args: &SelectArgs) -> Result<ExitCode, Failure> {
     let disk = checkout_at(&args.dir)?;
     let mut file = flow_of(&disk.root)?;
@@ -261,6 +298,18 @@ pub(crate) fn select(args: &SelectArgs) -> Result<ExitCode, Failure> {
         &stage_names(&args.stages),
         args.runner.runner(),
     );
+    let mut chosen = chosen;
+    if args.order == Order::FailFirst {
+        let ranking = ledger::ranking(&disk, DEFAULT_REF)?;
+        let stages = stage_names(&args.stages);
+        reorder(
+            &mut chosen.selection,
+            &files,
+            &stages,
+            args.runner.runner(),
+            &ranking,
+        );
+    }
     let answer = Answer {
         schema_version: SCHEMA_VERSION,
         base: chosen.base,

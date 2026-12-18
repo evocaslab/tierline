@@ -1,11 +1,13 @@
 //! `record`: tier records as git notes. Local `git` only: the caller fetches and pushes the notes ref.
 
+use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Args, Subcommand};
 use serde::Serialize;
 use tierline_core::check::Checkout as _;
+use tierline_core::order::Ranking;
 use tierline_core::record::{self, DEFAULT_REF, HookRun, Record, Standing, TIERS};
 use tierline_core::time;
 
@@ -166,6 +168,22 @@ pub(crate) fn lines(disk: &Disk, notes: &str) -> Result<Option<String>, Failure>
         1 => Ok(Some(String::new())),
         _ => Err(Failure::usage(format!("{notes} cannot be read"))),
     }
+}
+
+/// The records and commits the fail-first order looks at.
+pub(crate) const RECENT: NonZeroUsize = NonZeroUsize::MIN.saturating_add(19);
+
+/// The fail-first order by the records; a repo without any has none.
+pub(crate) fn ranking(disk: &Disk, notes: &str) -> Result<Ranking, Failure> {
+    let text = lines(disk, notes)?.unwrap_or_default();
+    let count = format!("--max-count={RECENT}");
+    let (code, out) = disk.git(&["rev-list", &count, "HEAD", "--"]);
+    let branch: Vec<String> = if code == 0 {
+        out.lines().map(str::to_owned).collect()
+    } else {
+        Vec::new()
+    };
+    Ok(Ranking::of(&record::parse(&text).records, &branch, RECENT))
 }
 
 /// A built-in tier, or a periodic one the repo declares.

@@ -1,15 +1,22 @@
 //! `run`: execute the plan of a tier's gate, one call of the hook runner for each hook, and record what each did.
+//! With shards, the calls of each shard run one after another and the shards side by side.
 
+use std::collections::BTreeMap;
+use std::num::{NonZeroU32, NonZeroUsize};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 use clap::Args;
 use serde::Serialize;
 use tierline_core::budget;
+use tierline_core::check::Checkout as _;
 use tierline_core::record::{self, DEFAULT_REF, HookResult, HookRun, Standing};
-use tierline_core::run::{Plan, Step, plan};
+use tierline_core::run::{Lane, Plan, Sharding, Step, lanes, plan};
 use tierline_core::select::{Mode, Selection};
+use tierline_core::shard::times_from_records;
 
 use crate::checkout::Disk;
 use crate::commands::{Failure, SCHEMA_VERSION, flow_of, limit_of};
@@ -17,7 +24,8 @@ use crate::ledger;
 use crate::limited::{self, Caller, Interrupts};
 use crate::output;
 use crate::report::{json_line, now};
-use crate::select::{self, Program, Stage};
+use crate::select::{self, Files, Order, Program, Stage};
+use crate::tail::Capture;
 use crate::waits::Waits;
 
 /// The exit code of a run stopped at twice the limit of its tier.
@@ -47,6 +55,15 @@ pub(crate) struct RunArgs {
     /// The program that runs a hook.
     #[arg(long, value_enum, default_value_t = Program::Prek)]
     runner: Program,
+    /// Split the hooks into N shards that run side by side.
+    #[arg(long, value_name = "N", conflicts_with = "budget")]
+    shards: Option<NonZeroUsize>,
+    /// Split the hooks into the fewest shards that fit in S seconds.
+    #[arg(long, value_name = "S", value_parser = crate::shard::budget_seconds)]
+    budget: Option<f64>,
+    /// The order of the hooks.
+    #[arg(long, value_enum, default_value_t = Order::FailFirst)]
+    order: Order,
     /// Run every hook even after one failed.
     #[arg(long)]
     keep_going: bool,
@@ -78,6 +95,9 @@ struct DryRun<'a> {
     steps: &'a [Step],
     deferred: Option<&'a [String]>,
     would_skip: &'a [String],
+    /// With --shards or --budget: what runs side by side.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    shards: Option<&'a [Lane]>,
 }
 
 /// How a run ended.
@@ -119,49 +139,103 @@ fn limit_for(tier: &str, dir: &Path) -> Result<(f64, bool), Failure> {
     Ok((limit.seconds, limit.load_fair))
 }
 
-/// Run the steps in order until one fails (not with `keep_going`) or the run is over twice its limit.
-fn execute(args: &RunArgs, steps: &[Step], interrupts: &Interrupts) -> Result<Ran, Failure> {
-    let (limit, load_fair) = limit_for(&args.tier, &args.dir)?;
+/// What every shard of a run shares.
+struct Gate<'a> {
+    args: &'a RunArgs,
+    interrupts: &'a Interrupts,
+    limit: f64,
+    load_fair: bool,
+    /// Set by the first failure or stop: nothing more starts, and what runs is stopped.
+    cancel: Arc<AtomicBool>,
+    /// The folder of the logs, when shards run side by side.
+    logs: Option<PathBuf>,
+}
+
+/// The log of one call, and the prefix its lines are shown with.
+fn capture_of(logs: &Path, shard: usize, step: &Step) -> Capture {
+    let name: String = step
+        .hook
+        .as_deref()
+        .unwrap_or_default()
+        .chars()
+        .map(|c| {
+            if c.is_alphanumeric() || "-_.".contains(c) {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    Capture {
+        log: logs.join(format!("{}-{name}.log", step.stage)),
+        prefix: format!("[{}] ", shard + 1),
+    }
+}
+
+/// Run the steps of one shard in order until one fails (not with `keep_going`), another shard did, or the
+/// run is over twice its limit.
+fn execute(gate: &Gate<'_>, shard: usize, steps: &[Step]) -> Result<Ran, Failure> {
+    let args = gate.args;
     let waits = Waits::default();
     let mut spent = 0.0;
     let mut ran = Ran::default();
     for step in steps {
         let name = step.hook.clone().unwrap_or_else(|| step.stage.clone());
-        let skip = ran.stopped || (!args.keep_going && !ran.failed.is_empty());
         let mut result = HookResult::Skipped;
         let mut seconds = None;
-        if !skip {
+        if !gate.cancel.load(Ordering::SeqCst) {
             let caller = Caller {
                 spent: (spent > 0.0).then_some(spent),
+                cancel: Some(Arc::clone(&gate.cancel)),
+                capture: gate
+                    .logs
+                    .as_deref()
+                    .map(|logs| capture_of(logs, shard, step)),
                 ..Caller::default()
             };
-            let done = limited::run(&step.command, &args.tier, limit, &caller, load_fair, &waits)?;
-            if interrupts.caught() {
+            let done = limited::run(
+                &step.command,
+                &args.tier,
+                gate.limit,
+                &caller,
+                gate.load_fair,
+                &waits,
+            )?;
+            if gate.interrupts.caught() {
+                gate.cancel.store(true, Ordering::SeqCst);
                 return Err(Failure {
                     message: "interrupted: nothing is recorded".to_owned(),
                     code: 1,
                 });
             }
             if done.code == 127 {
+                gate.cancel.store(true, Ordering::SeqCst);
                 return Err(Failure::usage(format!(
                     "cannot run {}",
                     step.command.join(" ")
                 )));
             }
             spent += done.counted;
-            ran.count += 1;
-            ran.stopped = done.stopped;
-            result = if done.code == 0 {
-                HookResult::Pass
-            } else {
-                ran.failed.push(name.clone());
-                HookResult::Fail
-            };
-            seconds = Some(done.wall);
-            if done.stopped {
+            // what another shard's failure cut short did not end by itself
+            if done.end != limited::End::Cancelled {
+                ran.count += 1;
+                ran.stopped = done.end == limited::End::Limit;
+                result = if done.code == 0 {
+                    HookResult::Pass
+                } else {
+                    ran.failed.push(name.clone());
+                    HookResult::Fail
+                };
+                seconds = Some(done.wall);
+            }
+            if done.end == limited::End::Limit || (result == HookResult::Fail && !args.keep_going) {
+                gate.cancel.store(true, Ordering::SeqCst);
+            }
+            if done.end == limited::End::Limit {
                 output::error(&format!(
-                    "stopped: over twice the {} time limit of {limit} s, in {}",
+                    "stopped: over twice the {} time limit of {} s, in {}",
                     args.tier,
+                    gate.limit,
                     tierline_core::text::printable(&name)
                 ));
             }
@@ -175,6 +249,98 @@ fn execute(args: &RunArgs, steps: &[Step], interrupts: &Interrupts) -> Result<Ra
         }
     }
     Ok(ran)
+}
+
+/// The folder of the hook logs, under the git folder.
+fn logs_of(disk: &Disk) -> Result<PathBuf, Failure> {
+    let (code, out) = disk.git(&["rev-parse", "--git-path", "tierline/run"]);
+    if code != 0 {
+        return Err(Failure::usage("git rev-parse --git-path failed"));
+    }
+    let logs = disk.root.join(out.trim_end_matches('\n'));
+    std::fs::create_dir_all(&logs)
+        .map_err(|error| Failure::usage(format!("{}: {error}", logs.display())))?;
+    Ok(logs)
+}
+
+/// Run the shards side by side, one in this thread when there is only one.
+fn execute_all(disk: &Disk, args: &RunArgs, shards: &[&[Step]]) -> Result<Ran, Failure> {
+    let (limit, load_fair) = limit_for(&args.tier, &args.dir)?;
+    let interrupts = Interrupts::watch()?;
+    let gate = Gate {
+        args,
+        interrupts: &interrupts,
+        limit,
+        load_fair,
+        cancel: Arc::new(AtomicBool::new(false)),
+        logs: (shards.len() > 1).then(|| logs_of(disk)).transpose()?,
+    };
+    let done: Vec<Result<Ran, Failure>> = std::thread::scope(|scope| {
+        let gate = &gate;
+        // every shard is started before the first is waited for
+        let mut running = Vec::with_capacity(shards.len());
+        for (shard, steps) in shards.iter().enumerate() {
+            running.push(scope.spawn(move || execute(gate, shard, steps)));
+        }
+        running
+            .into_iter()
+            .map(|thread| {
+                thread
+                    .join()
+                    .unwrap_or_else(|_| Err(Failure::usage("a shard of the run broke off")))
+            })
+            .collect()
+    });
+    let mut all = Ran::default();
+    for ran in done {
+        let ran = ran?;
+        all.hooks.extend(ran.hooks);
+        all.failed.extend(ran.failed);
+        all.stopped |= ran.stopped;
+        all.count += ran.count;
+    }
+    if let Some(logs) = &gate.logs {
+        output::error(&format!("logs: {}", logs.display()));
+    }
+    Ok(all)
+}
+
+/// The shards of the plan, `None` when none are asked for.
+fn split(
+    disk: &Disk,
+    args: &RunArgs,
+    plan: &Plan,
+    files: &Files,
+    stages: &[&str],
+    locks: &BTreeMap<String, Vec<String>>,
+) -> Result<Option<Vec<Lane>>, Failure> {
+    if args.shards.is_none() && args.budget.is_none() {
+        return Ok(None);
+    }
+    let text = ledger::lines(disk, &args.notes)?.unwrap_or_default();
+    let times = times_from_records(&record::parse(&text).records, ledger::RECENT);
+    let cores = std::thread::available_parallelism()
+        .ok()
+        .and_then(|cores| u32::try_from(cores.get()).ok())
+        .and_then(NonZeroU32::new)
+        .unwrap_or(NonZeroU32::MIN);
+    let sharding = Sharding {
+        times: &times,
+        shards: args.shards,
+        budget_s: args.budget,
+        cores,
+        locks,
+    };
+    lanes(
+        plan,
+        files.config.as_deref(),
+        &files.all,
+        stages,
+        args.runner.runner(),
+        &sharding,
+    )
+    .map(Some)
+    .map_err(Failure::usage)
 }
 
 /// Whether the records prove a full pass of `tree` for the tier.
@@ -213,6 +379,7 @@ fn dry_run(
     found: (Option<String>, Option<String>),
     selection: &Selection,
     plan: &Plan,
+    shards: Option<&[Lane]>,
 ) -> Result<ExitCode, Failure> {
     json_line(&DryRun {
         schema_version: SCHEMA_VERSION,
@@ -224,6 +391,7 @@ fn dry_run(
         steps: &plan.steps,
         deferred: plan.deferred.as_deref(),
         would_skip: &selection.would_skip,
+        shards,
     })?;
     Ok(ExitCode::SUCCESS)
 }
@@ -345,15 +513,20 @@ pub(crate) fn run(args: &RunArgs) -> Result<ExitCode, Failure> {
         &stages,
         args.runner.runner(),
     );
-    let plan = plan(
+    let mut plan = plan(
         &chosen.selection,
         files.config.as_deref(),
         &files.all,
         &stages,
         args.runner.runner(),
     );
+    if args.order == Order::FailFirst {
+        plan.fail_first(&ledger::ranking(&disk, &args.notes)?);
+    }
+    let shards = split(&disk, args, &plan, &files, &stages, &file.locks)?;
     if args.dry_run {
-        return dry_run(args, (chosen.base, chosen.head), &chosen.selection, &plan);
+        let found = (chosen.base, chosen.head);
+        return dry_run(args, found, &chosen.selection, &plan, shards.as_deref());
     }
     no_skip_variable()?;
     let started = Instant::now();
@@ -361,8 +534,11 @@ pub(crate) fn run(args: &RunArgs) -> Result<ExitCode, Failure> {
     if carried(&disk, args, &before)? {
         return Ok(ExitCode::SUCCESS);
     }
-    let interrupts = Interrupts::watch()?;
-    let ran = execute(args, &plan.steps, &interrupts)?;
+    let order: Vec<&[Step]> = shards.as_ref().map_or_else(
+        || vec![plan.steps.as_slice()],
+        |shards| shards.iter().map(|lane| lane.steps.as_slice()).collect(),
+    );
+    let ran = execute_all(&disk, args, &order)?;
     let run_s = started.elapsed().as_secs_f64();
     if let Some(path) = &args.hooks_log {
         hooks_log(path, &ran.hooks)?;

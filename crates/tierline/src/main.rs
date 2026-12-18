@@ -12,6 +12,7 @@ mod report;
 mod run;
 mod select;
 mod shard;
+mod tail;
 mod tree;
 mod waits;
 
