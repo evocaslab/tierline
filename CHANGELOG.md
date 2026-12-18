@@ -2,6 +2,35 @@
 
 Released versions. What is not released yet is in `docs/changelog/`, one file per landed branch.
 
+## [0.5.0] - 2026-12-18
+
+Breaking: the Rust API of `evocaslab-tierline-core` has new public fields (on `flow::FlowFile`, `record::Record`,
+`select::Request`, `select::Selection` and `shard::Request`), so code that builds these structs literally stops
+compiling; add the fields. A `full-on` pattern that cannot be read is now refused (it made a full run before). Older
+releases refuse a `dev-flow.toml` with the new keys.
+
+### Added
+
+- `tierline run --tier T` runs the hooks of the gate one call each, stops at the first red or at twice the limit,
+  records the result with each hook's seconds, and does not run a tree with a recorded full pass again.
+- `tierline run --shards N` or `--budget S` runs shards side by side, with a log for each hook; the first red stops
+  the others.
+- `[run.locks]` in `dev-flow.toml` keeps hooks that must not run side by side in one shard.
+- `[select]` takes `unmapped`, `mode` and `[select.zones.<name>]`. `select` reports `would_skip` and skips a zoned
+  hook only under `mode = "enforce"`; new flag `select --shadow`.
+- `[periodic.<name>]` declares a periodic tier: `record add` and `record check` take its name as `--tier`, and `proof`
+  judges it.
+- `record add --hooks FILE` keeps what each hook did, and `shard --times-from-records N` takes each hook's median of
+  the last N passes from the records.
+- `tierline flaky` reports hooks that failed and later passed on unchanged trees.
+
+### Changed
+
+- `tierline run` orders hooks fail-first from the tier records (`--order config` keeps the config order);
+  `select --order fail-first` and `shard --order fail-first` do the same for their commands.
+- `tierline init` writes a `q-check` recipe that calls `tierline run --tier landing`, and `wiring` accepts a CI job or
+  a landing recipe that does.
+
 ## [0.4.0] - 2026-12-18
 
 Breaking: the Rust API of `evocaslab-tierline-core` has new public fields (`Evidence.records`, `FlowFile.full_on`), so
