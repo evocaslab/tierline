@@ -64,7 +64,8 @@ Pick the number by hand from this table; these checks refuse a wrong one:
 - `scripts/release/versions.sh`: the tag equals the version in `Cargo.toml`, `Cargo.lock` and the wheel metadata.
 - `scripts/release/bump.sh`: the tag is greater than every other `v*` tag, a bumped version has its `## [X.Y.Z]`
   section in `CHANGELOG.md`, a breaking bump (minor before 1.0, major from 1.0) has a `Breaking:` line and any other
-  bump has none, and no line was removed from the golden CLI surface since the last tag under a non-breaking bump.
+  bump has none, and no name (command, argument, option, default, possible value, exit code, variable, JSON key)
+  was removed from the golden CLI surface since the last tag under a non-breaking bump; reworded help passes.
   Without a tag it runs in the T2 gate (`just q-check`, stage `release-bump`) and passes while the version still
   equals the last tag.
 - `crates/tierline/tests/golden/cli-surface.txt`: the `--help` of every command and the agent page (config keys,
