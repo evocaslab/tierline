@@ -9,7 +9,7 @@ from typing import Final
 import pytest
 
 _SCRIPT: Final[Path] = Path(__file__).resolve().parent.parent / "scripts" / "release" / "proof.sh"
-_REQUIRED: Final[tuple[str, ...]] = ("t2", "t4", "model", "deferred", "periodic")
+_REQUIRED: Final[tuple[str, ...]] = ("t2", "t4", "release", "model", "deferred", "periodic")
 
 
 def _stub(folder: Path, name: str, body: str) -> None:

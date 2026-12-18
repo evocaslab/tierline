@@ -202,7 +202,7 @@ repository with tier records. Each is <code>ok</code>, <code>fail</code> or <cod
 </tr>
 <tr>
 <td><code>release</code></td>
-<td><code>just release</code> runs the gate before anything else, or there is no release recipe and no release tag</td>
+<td><code>just release</code> (or <code>release-cut</code>) runs the gate before anything else, or there is no such recipe and no release tag</td>
 </tr>
 <tr>
 <td><code>model</code></td>
@@ -227,7 +227,7 @@ repository with tier records. Each is <code>ok</code>, <code>fail</code> or <cod
 <li><code>t0</code>: the folder is the top of its clone. The hook is the shim of <code>prek</code> (its last command is <code>hook-impl</code>) or the
 template of <code>pre-commit</code>, with no <code>exit 0</code> in it.</li>
 <li><code>release</code>: the gate is <code>just q-check</code>, <code>just q-gate-cached</code>, <code>just q-passed</code> or <code>gate*.sh passed</code>. It is the first
-dependency of the <code>release</code> recipe, or its first command, or the first command of the script the recipe runs first.
+dependency of the <code>release</code> (or <code>release-cut</code>) recipe, or its first command, or the first command of the script the recipe runs first.
 Only comments, <code>set</code>, plain variable assignments and <code>cd</code> may stand before it. In a script, <code>set -e</code> must be on
 before the call. The call may end in <code>|| exit</code> with a status from 1 to 255 or <code>$?</code>, and nothing else.</li>
 <li><code>release</code> without a recipe: a shallow clone, or one set not to fetch tags, is <code>unknown</code>.</li>

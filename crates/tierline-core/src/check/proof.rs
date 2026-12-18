@@ -451,19 +451,25 @@ fn gated(repo: &Repo<'_>, recipe: &Value) -> bool {
     }
 }
 
-/// `just release` runs a gate first, or the repo shows no sign of releasing.
+/// The names a release recipe can have, the first one found is judged.
+const RELEASE_RECIPES: [&str; 2] = ["release", "release-cut"];
+
+/// The release recipe runs a gate first, or the repo shows no sign of releasing.
 fn release(repo: &Repo<'_>) -> Finding {
     const RULE: &str = "release";
     let Some(found) = recipes(repo) else {
         return Finding::unknown(RULE, "the justfile cannot be parsed");
     };
-    if let Some(recipe) = found.get("release") {
+    let named = RELEASE_RECIPES
+        .iter()
+        .find_map(|name| found.get(*name).map(|recipe| (name, recipe)));
+    if let Some((name, recipe)) = named {
         return if gated(repo, recipe) {
-            Finding::ok(RULE, "`just release` runs the gate first")
+            Finding::ok(RULE, format!("`just {name}` runs the gate first"))
         } else {
             Finding::unknown(
                 RULE,
-                "cannot show from the text that `just release` runs a gate",
+                format!("cannot show from the text that `just {name}` runs a gate"),
             )
         };
     }
@@ -474,7 +480,9 @@ fn release(repo: &Repo<'_>) -> Finding {
     if let Some(tag) = tags.split_whitespace().last() {
         return Finding::fail(
             RULE,
-            format!("has release tags ({tag}) and no `release` recipe that could refuse"),
+            format!(
+                "has release tags ({tag}) and no `release` or `release-cut` recipe that could refuse"
+            ),
         );
     }
     if let Some(why) = tags_may_be_missing(repo.checkout) {
@@ -482,7 +490,7 @@ fn release(repo: &Repo<'_>) -> Finding {
     }
     Finding::ok(
         RULE,
-        "never releases: no `release` recipe and no v*/deploy-* tag in the clone",
+        "never releases: no `release` or `release-cut` recipe and no v*/deploy-* tag in the clone",
     )
 }
 

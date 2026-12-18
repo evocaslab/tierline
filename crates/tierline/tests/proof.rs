@@ -229,6 +229,20 @@ fn release_needs_a_gate_or_no_release_at_all() {
 }
 
 #[test]
+fn a_release_cut_recipe_is_judged_like_release() {
+    let fixture = proven();
+    fixture.replace(
+        "justfile",
+        "release version: q-check\n",
+        "release-cut version: q-check\n",
+    );
+    let (lines, code) = prove(&fixture);
+    let wanted = "proof release: ok: `just release-cut` runs the gate first";
+    assert!(lines.iter().any(|line| line == wanted), "{lines:?}");
+    assert_eq!(code, 0, "{lines:?}");
+}
+
+#[test]
 fn release_gate_in_a_strict_script_counts() {
     let fixture = proven();
     fixture.replace(
