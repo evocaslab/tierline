@@ -114,7 +114,7 @@ tierline agent-help                    # one page for agents: commands, exit cod
 </tr>
 <tr>
 <td><code>tiers</code></td>
-<td>each tier names a recipe, hook or workflow that exists; heavy e2e is not in the landing tier</td>
+<td>each tier names a recipe, hook or workflow that exists; no e2e run (<code>e2e</code>, <code>playwright test</code>, a <code>playwright-hook.sh</code>-style script) is in the landing tier unless the hook selects its files</td>
 </tr>
 <tr>
 <td><code>release</code></td>
