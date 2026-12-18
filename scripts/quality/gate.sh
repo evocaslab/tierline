@@ -21,6 +21,8 @@ shared_passed="$(git rev-parse --path-format=absolute --git-common-dir)/quality-
 
 # A repository adds its own stages in scripts/quality/gate-extra.sh: it sets prek_skip (hook ids the
 # gate runs itself), may replace pytest_args (no Python package, no coverage) and defines extra_stages <mode>.
+# It sets types_stage=0 when its full mode runs the type checker's hook itself.
+types_stage=1
 prek_skip=()
 pytest_args=(--cov --cov-report term:skip-covered)
 extra_stages() { :; }
@@ -169,7 +171,7 @@ extra_stages "${mode}"
 if [[ "${mode}" == "fast" ]]; then
   stage ty ty_changed
 else
-  stage types uv run basedpyright
+  if [[ "${types_stage}" == 1 ]]; then stage types uv run basedpyright; fi
   stage pytest uv run pytest --numprocesses auto ${pytest_args[@]+"${pytest_args[@]}"}
 fi
 

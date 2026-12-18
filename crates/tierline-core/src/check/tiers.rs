@@ -266,6 +266,22 @@ fn landing_recipes(recipes: &BTreeMap<String, &Value>, t2: &[String]) -> BTreeSe
     seen
 }
 
+/// Whether a recipe of the landing tier has a line that `wanted` accepts.
+pub(super) fn landing_line(repo: &Repo<'_>, wanted: impl Fn(&str) -> bool) -> bool {
+    let Some(dump) = &repo.dump else {
+        return false;
+    };
+    let segments = segments(repo.agents.as_deref().unwrap_or_default());
+    let mut recipes = BTreeMap::new();
+    all_recipes(dump, "", &mut recipes);
+    let landing = segments.get(&'2').map_or(&[][..], Vec::as_slice);
+    landing_recipes(&recipes, landing)
+        .iter()
+        .filter_map(|name| recipes.get(name))
+        .flat_map(|recipe| body_lines(recipe))
+        .any(|line| !line.starts_with('#') && wanted(&line))
+}
+
 /// Where the landing gate runs e2e without a path selection.
 fn e2e_in_landing(
     repo: &Repo<'_>,

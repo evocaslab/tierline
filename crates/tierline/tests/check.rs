@@ -561,6 +561,30 @@ fn a_hook_run_that_skips_or_only_warns_is_not_wired() {
 }
 
 #[test]
+fn a_run_of_a_gate_tier_in_ci_or_in_the_landing_recipe_is_wired() {
+    let step = "prek run dev-flow --all-files";
+    let repo = Fixture::good();
+    repo.replace(CI_PATH, step, "tierline run --tier landing");
+    repo.passes();
+    for run in [
+        "tierline run --tier push",
+        "tierline run --tier landing --dry-run",
+    ] {
+        let repo = Fixture::good();
+        repo.replace(CI_PATH, step, run);
+        repo.fails_with("dev-flow wiring: no CI job of a landing-tier workflow runs the check");
+    }
+    let repo = Fixture::good();
+    repo.replace(CI_PATH, step, "true");
+    repo.replace(
+        "justfile",
+        "q-check:\n    prek run --all-files\n",
+        "q-check:\n    tierline run . --tier landing\n",
+    );
+    repo.passes();
+}
+
+#[test]
 fn yaml_reads_as_python_reads_it() {
     // `always_run: no` is false, so the e2e hook still selects its files
     let repo = Fixture::good();

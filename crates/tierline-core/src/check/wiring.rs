@@ -1,10 +1,12 @@
-//! `wiring`: a hook and a CI job run `tierline check`, at the version `dev-flow.toml` pins.
+//! `wiring`: a hook runs `tierline check` at the version `dev-flow.toml` pins, and a CI job runs that hook, or a
+//! CI job or a landing recipe calls `tierline run` for a gate tier.
 
 use yaml_rust2::Yaml;
 
 use super::Finding;
 use super::ci::lands;
 use super::repo::{Repo, Workflow};
+use super::tiers::landing_line;
 use crate::PACKAGE;
 use crate::pattern::{Pattern, compile};
 use crate::yaml;
@@ -13,6 +15,9 @@ const RULE: &str = "wiring";
 
 static CALL: Pattern = Pattern::new(|| compile(r"\btierline(?:@\S+)? check\b"));
 static HOOK_RUN: Pattern = Pattern::new(|| compile(r"\b(?:prek|pre-commit)(?:@\S+)? run\b(.*)"));
+static TIER_RUN: Pattern = Pattern::new(|| {
+    compile(r"\btierline(?:@\S+)? run\b[^;&|]*--tier[ =](?:landing|release|nightly)\b")
+});
 static PIN: Pattern = Pattern::new(|| compile(r"\bevocaslab-tierline(?:==|@)([0-9A-Za-z.+-]+)"));
 
 static SKIP_VAR: Pattern = Pattern::new(|| compile(r"(?:^|\s)(?:PREK_)?SKIP=([^\s;&|]+)"));
@@ -162,6 +167,15 @@ fn runs_hook(command: &str, hooks: &[Hook], skipped: &[String]) -> bool {
     })
 }
 
+/// Whether a line calls `tierline run` for a gate tier with every hook able to run.
+fn runs_gate(line: &str) -> bool {
+    SEPARATOR.split(line).any(|command| {
+        TIER_RUN.is_match(command)
+            && !SKIP_VAR.is_match(command)
+            && !command.split_whitespace().any(|word| word == "--dry-run")
+    })
+}
+
 pub(super) fn check(repo: &Repo<'_>) -> Vec<Finding> {
     let tool = match &repo.flow {
         Some(Err(_)) => {
@@ -202,7 +216,7 @@ pub(super) fn check(repo: &Repo<'_>) -> Vec<Finding> {
             ));
         }
     }
-    let mut in_ci = false;
+    let mut in_ci = landing_line(repo, runs_gate);
     for flow in &repo.workflows {
         let all = steps(flow);
         for (line, skipped) in all
@@ -211,7 +225,9 @@ pub(super) fn check(repo: &Repo<'_>) -> Vec<Finding> {
         {
             let direct = CALL.is_match(line);
             let gates = SEPARATOR.split(line).any(|command| {
-                (CALL.is_match(command) && !warns(command)) || runs_hook(command, &hooks, skipped)
+                (CALL.is_match(command) && !warns(command))
+                    || runs_hook(command, &hooks, skipped)
+                    || (skipped.is_empty() && runs_gate(command))
             });
             if lands(flow) && gates {
                 in_ci = true;
@@ -240,7 +256,8 @@ pub(super) fn check(repo: &Repo<'_>) -> Vec<Finding> {
     if !in_ci {
         out.push(Finding::fail(
             RULE,
-            "no CI job of a landing-tier workflow runs the check (`prek run <hook> --all-files`)",
+            "no CI job of a landing-tier workflow runs the check (`prek run <hook> --all-files`)\
+             \x20and no landing recipe calls `tierline run --tier landing`",
         ));
     }
     if out.is_empty() {
