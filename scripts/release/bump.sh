@@ -129,6 +129,9 @@ surface() {
         page {
             if ($0 == "Commands") { part = "sig"; next }
             if ($0 ~ /^check-result/) { part = "json"; label = "check-result"; next }
+            if ($0 ~ /^Exit codes/) { part = "exit"; next }
+            if ($0 ~ /^JSON /) { part = "json"; next }
+            if ($0 ~ /^Environment/) { part = "env"; next }
             # The signature of a command: its line and the wrapped `[...]` lines, not the text below them.
             if (part == "sig") {
                 if ($0 ~ /^  tierline /) {
@@ -143,9 +146,6 @@ surface() {
                 if ($0 ~ /^  tierline /) print "signature " name
                 next
             }
-            if ($0 ~ /^Exit codes/) { part = "exit"; next }
-            if ($0 ~ /^JSON /) { part = "json"; next }
-            if ($0 ~ /^Environment/) { part = "env"; next }
             if (part == "exit" && $0 ~ /^  [0-9]+ /) print "exit " $1
             if (part == "env" && $0 ~ /^  [A-Z][A-Z0-9_]* /) print "env " $1
             if (part == "json") {
