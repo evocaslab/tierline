@@ -36,6 +36,8 @@ jobs:
           fetch-depth: 0
       - name: Tag equals every package version
         run: scripts/release/versions.sh "$GITHUB_REF_NAME"
+      - name: The tag is greater than the last one and the bump follows SemVer
+        run: scripts/release/bump.sh "$GITHUB_REF_NAME"
       - name: The tagged commit is on main
         run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
       - run: rustup toolchain install
@@ -45,9 +47,18 @@ jobs:
       # The `check` tests read their fixture repos' justfiles with `just`.
       - uses: taiki-e/install-action@b4a0145386adfac90a0e85917a881f5755a52721 # v2.90.15
         with:
-          tool: just,cargo-deny
+          tool: just,cargo-deny,cargo-semver-checks
       - run: cargo test --workspace --locked
       - run: cargo deny check
+      # The public Rust API against the last release: a breaking change needs the bump that scripts/release/bump.sh
+      # demands (before 1.0 cargo-semver-checks treats a minor bump as the breaking one too). No-op for a first tag.
+      - name: Public API against the last release
+        run: |
+          if previous="$(scripts/release/bump.sh --previous "$GITHUB_REF_NAME" 2>/dev/null)"; then
+            cargo semver-checks --workspace --baseline-rev "$previous"
+          else
+            echo "no earlier tag: nothing to compare"
+          fi
       # The links in README.registry.md name this tag: each one of this repository must answer before anything is
       # published. dossier v0.2.0, pinned by commit.
       - run: >-
