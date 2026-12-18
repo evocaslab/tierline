@@ -22,6 +22,7 @@ use crate::checkout::Disk;
 use crate::commands::{Failure, SCHEMA_VERSION, flow_of, limit_of};
 use crate::ledger;
 use crate::limited::{self, Caller, Interrupts};
+use crate::locks::{Holder, Locks};
 use crate::output;
 use crate::report::{json_line, now};
 use crate::select::{self, Files, Order, Program, Stage};
@@ -128,6 +129,8 @@ struct Ran {
     failed: Vec<String>,
     stopped: bool,
     count: u64,
+    /// The seconds spent waiting for a lock.
+    waited_s: f64,
 }
 
 /// The limit of the tier in seconds, endless for a tier with none, and whether the repo counts load-fair.
@@ -149,6 +152,9 @@ struct Gate<'a> {
     cancel: Arc<AtomicBool>,
     /// The folder of the logs, when shards run side by side.
     logs: Option<PathBuf>,
+    locks: Locks,
+    /// The checkout, as a run that waits for a lock of this one names it.
+    checkout: String,
 }
 
 /// The log of one call, and the prefix its lines are shown with.
@@ -172,6 +178,13 @@ fn capture_of(logs: &Path, shard: usize, step: &Step) -> Capture {
     }
 }
 
+fn interrupted() -> Failure {
+    Failure {
+        message: "interrupted: nothing is recorded".to_owned(),
+        code: 1,
+    }
+}
+
 /// Run the steps of one shard in order until one fails (not with `keep_going`), another shard did, or the
 /// run is over twice its limit.
 fn execute(gate: &Gate<'_>, shard: usize, steps: &[Step]) -> Result<Ran, Failure> {
@@ -183,7 +196,23 @@ fn execute(gate: &Gate<'_>, shard: usize, steps: &[Step]) -> Result<Ran, Failure
         let name = step.hook.clone().unwrap_or_else(|| step.stage.clone());
         let mut result = HookResult::Skipped;
         let mut seconds = None;
-        if !gate.cancel.load(Ordering::SeqCst) {
+        let held = if gate.cancel.load(Ordering::SeqCst) {
+            None
+        } else {
+            let holder = Holder {
+                tier: &args.tier,
+                hook: step.hook.as_deref(),
+            };
+            gate.locks.hold(&holder, &gate.checkout, || {
+                gate.cancel.load(Ordering::SeqCst) || gate.interrupts.caught()
+            })?
+        };
+        if gate.interrupts.caught() {
+            gate.cancel.store(true, Ordering::SeqCst);
+            return Err(interrupted());
+        }
+        if let Some(held) = held {
+            ran.waited_s += held.waited_s;
             let caller = Caller {
                 spent: (spent > 0.0).then_some(spent),
                 cancel: Some(Arc::clone(&gate.cancel)),
@@ -203,10 +232,7 @@ fn execute(gate: &Gate<'_>, shard: usize, steps: &[Step]) -> Result<Ran, Failure
             )?;
             if gate.interrupts.caught() {
                 gate.cancel.store(true, Ordering::SeqCst);
-                return Err(Failure {
-                    message: "interrupted: nothing is recorded".to_owned(),
-                    code: 1,
-                });
+                return Err(interrupted());
             }
             if done.code == 127 {
                 gate.cancel.store(true, Ordering::SeqCst);
@@ -264,7 +290,12 @@ fn logs_of(disk: &Disk) -> Result<PathBuf, Failure> {
 }
 
 /// Run the shards side by side, one in this thread when there is only one.
-fn execute_all(disk: &Disk, args: &RunArgs, shards: &[&[Step]]) -> Result<Ran, Failure> {
+fn execute_all(
+    disk: &Disk,
+    args: &RunArgs,
+    shards: &[&[Step]],
+    locks: BTreeMap<String, Vec<String>>,
+) -> Result<Ran, Failure> {
     let (limit, load_fair) = limit_for(&args.tier, &args.dir)?;
     let interrupts = Interrupts::watch()?;
     let gate = Gate {
@@ -274,6 +305,13 @@ fn execute_all(disk: &Disk, args: &RunArgs, shards: &[&[Step]]) -> Result<Ran, F
         load_fair,
         cancel: Arc::new(AtomicBool::new(false)),
         logs: (shards.len() > 1).then(|| logs_of(disk)).transpose()?,
+        locks: Locks::of(disk, locks)?,
+        checkout: disk
+            .root
+            .canonicalize()
+            .unwrap_or_else(|_| disk.root.clone())
+            .display()
+            .to_string(),
     };
     let done: Vec<Result<Ran, Failure>> = std::thread::scope(|scope| {
         let gate = &gate;
@@ -298,6 +336,8 @@ fn execute_all(disk: &Disk, args: &RunArgs, shards: &[&[Step]]) -> Result<Ran, F
         all.failed.extend(ran.failed);
         all.stopped |= ran.stopped;
         all.count += ran.count;
+        // the shards wait side by side
+        all.waited_s = all.waited_s.max(ran.waited_s);
     }
     if let Some(logs) = &gate.logs {
         output::error(&format!("logs: {}", logs.display()));
@@ -538,8 +578,9 @@ pub(crate) fn run(args: &RunArgs) -> Result<ExitCode, Failure> {
         || vec![plan.steps.as_slice()],
         |shards| shards.iter().map(|lane| lane.steps.as_slice()).collect(),
     );
-    let ran = execute_all(&disk, args, &order)?;
-    let run_s = started.elapsed().as_secs_f64();
+    let ran = execute_all(&disk, args, &order, file.locks)?;
+    // a run that waits for its turn is not slow
+    let run_s = (started.elapsed().as_secs_f64() - ran.waited_s).max(0.0);
     if let Some(path) = &args.hooks_log {
         hooks_log(path, &ran.hooks)?;
     }

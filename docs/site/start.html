@@ -248,6 +248,13 @@ moves. <code>select</code> then prints one command for each hook; <code>shard</c
 cargo = [&quot;clippy&quot;, &quot;cargo-test&quot;]
 </code></pre>
 <p>Groups that share a hook join. <code>run</code> and <code>shard</code> read the key; a release without it refuses the file.</p>
+<p><code>run</code> also holds each lock of a hook while the hook runs, against every other <code>run</code> in the same repo: in another
+worktree, of any tier. The one that waits says who holds it, and <code>lock e2e: taken</code> when its turn comes:</p>
+<pre tabindex="0"><code class="language-text">lock e2e: waiting, held by pid 4242 in /home/me/app/.worktrees/fix (tier landing, e2e)
+</code></pre>
+<p>The wait counts against no limit and is left out of the recorded seconds. The locks are files under the git
+folder the worktrees share (<code>tierline/locks/</code>); the system frees those of a run that dies. Separate clones do not see
+each other, and a hook that itself calls <code>run</code> for a lock it holds waits for ever.</p>
 <h3 id="split-the-hooks-into-shards">Split the hooks into shards</h3>
 <p><code>tierline shard [DIR]</code> splits the hooks of <code>.pre-commit-config.yaml</code> into shards that can run side by side, from times
 you measured. It runs no hook. <code>FILE</code> of <code>--times</code> is JSON lines, one per hook id:</p>

@@ -240,6 +240,17 @@ cargo = ["clippy", "cargo-test"]
 
 Groups that share a hook join. `run` and `shard` read the key; a release without it refuses the file.
 
+`run` also holds each lock of a hook while the hook runs, against every other `run` in the same repo: in another
+worktree, of any tier. The one that waits says who holds it, and `lock e2e: taken` when its turn comes:
+
+```text
+lock e2e: waiting, held by pid 4242 in /home/me/app/.worktrees/fix (tier landing, e2e)
+```
+
+The wait counts against no limit and is left out of the recorded seconds. The locks are files under the git
+folder the worktrees share (`tierline/locks/`); the system frees those of a run that dies. Separate clones do not see
+each other, and a hook that itself calls `run` for a lock it holds waits for ever.
+
 ### Split the hooks into shards
 
 `tierline shard [DIR]` splits the hooks of `.pre-commit-config.yaml` into shards that can run side by side, from times
