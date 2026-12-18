@@ -21,7 +21,12 @@ static SAYS_NONE: Pattern = Pattern::new(|| {
     )
 });
 static NONE_BEFORE: Pattern = Pattern::new(|| compile(r"(?i)\bno (?:scheduled )?$"));
-static E2E: Pattern = Pattern::new(|| compile(r"(?i)\be2e\b|\bplaywright test\b"));
+/// An e2e run by its name, the Playwright command, or a script named after Playwright (`playwright-hook.sh`).
+static E2E: Pattern = Pattern::new(|| {
+    compile(
+        r"(?i)\be2e\b|\bplaywright test\b|\bplaywright(?:[-_](?:hook|run|e2e|tests?))?\.(?:sh|py|mjs|js|ts)\b",
+    )
+});
 static E2E_SKIPPED: Pattern = Pattern::new(|| compile(r"(?i)skip|E2E=0|no-e2e"));
 
 /// The blocks of a page: split at blank lines and before list items, headings and table rows.

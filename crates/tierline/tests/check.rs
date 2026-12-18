@@ -133,6 +133,38 @@ fn e2e_is_not_in_the_landing_tier() {
 }
 
 #[test]
+fn a_playwright_script_hook_is_an_e2e_run() {
+    let hook = |extra: &str| {
+        format!(
+            "repos:\n  - repo: local\n    hooks:\n      - id: phone-width\n        name: phone width\n        \
+             entry: scripts/web/playwright-hook.sh\n        language: system\n{extra}"
+        )
+    };
+    let repo = Fixture::good();
+    repo.replace(CONFIG_PATH, "repos:\n", &hook(""));
+    repo.fails_with("heavy e2e is in the landing tier: hook `phone-width`");
+
+    let repo = Fixture::good();
+    repo.replace(CONFIG_PATH, "repos:\n", &hook("        files: ^web/\n"));
+    repo.passes();
+
+    // Installing the browser or linting its config runs no test.
+    for command in [
+        "playwright install chromium",
+        "eslint web/playwright.config.ts",
+        "scripts/test_playwright_hook.py",
+    ] {
+        let repo = Fixture::good();
+        repo.replace(
+            CONFIG_PATH,
+            "repos:\n",
+            &hook("").replace("scripts/web/playwright-hook.sh", command),
+        );
+        repo.passes();
+    }
+}
+
+#[test]
 fn a_deployed_repo_releases_smokes_and_tags() {
     let repo = Fixture::good();
     repo.replace("justfile", "release version:", "ship version:");

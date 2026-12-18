@@ -97,7 +97,7 @@ tierline agent-help                    # one page for agents: commands, exit cod
 | Rule of `check` | What it asks |
 | --- | --- |
 | `agents` | `AGENTS.md` and `dev-flow.toml` name the repo kind and link the flow |
-| `tiers` | each tier names a recipe, hook or workflow that exists; heavy e2e is not in the landing tier |
+| `tiers` | each tier names a recipe, hook or workflow that exists; no e2e run (`e2e`, `playwright test`, a `playwright-hook.sh`-style script) is in the landing tier unless the hook selects its files |
 | `release` | a shipping repo has its release recipe and tag; a deployed one a smoke recipe too |
 | `changelog` | a changelog rule, and with `--base` an entry for a user-visible change |
 | `diagram` | the dev-flow model exists, is current (by commit dates, pin-only commits aside, or by the hook of `[diagram] current-by`) and passes `atlas check` (unknown without the binary) |
