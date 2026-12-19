@@ -1,5 +1,8 @@
+/* Layout (root size, page width, reading measure, the .page and .toc grid, scrolling boxes) is layout.css,
+   linked before this file; only padding, colours and components are here. */
 :root {
   color-scheme: light dark;
+  --layout-min: 62rem;
   --paper: #f6f7fb;
   --surface: #fff;
   --sunken: #e4e7f2;
@@ -27,15 +30,9 @@
   }
 }
 
-/* Above 1440 px the whole page grows with the screen: 18 px at 1920, 22 px at 2560, at most 24 px. */
-html {
-  font-size: clamp(100%, 100% + (100vw - 90rem) * 0.005, 150%);
-}
-
 body {
   margin: 0 auto;
-  /* Grows with the screen up to 120rem; a phone keeps one full-width column. */
-  max-width: clamp(62rem, 80vw + 10rem, 120rem);
+  max-width: var(--layout-width);
   padding: 1rem;
   background: var(--paper);
   color: var(--ink);
@@ -145,15 +142,6 @@ h2 {
   margin-block-start: 2rem;
 }
 
-/* Prose keeps a readable line length; tables, diagrams and code use the full width. */
-main p,
-main li,
-main h1,
-main h2,
-main h3 {
-  max-width: 70ch;
-}
-
 .diagram {
   margin-inline: 0;
   padding: 0.75rem;
@@ -225,15 +213,10 @@ label {
 }
 
 pre {
-  overflow-x: auto;
   padding: 0.75rem 1rem;
   border-radius: 0.5rem;
   background: var(--sunken);
   white-space: pre-wrap;
-}
-
-.scroll {
-  overflow-x: auto;
 }
 
 table {
@@ -274,60 +257,4 @@ td {
   display: block;
   color: var(--ink);
   font-weight: 400;
-}
-
-main {
-  /* A wide table or code block scrolls in its own box instead of stretching the grid column. */
-  min-width: 0;
-}
-
-/* Phone and tablet: one column, no side list. */
-.toc {
-  display: none;
-}
-
-/* Wide screens: a sticky list of the page's sections beside the text. */
-@media (min-width: 64rem) {
-  .page {
-    display: grid;
-    grid-template-columns: 14rem minmax(0, 1fr);
-    gap: 2.5rem;
-    align-items: start;
-  }
-
-  /* A page without a list (no `.toc` before it) keeps the whole width. */
-  .page > main:only-child {
-    grid-column: 1 / -1;
-  }
-
-  .toc {
-    display: block;
-    position: sticky;
-    inset-block-start: 1rem;
-    max-height: calc(100vh - 2rem);
-    overflow-y: auto;
-    margin: 1.5rem 0 0;
-    font-size: 0.9rem;
-  }
-
-  .toc p {
-    margin: 0 0 0.25rem;
-    font-weight: 700;
-  }
-
-  .toc ul {
-    display: block;
-    margin: 0;
-    padding: 0;
-  }
-
-  .toc a {
-    display: flex;
-    min-height: 1.75rem;
-    padding-block: 0.15rem;
-  }
-
-  .toc .level-3 {
-    padding-inline-start: 1rem;
-  }
 }
