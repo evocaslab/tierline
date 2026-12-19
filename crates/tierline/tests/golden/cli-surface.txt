@@ -298,12 +298,7 @@ Commands
   tierline init [DIR] [--kind tool|library|desktop-app|notes]
       Write the smallest setup that passes check into the root of a git repository. Changes no file: when one is
       there already it writes nothing and exits 1.
-  tierline ci [DIR] [--check]
-      Write .github/workflows/tierline.yml from dev-flow.toml: job `landing` runs tiers.T2 on push to main, pull
-      request and dispatch; job `nightly` runs the one scheduled [periodic.<name>] command by its cadence (daily,
-      weekly, monthly; merge is not scheduled) and pushes refs/notes/tierline. Each job calls
-      .github/actions/tierline-setup (input `tier`) when that action.yml exists. A command with `${{` or a line
-      break, or a second scheduled tier: exit 1. --check: write nothing, exit 1 when the file differs.
+  tierline ci [DIR] [--check]    Write .github/workflows/tierline.yml from dev-flow.toml; --check only compares.
   tierline check [DIR] [--json] [--warn] [--base REF] [--kind K] [--registry-kind K]
                  [--required NAME]... [--required-file FILE] [--format ommascore [--subject NAME]] [--skip RULE]...
       One line per broken rule. --skip leaves a rule out (agents, tiers, release, changelog, diagram, ci,
@@ -445,4 +440,4 @@ Environment
   TIERLINE_ATLAS_BIN names the atlas binary; empty means none.
 
 check, select, shard, shadow, budget, backlog-files, proof, stats and record check write nothing; record add and record merge
-write only the notes ref; run writes it too, and runs the hooks; init and ci write their files. Everything works offline.
+write only the notes ref; run writes it too, and runs the hooks. Everything works offline.
