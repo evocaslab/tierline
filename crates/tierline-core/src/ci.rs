@@ -173,6 +173,19 @@ fn first_steps(lines: &mut Vec<String>, tier: &str, setup: bool) {
     }
 }
 
+fn identity_step(lines: &mut Vec<String>) {
+    lines.extend(
+        [
+            "      - name: The identity of the record",
+            "        shell: bash",
+            "        run: |",
+            "          git config user.name \"github-actions[bot]\"",
+            "          git config user.email \"41898282+github-actions[bot]@users.noreply.github.com\"",
+        ]
+        .map(str::to_owned),
+    );
+}
+
 fn landing_job(lines: &mut Vec<String>, command: &str, setup: bool) {
     lines.extend(
         [
@@ -184,6 +197,8 @@ fn landing_job(lines: &mut Vec<String>, command: &str, setup: bool) {
         .map(str::to_owned),
     );
     first_steps(lines, "landing", setup);
+    // A gate that records its result (`tierline run`) writes a git note, which needs a committer.
+    identity_step(lines);
     lines.extend([
         "      - name: The landing tier".to_owned(),
         format!("        run: {command}"),
@@ -223,12 +238,9 @@ fn nightly_job(lines: &mut Vec<String>, command: &str, setup: bool) {
         "            git fetch --quiet \"$remote\" refs/notes/tierline:refs/notes/tierline"
             .to_owned(),
         "          fi".to_owned(),
-        "      - name: The identity of the record".to_owned(),
-        "        shell: bash".to_owned(),
-        "        run: |".to_owned(),
-        "          git config user.name \"github-actions[bot]\"".to_owned(),
-        "          git config user.email \"41898282+github-actions[bot]@users.noreply.github.com\""
-            .to_owned(),
+    ]);
+    identity_step(lines);
+    lines.extend([
         "      - name: The periodic tier".to_owned(),
         format!("        run: {command}"),
         "      - name: Push the record".to_owned(),

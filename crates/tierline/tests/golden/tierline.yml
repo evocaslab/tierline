@@ -26,6 +26,11 @@ jobs:
       - uses: ./.github/actions/tierline-setup
         with:
           tier: landing
+      - name: The identity of the record
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
       - name: The landing tier
         run: "just q-check"
 

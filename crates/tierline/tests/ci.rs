@@ -84,7 +84,11 @@ fn a_command_reaches_the_shell_as_the_toml_has_it() {
         ));
         ok(&fixture, &["ci"]);
         let data = parsed(&fixture);
-        assert_eq!(run_lines(&data, "landing"), [command]);
+        // The step before the command sets the committer: `tierline run` records with a git note.
+        let landing = run_lines(&data, "landing");
+        assert_eq!(landing.len(), 2);
+        assert!(landing[0].contains("git config user.email"));
+        assert_eq!(landing[1], command);
         assert_eq!(run_lines(&data, "nightly")[2], command);
         assert_eq!(
             data["on"]["schedule"][0]["cron"].as_str(),
