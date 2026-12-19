@@ -78,3 +78,92 @@ fn it_wants_the_root_of_a_git_repo_and_a_kind_it_can_set_up() {
     }
     assert!(!repo.root().join("sub/dev-flow.toml").exists());
 }
+
+#[test]
+fn standard_profile_creates_minimal_house_free_setup_and_passes_check() {
+    for kind in ["tool", "library", "desktop-app", "notes"] {
+        let repo = Fixture::empty();
+        let done = repo.run(&["init", "--kind", kind, "--profile", "standard"]);
+        assert_eq!(done.status.code(), Some(0), "{done:?}");
+        assert!(
+            repo.read("dev-flow.toml")
+                .contains("skip = [\"agents\", \"diagram\"]"),
+            "{kind}"
+        );
+        let agents = repo.read("AGENTS.md");
+        assert!(!agents.contains("dev-flow:"), "{kind}");
+        assert!(!agents.contains("docs/dev-flow.md"), "{kind}");
+        assert!(!repo.root().join("docs").exists(), "{kind}");
+
+        let done = repo.run(&["check"]);
+        assert_eq!(lines(&done.stdout), Vec::<String>::new(), "{kind}");
+        assert_eq!(done.status.code(), Some(0));
+
+        repo.commit("init", "2030-01-01T00:00:00Z");
+        repo.passes();
+        let done = repo.run(&["check"]);
+        assert_eq!(
+            lines(&done.stderr),
+            [
+                "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
+            ],
+            "{kind}"
+        );
+    }
+}
+
+#[test]
+fn evocaslab_profile_preserves_existing_behaviour() {
+    let repo = Fixture::empty();
+    let done = repo.run(&["init", "--profile", "evocaslab"]);
+    assert_eq!(done.status.code(), Some(0), "{done:?}");
+    assert!(repo.root().join("docs/dev-flow.md").is_file());
+    assert!(
+        repo.root()
+            .join("docs/architecture/dev-flow/atlas.yaml")
+            .is_file()
+    );
+    let agents = repo.read("AGENTS.md");
+    assert!(agents.contains("dev-flow: tool"));
+    assert!(agents.contains("docs/dev-flow.md"));
+    assert!(!repo.read("dev-flow.toml").contains("[check]"));
+
+    repo.commit("init", "2030-01-01T00:00:00Z");
+    repo.passes();
+}
+
+#[test]
+fn invalid_profile_is_rejected() {
+    let repo = Fixture::empty();
+    assert_eq!(
+        repo.run(&["init", "--profile", "other"]).status.code(),
+        Some(2)
+    );
+}
+
+#[test]
+fn flow_check_skip_merges_with_cli_skip() {
+    let repo = Fixture::good();
+    std::fs::remove_file(repo.root().join(common::MODEL_PATH)).unwrap();
+    repo.write(
+        "dev-flow.toml",
+        "kind = \"web-app\"\ntool = \"0.1.0\"\n[check]\nskip = [\"diagram\"]\n",
+    );
+    repo.passes();
+
+    // CLI --skip still merges with [check] skip when another rule fails.
+    // The kind is also named by `dev-flow.toml`, so drop the link to the flow page instead.
+    repo.replace("AGENTS.md", "docs/dev-flow.md", "docs/flow");
+    repo.fails_with("dev-flow agents:");
+    let done = repo.run(&[
+        "check",
+        "--base",
+        "HEAD",
+        "--required",
+        "dev-flow",
+        "--skip",
+        "agents",
+    ]);
+    assert_eq!(done.status.code(), Some(0), "{done:?}");
+    assert_eq!(lines(&done.stdout), Vec::<String>::new());
+}

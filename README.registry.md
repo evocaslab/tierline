@@ -84,6 +84,17 @@ gate `q-check` and a `release` recipe, `.github/workflows/dev-flow.yml`, `docs/d
 version of the binary that wrote them, so that version has to be on PyPI for them to install. The deployed kinds
 (`web-app`, `bot`, `client-app`, `static-site`) need a smoke recipe and a `deploy-*` tag, and are set up by hand.
 
+### Without the house rules
+
+`tierline init --profile standard` writes a smaller setup: a short `AGENTS.md`, `dev-flow.toml`, the hook, the
+`justfile` and the workflow, with no `docs/dev-flow.md` and no model. The default, `evocaslab`, writes the full set.
+A repository can also turn rules off itself, in `dev-flow.toml` (`--skip` adds to the list):
+
+```toml
+[check]
+skip = ["agents", "diagram"]
+```
+
 ## Use
 
 ```bash

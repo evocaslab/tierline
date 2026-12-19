@@ -37,6 +37,7 @@
       <ul>
         <li class="level-2"><a href="#install">Install</a></li>
         <li class="level-2"><a href="#start-a-repository">Start a repository</a></li>
+        <li class="level-3"><a href="#without-the-house-rules">Without the house rules</a></li>
         <li class="level-2"><a href="#use">Use</a></li>
         <li class="level-2"><a href="#use-with-ai-agents">Use with AI agents</a></li>
       </ul>
@@ -86,6 +87,13 @@ gate <code>q-check</code> and a <code>release</code> recipe, <code>.github/workf
 <code>.justfile</code> or <code>.pre-commit-config.yml</code>) is there, it lists them and writes nothing. The hook and the workflow pin the
 version of the binary that wrote them, so that version has to be on PyPI for them to install. The deployed kinds
 (<code>web-app</code>, <code>bot</code>, <code>client-app</code>, <code>static-site</code>) need a smoke recipe and a <code>deploy-*</code> tag, and are set up by hand.</p>
+<h3 id="without-the-house-rules">Without the house rules</h3>
+<p><code>tierline init --profile standard</code> writes a smaller setup: a short <code>AGENTS.md</code>, <code>dev-flow.toml</code>, the hook, the
+<code>justfile</code> and the workflow, with no <code>docs/dev-flow.md</code> and no model. The default, <code>evocaslab</code>, writes the full set.
+A repository can also turn rules off itself, in <code>dev-flow.toml</code> (<code>--skip</code> adds to the list):</p>
+<pre tabindex="0"><code class="language-toml">[check]
+skip = [&quot;agents&quot;, &quot;diagram&quot;]
+</code></pre>
 <h2 id="use"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-terminal"/></svg>Use</h2>
 <pre tabindex="0"><code class="language-bash">tierline init [DIR] [--kind K]         # the smallest setup that passes check, into a repository without one
 tierline check [DIR]                   # one line per broken rule, exit 1; --warn, --json, --skip RULE
