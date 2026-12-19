@@ -34,7 +34,7 @@ jobs:
       # The README's coverage badge: Rust line coverage of this commit, as a shields.io endpoint file on the site.
       - run: rustup toolchain install && rustup component add llvm-tools-preview
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - uses: taiki-e/install-action@b4a0145386adfac90a0e85917a881f5755a52721 # v2.90.15
+      - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
         with:
           tool: just,cargo-llvm-cov
       - name: Measure coverage into _site/coverage.json
