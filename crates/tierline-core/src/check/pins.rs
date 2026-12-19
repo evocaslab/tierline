@@ -38,6 +38,14 @@ static PACKAGE: Pattern = Pattern::new(|| {
     )
 });
 
+/// Blank `name==version` package pins in a `run:` script.
+pub(super) fn blank_run(text: &str) -> String {
+    text.split('\n')
+        .map(|line| PACKAGE.replace_all(line, "${1}${2}PIN").into_owned())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// A workflow without the pins of its actions and the `name==version` of its `run:` commands.
 pub(super) fn workflow(text: &str) -> String {
     // The column of the `run` key while its block or continued value goes on.
