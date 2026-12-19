@@ -50,7 +50,15 @@
 <p>Or build it from crates.io with <code>cargo install --locked evocaslab-tierline</code>.</p>
 <p>Each <a href="https://github.com/evocaslab/tierline/releases">release</a> also carries the wheels, the sdist, <code>SHA256SUMS</code> and
 build-provenance attestations.</p>
-<p>As a prek or pre-commit hook, with the version pinned:</p>
+<p>As a prek hook, built from the pinned release tag (the repository ships <code>.pre-commit-hooks.yaml</code>, hook <code>id: tierline</code>):</p>
+<pre tabindex="0"><code class="language-yaml">repos:
+  - repo: https://github.com/evocaslab/tierline
+    rev: v0.5.0
+    hooks:
+      - id: tierline
+</code></pre>
+<p>Upstream <code>pre-commit</code> cannot build that hook: it runs <code>cargo install --path .</code>, which a virtual workspace refuses.
+With <code>pre-commit</code>, use the <code>local</code> form, with the version pinned:</p>
 <pre tabindex="0"><code class="language-yaml">repos:
   - repo: local
     hooks:
