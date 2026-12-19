@@ -4,8 +4,8 @@ use std::io::{ErrorKind, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use clap::Args;
 use clap::builder::PossibleValuesParser;
+use clap::{Args, ValueEnum};
 
 use crate::checkout;
 use crate::commands::Failure;
@@ -14,8 +14,16 @@ use crate::output;
 /// The kinds that need no smoke recipe and no `deploy-*` tag, which a new setup cannot have.
 const KINDS: [&str; 4] = ["tool", "library", "desktop-app", "notes"];
 
+/// Scaffolding profile for `tierline init`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub(crate) enum Profile {
+    // Plain comments on purpose: a doc comment on a value turns the whole `--help` into its long form.
+    Standard,
+    Evocaslab,
+}
+
 /// (path in the repository, content). `@KIND@` and `@VERSION@` are filled in.
-const FILES: [(&str, &str); 11] = [
+const EVOCASLAB_FILES: [(&str, &str); 11] = [
     ("AGENTS.md", include_str!("init/agents.md")),
     ("dev-flow.toml", include_str!("init/dev-flow.toml.in")),
     (
@@ -50,6 +58,31 @@ const FILES: [(&str, &str); 11] = [
     ),
 ];
 
+/// Minimal house-free setup: no `docs/dev-flow.md` or Atlas diagram scaffolding.
+const STANDARD_FILES: [(&str, &str); 5] = [
+    ("AGENTS.md", include_str!("init/agents.standard.md")),
+    (
+        "dev-flow.toml",
+        include_str!("init/dev-flow.standard.toml.in"),
+    ),
+    (
+        ".pre-commit-config.yaml",
+        include_str!("init/pre-commit.yaml"),
+    ),
+    ("justfile", include_str!("init/justfile.in")),
+    (
+        ".github/workflows/dev-flow.yml",
+        include_str!("init/workflow.yml"),
+    ),
+];
+
+const fn files_for(profile: Profile) -> &'static [(&'static str, &'static str)] {
+    match profile {
+        Profile::Standard => &STANDARD_FILES,
+        Profile::Evocaslab => &EVOCASLAB_FILES,
+    }
+}
+
 /// Other names of a file above; writing beside one of them would leave two.
 const ALSO: [&str; 3] = [".pre-commit-config.yml", "Justfile", ".justfile"];
 
@@ -61,6 +94,9 @@ pub(crate) struct InitArgs {
     /// The repo kind. A deployed kind also needs a smoke recipe and a `deploy-*` tag, so it is set up by hand.
     #[arg(long, default_value = "tool", value_parser = PossibleValuesParser::new(KINDS))]
     kind: String,
+    /// `evocaslab`: the full house setup. `standard`: no house documents or model, their rules skipped.
+    #[arg(long, value_enum, default_value_t = Profile::Evocaslab)]
+    profile: Profile,
 }
 
 /// Whether something is at `path`, a dangling link too. An error: it cannot be said, so nothing may be written.
@@ -102,8 +138,9 @@ pub(crate) fn init(args: &InitArgs) -> Result<ExitCode, Failure> {
     if code != 0 || !prefix.trim().is_empty() {
         return Err(not_root());
     }
+    let files = files_for(args.profile);
     let mut there = Vec::new();
-    for path in FILES.iter().map(|(path, _)| *path).chain(ALSO) {
+    for path in files.iter().map(|(path, _)| *path).chain(ALSO) {
         if taken(&dir.join(path))? {
             there.push(path);
         }
@@ -114,7 +151,7 @@ pub(crate) fn init(args: &InitArgs) -> Result<ExitCode, Failure> {
             there.join(", ")
         )));
     }
-    for (path, template) in FILES {
+    for (path, template) in files {
         let content = template
             .replace("@KIND@", &args.kind)
             .replace("@VERSION@", env!("CARGO_PKG_VERSION"));

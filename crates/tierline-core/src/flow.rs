@@ -32,7 +32,7 @@ pub const KINDS: [&str; 8] = [
 pub const BUDGETS: [&str; 4] = ["commit", "landing", "release", "nightly"];
 
 const TIERS: [&str; 5] = ["T0", "T1", "T2", "T3", "T4"];
-const KEYS: [&str; 14] = [
+const KEYS: [&str; 15] = [
     "kind",
     "tool",
     "tiers",
@@ -47,11 +47,13 @@ const KEYS: [&str; 14] = [
     "periodic",
     "run",
     "gate",
+    "check",
 ];
 const OVERRIDE_KEYS: [&str; 3] = ["tier", "limit", "reason"];
 const PLACEMENT_KEYS: [&str; 3] = ["needs-merged-tree", "scope", "cacheable-by"];
 const DIAGRAM_KEYS: [&str; 1] = ["current-by"];
 const RUN_KEYS: [&str; 1] = ["locks"];
+const CHECK_KEYS: [&str; 1] = ["skip"];
 const SCOPES: [&str; 2] = ["changed-files", "all"];
 const CACHEABLE_BY: [&str; 2] = ["tree", "none"];
 
@@ -101,6 +103,15 @@ pub struct FlowFile {
     pub locks: BTreeMap<String, Vec<String>>,
     /// `[gate]` declarative path-scoped gate profiles.
     pub gate: Gate,
+    /// `[check]` settings (`skip`).
+    pub check: Check,
+}
+
+/// `[check]` of `dev-flow.toml`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Check {
+    /// Rules to leave out (`[check] skip`), each one of [`crate::check::RULES`].
+    pub skip: Vec<String>,
 }
 
 /// One `[placement."<action>"]` row; a key the row does not set is `None`.
@@ -251,6 +262,15 @@ fn placement(value: &Value) -> Result<BTreeMap<String, Placement>, FlowError> {
     Ok(found)
 }
 
+/// The optional `key` of the file read by `read`, the default when absent.
+fn section<T: Default>(
+    data: &Table,
+    key: &str,
+    read: impl FnOnce(&Value) -> Result<T, FlowError>,
+) -> Result<T, FlowError> {
+    Ok(data.get(key).map(read).transpose()?.unwrap_or_default())
+}
+
 /// Parse and validate the file's content.
 ///
 /// # Errors
@@ -324,15 +344,13 @@ pub fn parse(content: &str) -> Result<FlowFile, FlowError> {
         .transpose()?
         .unwrap_or_default();
     let locks = data.get("run").map(locks).transpose()?.unwrap_or_default();
-    let gate = data
-        .get("gate")
-        .map(gate::gate)
-        .transpose()?
-        .unwrap_or_default();
+    let gate = section(&data, "gate", gate::gate)?;
+    let check = section(&data, "check", check_section)?;
     Ok(FlowFile {
         tiers: parsed_tiers,
         locks,
         gate,
+        check,
         full_on,
         zones,
         narrow,
@@ -389,6 +407,32 @@ fn locks(value: &Value) -> Result<BTreeMap<String, Vec<String>>, FlowError> {
     Ok(found)
 }
 
+fn check_section(value: &Value) -> Result<Check, FlowError> {
+    let Some(raw) = table(value, "check", &CHECK_KEYS)?.get("skip") else {
+        return Ok(Check::default());
+    };
+    let Value::Array(items) = raw else {
+        return invalid("check.skip must be a list of rule names");
+    };
+    let mut skip = Vec::with_capacity(items.len());
+    for (index, item) in (1_usize..).zip(items) {
+        let Some(rule) = item.as_str() else {
+            return invalid(format!(
+                "check.skip {index} must be one of {}",
+                crate::check::RULES.join(", ")
+            ));
+        };
+        if !crate::check::RULES.contains(&rule) {
+            return invalid(format!(
+                "check.skip: unknown rule `{rule}` (one of {})",
+                crate::check::RULES.join(", ")
+            ));
+        }
+        skip.push(rule.to_owned());
+    }
+    Ok(Check { skip })
+}
+
 fn is_version(text: &str) -> bool {
     let parts: Vec<&str> = text.split('.').collect();
     parts.len() == 3
@@ -426,6 +470,38 @@ mod tests {
                 .unwrap()
                 .load_fair
         );
+        let with_check =
+            parse("kind = \"tool\"\n[check]\nskip = [\"agents\", \"diagram\"]\n").unwrap();
+        assert_eq!(with_check.check.skip, ["agents", "diagram"]);
+        assert_eq!(
+            parse("kind = \"tool\"\n[check]\n").unwrap().check.skip,
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn wrong_check_section_is_refused() {
+        let kind = "kind = \"tool\"\n";
+        let cases = [
+            ("check = 1", "check must be a table"),
+            ("[check]\nx = 1", "check has unknown keys: x"),
+            (
+                "[check]\nskip = \"agents\"",
+                "check.skip must be a list of rule names",
+            ),
+            ("[check]\nskip = [1]", "check.skip 1 must be one of"),
+            (
+                "[check]\nskip = [\"bogus\"]",
+                "check.skip: unknown rule `bogus`",
+            ),
+        ];
+        for (content, expected) in cases {
+            let got = why(&format!("{kind}{content}"));
+            assert!(
+                got.starts_with("dev-flow.toml: ") && got.contains(expected),
+                "{content}: {got}"
+            );
+        }
     }
 
     #[test]

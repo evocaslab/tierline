@@ -58,8 +58,9 @@ Arguments:
   [DIR]  The root of a git repository [default: .]
 
 Options:
-      --kind <KIND>  The repo kind. A deployed kind also needs a smoke recipe and a `deploy-*` tag, so it is set up by hand [default: tool] [possible values: tool, library, desktop-app, notes]
-  -h, --help         Print help
+      --kind <KIND>        The repo kind. A deployed kind also needs a smoke recipe and a `deploy-*` tag, so it is set up by hand [default: tool] [possible values: tool, library, desktop-app, notes]
+      --profile <PROFILE>  `evocaslab`: the full house setup. `standard`: no house documents or model, their rules skipped [default: evocaslab] [possible values: standard, evocaslab]
+  -h, --help               Print help
 
 $ tierline select --help
 Name the hooks that the changes since a base need, and the commands that run them (one JSON object)
