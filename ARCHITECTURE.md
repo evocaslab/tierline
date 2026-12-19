@@ -44,6 +44,7 @@ fetches and pushes the ref.
   - `flow.rs` reads and validates `dev-flow.toml`; `budget.rs` gives the time limits and the weight of a loaded second;
     `select.rs` names the hooks a diff needs, `run.rs` turns that into one call per hook, `shard.rs` splits them by measured time and
     `order.rs` ranks them fail-first;
+    `plan.rs` picks the `[[gate.scopes]]` of a diff (`flow/gate.rs` reads them);
     `record.rs` reads tier records and says what they prove about a tree; `shadow.rs` what they prove about zones that only report; `steps.rs` names the running steps from a process table and says when a queued run only waits; `backlog.rs` picks
     item files.
   - `stats.rs` turns tags, a ship log and git history into the speed report; `time.rs` reads dates and timestamps.

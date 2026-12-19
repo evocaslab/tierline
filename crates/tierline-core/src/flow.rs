@@ -3,6 +3,7 @@
 //! A file that is there but wrong is refused with a one-line message: a caller never falls back to the built-in
 //! values because of it.
 
+mod gate;
 mod zones;
 
 use std::collections::BTreeMap;
@@ -10,6 +11,8 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 use toml::{Table, Value};
 
+pub(crate) use gate::glob_to_regex;
+pub use gate::{Gate, GateScope};
 pub use zones::{Periodic, Zone, Zones};
 
 /// The file name at the repo root.
@@ -29,7 +32,7 @@ pub const KINDS: [&str; 8] = [
 pub const BUDGETS: [&str; 4] = ["commit", "landing", "release", "nightly"];
 
 const TIERS: [&str; 5] = ["T0", "T1", "T2", "T3", "T4"];
-const KEYS: [&str; 13] = [
+const KEYS: [&str; 14] = [
     "kind",
     "tool",
     "tiers",
@@ -43,6 +46,7 @@ const KEYS: [&str; 13] = [
     "select",
     "periodic",
     "run",
+    "gate",
 ];
 const OVERRIDE_KEYS: [&str; 3] = ["tier", "limit", "reason"];
 const PLACEMENT_KEYS: [&str; 3] = ["needs-merged-tree", "scope", "cacheable-by"];
@@ -69,6 +73,8 @@ pub struct FlowFile {
     pub kind: String,
     /// The pinned version of this tool, `""` when none.
     pub tool: String,
+    /// The `[tiers]` table (`T0`..`T4`).
+    pub tiers: BTreeMap<String, String>,
     /// The `[budgets]` table.
     pub budgets: BTreeMap<String, f64>,
     /// The `[[override]]` limits.
@@ -93,6 +99,8 @@ pub struct FlowFile {
     pub periodic: BTreeMap<String, Periodic>,
     /// `[run.locks]`: named groups of hook ids that never run side by side.
     pub locks: BTreeMap<String, Vec<String>>,
+    /// `[gate]` declarative path-scoped gate profiles.
+    pub gate: Gate,
 }
 
 /// One `[placement."<action>"]` row; a key the row does not set is `None`.
@@ -273,8 +281,10 @@ pub fn parse(content: &str) -> Result<FlowFile, FlowError> {
             return invalid(format!("{key} must be true or false"));
         }
     }
+    let mut parsed_tiers = BTreeMap::new();
     for (name, value) in tiers {
         text(value, &format!("tiers.{name}"))?;
+        parsed_tiers.insert(name.clone(), value.as_str().unwrap_or_default().to_owned());
     }
     let mut budgets = BTreeMap::new();
     for (name, value) in budget_table {
@@ -288,16 +298,11 @@ pub fn parse(content: &str) -> Result<FlowFile, FlowError> {
         .map(overrides)
         .transpose()?
         .unwrap_or_default();
-    let mut prepare = Vec::new();
-    if let Some(value) = data.get("prepare") {
-        let Value::Array(rows) = value else {
-            return invalid("prepare must be a list of command lines");
-        };
-        for (index, row) in (1_usize..).zip(rows) {
-            text(row, &format!("prepare {index}"))?;
-            prepare.push(row.as_str().unwrap_or_default().to_owned());
-        }
-    }
+    let prepare = data
+        .get("prepare")
+        .map(prepare_lines)
+        .transpose()?
+        .unwrap_or_default();
     let placement = data
         .get("placement")
         .map(placement)
@@ -319,8 +324,15 @@ pub fn parse(content: &str) -> Result<FlowFile, FlowError> {
         .transpose()?
         .unwrap_or_default();
     let locks = data.get("run").map(locks).transpose()?.unwrap_or_default();
+    let gate = data
+        .get("gate")
+        .map(gate::gate)
+        .transpose()?
+        .unwrap_or_default();
     Ok(FlowFile {
+        tiers: parsed_tiers,
         locks,
+        gate,
         full_on,
         zones,
         narrow,
@@ -341,6 +353,18 @@ pub fn parse(content: &str) -> Result<FlowFile, FlowError> {
         prepare,
         placement,
     })
+}
+
+fn prepare_lines(value: &Value) -> Result<Vec<String>, FlowError> {
+    let Value::Array(rows) = value else {
+        return invalid("prepare must be a list of command lines");
+    };
+    let mut prepare = Vec::with_capacity(rows.len());
+    for (index, row) in (1_usize..).zip(rows) {
+        text(row, &format!("prepare {index}"))?;
+        prepare.push(row.as_str().unwrap_or_default().to_owned());
+    }
+    Ok(prepare)
 }
 
 fn locks(value: &Value) -> Result<BTreeMap<String, Vec<String>>, FlowError> {

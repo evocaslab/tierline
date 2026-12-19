@@ -9,6 +9,7 @@ pub mod check;
 pub mod flow;
 pub mod order;
 mod pattern;
+pub mod plan;
 pub mod record;
 pub mod run;
 pub mod select;

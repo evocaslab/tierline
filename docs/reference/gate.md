@@ -112,6 +112,23 @@ Version 0.3.3 and older refuse a `dev-flow.toml` with `[select]`; 0.4.0 takes on
 network): set `stages` in the config for a hook that does not belong to every stage. A hook that reads files outside
 its `files` needs a `full-on` entry or a wider pattern, and a periodic full run catches what slips through.
 
+## Gate scopes by path
+
+`tierline plan [DIR] --base REF [--json]` reads the files committed since the merge base and names the gate they need.
+It runs nothing.
+
+```toml
+[[gate.scopes]]        # narrowest first: the first scope that matches a path takes it
+name = "docs"
+paths = ["README.md", "docs/**"]
+command = "just q-docs"
+```
+
+The plan is the full gate (`[tiers] T2`) when no scope is declared, when any path matches none, and for lockfiles,
+workflows, hook configs, `dev-flow.toml`, `.cargo/` and the root build and lint files, whatever the globs say. It is
+an error when the full gate is needed and `T2` names no command. Uncommitted changes are not read. An empty diff has
+no command.
+
 ## Run the gate
 
 `tierline run [DIR] --tier T` runs the hooks of the `pre-commit` and `pre-push` stages (`--stage` picks others),

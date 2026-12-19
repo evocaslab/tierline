@@ -7,6 +7,7 @@ Commands:
   check          Check one repo against the development flow; exit 1 with one line per broken rule
   init           Write the smallest setup that passes `check` into a git repository that has none of it
   select         Name the hooks that the changes since a base need, and the commands that run them (one JSON object)
+  plan           Select the narrowest safe gate scope(s) for the diff since a base, and explain why
   shard          Split the hooks into shards by their measured seconds (one JSON object). Runs no hook
   run            Run the hooks of a tier one by one, stop at the first red or at twice the limit, and record the result
   record         Keep tier records as git notes: add, check, merge. Fetch and push are the caller's
@@ -75,6 +76,19 @@ Options:
       --shadow           Only report what the zones would skip, whatever `[select] mode` says
       --order <ORDER>    The order of the printed commands [default: config] [possible values: config, fail-first]
   -h, --help             Print help
+
+$ tierline plan --help
+Select the narrowest safe gate scope(s) for the diff since a base, and explain why
+
+Usage: tierline plan [OPTIONS] --base <BASE> [DIR]
+
+Arguments:
+  [DIR]  The top folder of the checkout [default: .]
+
+Options:
+      --base <BASE>  The base ref to diff against (`git diff --name-only <base>...HEAD`)
+      --json         Print one JSON object
+  -h, --help         Print help
 
 $ tierline shard --help
 Split the hooks into shards by their measured seconds (one JSON object). Runs no hook
@@ -296,6 +310,8 @@ Commands
       included, and the commands that run them: one JSON object (below), no --json. Runs no hook. DIR is the root of
       the checkout. Default stages: pre-commit and pre-push. mode `full` with a reason when the diff cannot decide.
       [select.zones.<name>] of dev-flow.toml (hooks, needs, safe) reports `would_skip`; only mode = "enforce" skips.
+  tierline plan [DIR] --base REF [--json]
+      The narrowest safe [[gate.scopes]] of dev-flow.toml for the commits since the base; full (T2) when unsure.
   tierline shard [DIR] (--times FILE | --times-from-records N) --cores N (--shards N | --budget SECONDS) [--stage S]... [--runner R]
                  [--deferred ID...] [--order config|fail-first]
       Split the hook ids of the asked stages into shards that can run side by side, longest measured time first:
@@ -393,6 +409,7 @@ JSON (--json on check, budget, placement, offline, prepare, proof and stats; bac
          base is the merge base. mode is selective or full; unknown hooks run too. Run every argument vector of
          command in order, each must pass; an empty command means nothing has to run.
          "zones_map":"<16 hex>" is added when zones only report and the diff was judged.
+  plan: {"schema_version":1,"base","head","mode":"scoped|full","scope","reason","scopes","commands","explanations"}
   shadow: {"schema_version":1,"evidence":{"map","runs","days","ready","hooks":[{"hook","passed","missed":["<tree>"],"unproven","saved_s","backed","why":[]}]}}
   shard: {"schema_version":1,"budget_s":420.0,"cores":16,"makespan_s":388.0,"within_budget":true,
          "shards":[{"hooks":["clippy","ruff"],"predicted_s":388.0,"command":[["prek","run","--all-files",
@@ -418,14 +435,11 @@ JSON (--json on check, budget, placement, offline, prepare, proof and stats; bac
   A refused dev-flow.toml: one `tierline: dev-flow.toml: ...` line on stderr, exit 1.
   stats: one object: {"schema_version":1,"tags":[...],"repos":[...],"failed_stages":[...]}; repos only with --log.
   A breaking change to a shape raises schema_version.
-
 check-result/1 (check --format ommascore): one object per rule and line:
   {"subject":"owner/name","check":"dev-flow-tiers","checker":"tierline X.Y.Z","outcome":"pass","weight":50,
    "confidence":100,"evidence":"..."}
   outcome is pass, fail, unknown or n-a; unknown is not a pass. evidence is absent when there is nothing to say.
-
-Environment
-  TIERLINE_ATLAS_BIN names the atlas binary; empty means none.
+Environment: TIERLINE_ATLAS_BIN names the atlas binary; empty means none.
 
 check, select, shard, shadow, budget, backlog-files, proof, stats and record check write nothing; record add and record merge
 write only the notes ref; run writes it too, and runs the hooks. Everything works offline.
