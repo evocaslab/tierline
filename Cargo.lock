@@ -172,6 +172,7 @@ dependencies = [
  "serde_json",
  "signal-hook",
  "tempfile",
+ "yaml-rust2",
 ]
 
 [[package]]

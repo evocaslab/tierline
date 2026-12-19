@@ -88,6 +88,8 @@ version of the binary that wrote them, so that version has to be on PyPI for the
 (<code>web-app</code>, <code>bot</code>, <code>client-app</code>, <code>static-site</code>) need a smoke recipe and a <code>deploy-*</code> tag, and are set up by hand.</p>
 <h2 id="use"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-terminal"/></svg>Use</h2>
 <pre tabindex="0"><code class="language-bash">tierline init [DIR] [--kind K]         # the smallest setup that passes check, into a repository without one
+tierline ci [DIR]                      # write .github/workflows/tierline.yml from dev-flow.toml
+tierline ci --check                    # write nothing, exit 1 when that workflow is not current
 tierline check [DIR]                   # one line per broken rule, exit 1; --warn, --json, --skip RULE
 tierline check --base origin/main --required-file rules.json   # also judge the changelog and the required checks
 tierline check --format ommascore      # one check-result/1 record per rule, for `ommascore verdict`
@@ -156,6 +158,12 @@ tierline agent-help                    # one page for agents: commands, exit cod
 <a href="method.html">the development flow</a> and <a href="tiers.html">the gate tiers</a>.</p>
 <p>Everything works offline. <code>--required-file</code> takes the JSON of GitHub's &quot;rules for a branch&quot;, fetched by the caller.
 <code>TIERLINE_ATLAS_BIN</code> names the atlas binary.</p>
+<p><code>tierline ci</code> writes a GitHub Actions workflow with two jobs: <code>landing</code> runs the <code>T2</code> command of <code>[tiers]</code> on a push
+to <code>main</code>, a pull request and by hand; <code>nightly</code> runs the command of the scheduled <code>[periodic.&lt;name&gt;]</code> tier (daily,
+weekly or monthly; <code>merge</code> is not a clock) on its schedule and by hand, then pushes the tier records
+(<code>refs/notes/tierline</code>). Only that job has <code>contents: write</code>. A tier that is absent or <code>&quot;none&quot;</code> gives no job. The tools
+of the commands are the repository's own composite action <code>.github/actions/tierline-setup/action.yml</code> (input <code>tier</code>),
+called when the file exists. A command with <code>${{</code> or a line break is refused, and so is a second scheduled tier.</p>
 <p>The longer reference:</p>
 <ul>
 <li><a href="gate.html">Running the gate</a>: run only the hooks a change needs (<code>select</code>, zones, narrowed cargo
