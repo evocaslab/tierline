@@ -83,36 +83,67 @@ enum StepSignature {
     Run(String),
 }
 
+/// What decides whether a job or step runs and whether its failure counts: a gate switched off by one of these is a
+/// structural change.
+#[derive(Debug, PartialEq, Eq)]
+struct Guard {
+    condition: CanonicalYaml,
+    continue_on_error: CanonicalYaml,
+}
+
+impl Guard {
+    fn of(node: &Yaml) -> Self {
+        let field =
+            |name| yaml::get(node, name).map_or(CanonicalYaml::Null, CanonicalYaml::from_yaml);
+        Self {
+            condition: field("if"),
+            continue_on_error: field("continue-on-error"),
+        }
+    }
+}
+
 #[derive(Debug, PartialEq, Eq)]
 struct JobSignature {
     needs: Vec<String>,
-    condition: String,
+    guard: Guard,
     uses: String,
-    steps: Vec<StepSignature>,
+    steps: Vec<(StepSignature, Guard)>,
 }
 
-/// Structural signature of a GitHub Actions workflow: `on:` triggers, job IDs/dependencies/conditions,
-/// reusable workflow calls, non-cache `uses:` action names (without `@ref`), and `run:` commands (without
-/// package version pins). Non-structural fields (`with:`, `retention-days`, cache steps, comments, SHA pins)
-/// are excluded.
+/// Structural signature of a GitHub Actions workflow: `on:` triggers, job IDs and dependencies, `if:` and
+/// `continue-on-error:` of jobs and steps, reusable workflow calls, non-cache `uses:` actions (a SHA or
+/// version bump aside), and `run:` commands (without package version pins). Non-structural fields (`with:`, `retention-days`,
+/// cache steps, comments, SHA pins) are excluded.
 #[derive(Debug, PartialEq, Eq)]
 struct WorkflowSignature {
     on: CanonicalYaml,
     jobs: BTreeMap<String, JobSignature>,
 }
 
-/// Strip `@<sha or tag>` from an action or reusable workflow reference.
-fn strip_ref(action: &str) -> String {
-    action
-        .split_once('@')
-        .map_or(action, |(name, _)| name)
-        .trim()
-        .to_owned()
+/// An action or reusable workflow reference with its ref reduced to its kind, so that a bump is not a change and
+/// unpinning is: a full commit SHA is `@sha`, a version tag `@version`, any other ref stays.
+fn unbumped(action: &str) -> String {
+    let action = action.trim();
+    let Some((name, reference)) = action.split_once('@') else {
+        return action.to_owned();
+    };
+    let kind = if reference.len() == 40 && reference.bytes().all(|b| b.is_ascii_hexdigit()) {
+        "sha"
+    } else if reference
+        .trim_start_matches('v')
+        .starts_with(|c: char| c.is_ascii_digit())
+    {
+        "version"
+    } else {
+        reference
+    };
+    format!("{name}@{kind}")
 }
 
-/// Whether `action` (without `@ref`) is a cache step that does not alter dev-flow tiers or gates.
+/// Whether `action` is a cache step that does not alter dev-flow tiers or gates.
 fn is_cache_action(action: &str) -> bool {
-    let lower = action.to_ascii_lowercase();
+    let name = action.split_once('@').map_or(action, |(name, _)| name);
+    let lower = name.to_ascii_lowercase();
     lower == "actions/cache"
         || lower.starts_with("actions/cache/")
         || lower
@@ -145,26 +176,28 @@ fn job_signature(job: &Yaml) -> JobSignature {
         }
         None => Vec::new(),
     };
-    let condition = yaml::text(yaml::get(job, "if"));
-    let uses = strip_ref(&yaml::text(yaml::get(job, "uses")));
+    let uses = unbumped(&yaml::text(yaml::get(job, "uses")));
     let mut steps = Vec::new();
     for step in yaml::items(yaml::get(job, "steps")) {
         let step_uses = yaml::text(yaml::get(step, "uses"));
         if step_uses.is_empty() {
             let step_run = yaml::text(yaml::get(step, "run"));
             if !step_run.is_empty() {
-                steps.push(StepSignature::Run(normalize_run(&step_run)));
+                steps.push((
+                    StepSignature::Run(normalize_run(&step_run)),
+                    Guard::of(step),
+                ));
             }
         } else {
-            let action = strip_ref(&step_uses);
+            let action = unbumped(&step_uses);
             if !is_cache_action(&action) {
-                steps.push(StepSignature::Uses(action));
+                steps.push((StepSignature::Uses(action), Guard::of(step)));
             }
         }
     }
     JobSignature {
         needs,
-        condition,
+        guard: Guard::of(job),
         uses,
         steps,
     }
@@ -488,5 +521,15 @@ mod tests {
         let cmd_findings =
             run_diagram_check(".github/workflows/ci.yml", Some(&base), Some(&changed_cmd));
         assert_eq!(cmd_findings[0].state, State::Fail);
+
+        // Switching the gate off, or letting it fail, fails.
+        for guard in ["if: false", "continue-on-error: true"] {
+            let off = base.replace(
+                "- run: just q-check",
+                &format!("- run: just q-check\n        {guard}"),
+            );
+            let findings = run_diagram_check(".github/workflows/ci.yml", Some(&base), Some(&off));
+            assert_eq!(findings[0].state, State::Fail, "{guard}");
+        }
     }
 }
