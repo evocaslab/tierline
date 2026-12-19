@@ -3,4 +3,4 @@ kind: component
 name: "T3 CI"
 tags: [tier, final]
 lane: Main
-description: ".github/workflows/ci.yml on main and pull requests: ruff and basedpyright on the repo scripts (their own jobs), pytest, fmt, clippy, dev-flow check (the published tierline that dev-flow.toml pins, then the code under test), OmmaScore strict@1 verdict on the flow and dossier checks, tests, deny, the docs site (pages and diagrams current, axe on every page). The required check is the `gate` job, which passes only when every job succeeded."
+description: ".github/workflows/ci.yml on main and pull requests: ruff and basedpyright on the repo scripts (their own jobs), pytest, fmt, clippy, dev-flow check (the published tierline that dev-flow.toml pins, then the code under test), OmmaScore strict@1 verdict on the flow and dossier checks, tests, deny, the docs site (pages and diagrams current, axe on every page). The required check is the `gate` job, which passes only when every job succeeded. .github/workflows/tierline.yml (written by `tierline ci`) also runs `just q-check` there, in its `landing` job, which is not required."

@@ -6,6 +6,7 @@
 pub mod backlog;
 pub mod budget;
 pub mod check;
+pub mod ci;
 pub mod flow;
 pub mod order;
 mod pattern;
