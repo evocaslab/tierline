@@ -25,6 +25,21 @@ case $id in
 red*) echo "boom $id"; exit 1 ;;
 slow) sleep 20 ;;
 nap*) sleep 4 ;;
+format)
+    if ! grep -q formatted code.txt; then
+        echo formatted >code.txt
+        exit 1
+    fi
+    ;;
+lint)
+    echo formatted >code.txt
+    echo "boom lint"
+    exit 1
+    ;;
+churn)
+    echo again >>code.txt
+    exit 1
+    ;;
 meet*)
     : >"$CALLS.$id"
     tries=0
@@ -367,4 +382,58 @@ fn a_named_lock_makes_a_run_in_another_worktree_wait_and_say_who_holds_it() {
     let result: Value = serde_json::from_str(&result).unwrap();
     // the wait, about as long as the hook, is not counted
     assert!(result["run_s"].as_f64().unwrap() < 7.0, "{result}");
+}
+
+#[test]
+fn a_fixer_passes_with_fix_and_an_error_it_cannot_fix_still_fails() {
+    let repo = Repo::new(&["format", "lint"], "");
+    repo.repo.write("code.txt", "raw\n");
+    repo.repo.commit("code", "2030-01-02T00:00:00Z");
+    let result = repo.outside().join("result.json");
+    let done = repo.run(&[
+        "--fix",
+        "--keep-going",
+        "--order",
+        "config",
+        "--result",
+        result.to_str().unwrap(),
+    ]);
+    assert_eq!(code(&done), 1, "{done:?}");
+    // the fixer runs twice and passes; the linter changes nothing the second time round and runs once
+    assert_eq!(repo.calls(), ["format", "format", "lint"]);
+    let summary: Value = serde_json::from_str(&std::fs::read_to_string(result).unwrap()).unwrap();
+    assert_eq!(results(&summary), ["format:pass", "lint:fail"]);
+    assert_eq!(summary["fixed"], json!(["code.txt"]));
+    assert_eq!(summary["recorded"], json!(false));
+}
+
+#[test]
+fn a_fixed_pass_reruns_what_saw_older_files_and_is_recorded_for_the_new_tree() {
+    let repo = Repo::new(&["a", "format"], "");
+    repo.repo.write("code.txt", "raw\n");
+    repo.repo.commit("code", "2030-01-02T00:00:00Z");
+    let done = repo.run(&["--fix", "--order", "config"]);
+    assert_eq!(code(&done), 0, "{done:?}");
+    assert_eq!(repo.calls(), ["a", "format", "format", "a"]);
+    repo.repo.commit("fixed", "2030-01-03T00:00:00Z");
+    let done = repo.run(&[]);
+    assert_eq!(code(&done), 0, "{done:?}");
+    assert!(repo.calls().is_empty(), "{done:?}");
+}
+
+#[test]
+fn a_fixer_fails_without_fix_and_when_it_never_settles() {
+    let repo = Repo::new(&["format"], "");
+    repo.repo.write("code.txt", "raw\n");
+    repo.repo.commit("code", "2030-01-02T00:00:00Z");
+    assert_eq!(code(&repo.run(&[])), 1);
+    assert_eq!(repo.calls(), ["format"]);
+    let repo = Repo::new(&["churn"], "");
+    let done = repo.run(&["--fix"]);
+    assert_eq!(code(&done), 1, "{done:?}");
+    assert_eq!(repo.calls(), ["churn", "churn"]);
+    assert!(
+        String::from_utf8_lossy(&done.stdout).contains("fixed: code.txt"),
+        "{done:?}"
+    );
 }

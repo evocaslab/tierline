@@ -22,7 +22,7 @@ Commands
       Hooks of one [run.locks] group of dev-flow.toml share a shard.
   tierline run [DIR] --tier TIER [--base REF | --full] [--stage S]... [--runner prek|pre-commit] [--keep-going]
                [--shards N | --budget SECONDS] [--order fail-first|config]
-               [--dry-run] [--result FILE] [--hooks-log FILE] [--no-carry] [--ref REF]
+               [--fix] [--dry-run] [--result FILE] [--hooks-log FILE] [--no-carry] [--ref REF]
       Run the hooks of the gate, one call each on all files, and record the result on HEAD (tier-record/1 with
       `hooks`). Without --base every hook; with it only what `select` names, the others recorded as deferred.
       A hook narrowed by [select.narrow] gets TIERLINE_PACKAGES="--package a ..." and is recorded as deferred too.
@@ -35,6 +35,10 @@ Commands
       groups in one shard, output prefixed, the first red stops all (not with --keep-going). A hook of a
       [run.locks] group waits for any other run of the repo (all worktrees) that holds it. `select` takes
       --order fail-first too and then prints one command per hook.
+      --fix (not with --shards or --budget): a hook that fails and rewrote files runs once more and passes if it
+      then passes and changes nothing; the paths are listed (`fixed: …`, `fixed` in --result). Hooks that ran
+      before the last rewrite run once more. The tree is left with the changes; a pass is recorded for that
+      tree, so committing them is carried. A failed run that changed files is not recorded.
   tierline record add --tier TIER --result pass|fail [--commit REF] [--deferred ID...] [--run-s S] [--ran N]
                       [--machine NAME] [--hooks FILE] [--selection FILE] [--dir DIR] [--ref REF]
       --selection: the `select` answer of this commit, kept as `shadow` (`run --base` does it itself).

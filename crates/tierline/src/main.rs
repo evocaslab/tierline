@@ -2,6 +2,7 @@
 
 mod checkout;
 mod commands;
+mod fix;
 mod init;
 mod ledger;
 mod limited;
