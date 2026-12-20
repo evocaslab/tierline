@@ -324,7 +324,8 @@ Commands
       The hooks of .pre-commit-config.yaml that the changes since merge-base(REF, HEAD) need, work not yet committed
       included, and the commands that run them: one JSON object (below), no --json. Runs no hook. DIR is the root of
       the checkout. Default stages: pre-commit and pre-push. mode `full` with a reason when the diff cannot decide.
-      [select.zones.<name>] of dev-flow.toml (hooks, needs, safe) reports `would_skip`; only mode = "enforce" skips.
+      [select.zones.<name>] of dev-flow.toml (hooks, needs, safe, optional mode = "shadow"|"enforce" overriding
+      [select] mode) reports `would_skip` in shadow mode; only `enforce` skips.
   tierline plan [DIR] --base REF [--json]
       The narrowest safe [[gate.scopes]] of dev-flow.toml for the commits since the base; full (T2) when unsure.
   tierline shard [DIR] (--times FILE | --times-from-records N) --cores N (--shards N | --budget SECONDS) [--stage S]... [--runner R]
@@ -422,7 +423,8 @@ JSON (--json on check, budget, placement, offline, prepare, proof and stats; bac
          "skipped":["docs"],"command":[["prek","run","--all-files","ruff","x"]]}
          base is the merge base. mode is selective or full; unknown hooks run too. Run every argument vector of
          command in order, each must pass; an empty command means nothing has to run.
-         "zones_map":"<16 hex>" is added when zones only report and the diff was judged.
+         "zones_map":"<16 hex>" is added when any zone is in shadow mode and the diff was judged;
+         "zone_modes":{"<zone>":"enforce"|"shadow"} when zones are configured.
   plan: {"schema_version":1,"base","head","mode":"scoped|full","scope","reason","scopes","commands","explanations"}
   shadow: {"schema_version":1,"evidence":{"map","runs","days","ready","hooks":[{"hook","passed","missed":["<tree>"],"unproven","saved_s","backed","why":[]}]}}
   shard: {"schema_version":1,"budget_s":420.0,"cores":16,"makespan_s":388.0,"within_budget":true,
