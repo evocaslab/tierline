@@ -2,6 +2,18 @@
 
 Released versions. What is not released yet is in `docs/changelog/`, one file per landed branch.
 
+## [0.6.0] - 2026-12-20
+
+Breaking: the Rust API of `evocaslab-tierline-core` has new public fields on `flow::FlowFile` (`gate`, `check`), so
+code that builds it literally stops compiling; add the fields. Older releases refuse a `dev-flow.toml` with `[gate]` or
+`[check]`.
+
+### Added
+
+- `tierline plan [DIR] --base REF [--json]` selects the narrowest safe `[[gate.scopes]]` for the diff since `base`,
+  falling back to `"full"` on unmapped paths, protected config/lockfiles/workflows, or missing scopes.
+- `[gate]` (`[[gate.scopes]]` with `name`, `paths`, `command`) and `[check]` (`skip = [...]`) in `dev-flow.toml`.
+
 ## [0.5.0] - 2026-12-18
 
 Breaking: the Rust API of `evocaslab-tierline-core` has new public fields (on `flow::FlowFile`, `record::Record`,
