@@ -390,8 +390,7 @@ Commands
       For a caller with its own limits: --limit S (instead of the file's), --spent S (counted seconds of earlier
       steps, counted against the limit), --warn-only (never stop), --keep-if-exists FILE (never stop once it exists),
       --long TEXT=S (at least S once a process of the run has TEXT in its command line; --result adds long_seen).
-  tierline backlog-files [--staged] [FILE]...
-      Fail on backlog item files (docs/backlog/B-*.md).
+  tierline backlog-files [--staged] [FILE]...    Fail on backlog item files (docs/backlog/B-*.md).
   tierline proof [DIR] [--nightly-runs FILE] [--runs FILE | --records[=REF]] [--name NAME] [--json]
       Whether the flow is really followed: t0, t2, t4, release, model, time; one line each. Exit 1 unless all are ok.
       --nightly-runs: saved `gh run list --event schedule --status completed --json conclusion,createdAt,event,workflowName`.
