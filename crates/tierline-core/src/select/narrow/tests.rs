@@ -42,6 +42,7 @@ fn manifests(change: &[(&str, &str)]) -> Vec<Manifest> {
 fn run(manifests: &[Manifest], changes: &[Change], zones: &Zones) -> Vec<Narrowed> {
     select(&Request {
         config: Some(CONFIG),
+        base_config: None,
         files: &[],
         changes,
         full: None,

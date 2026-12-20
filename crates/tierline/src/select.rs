@@ -274,8 +274,20 @@ pub(crate) fn choose(
     } else {
         manifests_of(disk, &files.all)
     };
+    let base_config = if full.is_none() {
+        diff.base.as_deref().and_then(|merge_base| {
+            let changed_config = diff.changes.iter().find(|change| {
+                change.path == ".pre-commit-config.yaml" || change.path == ".pre-commit-config.yml"
+            })?;
+            let spec = format!("{merge_base}:{}", changed_config.path);
+            git(disk, &["show", &spec])
+        })
+    } else {
+        None
+    };
     let selection = select::select(&Request {
         config: files.config.as_deref(),
+        base_config: base_config.as_deref(),
         files: &files.all,
         changes: &diff.changes,
         full,

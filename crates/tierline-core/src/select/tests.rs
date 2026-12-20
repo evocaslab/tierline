@@ -18,6 +18,7 @@ repos:
 fn run(config: &str, changes: &[Change], stages: &[&str], runner: Runner) -> Selection {
     select(&Request {
         config: Some(config),
+        base_config: None,
         files: &[],
         changes,
         full: None,
@@ -185,6 +186,7 @@ fn some_changes_and_configs_ask_for_everything() {
 fn a_nested_config_asks_for_everything() {
     let found = select(&Request {
         config: Some(CONFIG),
+        base_config: None,
         files: &["web/.pre-commit-config.yaml".to_owned()],
         changes: &[],
         full: None,
@@ -207,4 +209,207 @@ fn the_raw_diff_gives_both_sides_of_a_rename_and_the_modes() {
     assert_eq!(paths, ["old", "new", "gone", "lib"]);
     assert!(found[3].submodule && !found[2].submodule);
     assert_eq!(raw_changes("nonsense\0"), None);
+}
+
+const BASE_HOOKS: &str = "
+default_stages: [pre-commit]
+repos:
+  - repo: local
+    hooks:
+      - {id: py, entry: ruff, files: '\\.py$'}
+      - {id: docs, entry: md, files: '^docs/'}
+      - {id: rust, entry: cargo, files: '\\.rs$'}
+";
+
+fn select_with_base(
+    config: &str,
+    base_config: Option<&str>,
+    paths: &[&str],
+    zones: &Zones,
+) -> Selection {
+    let changes: Vec<Change> = paths.iter().map(|path| Change::file(path)).collect();
+    select(&Request {
+        config: Some(config),
+        base_config,
+        files: &[],
+        changes: &changes,
+        full: None,
+        full_on: &[],
+        zones,
+        narrow: &[],
+        manifests: &[],
+        stages: &["pre-commit"],
+        runner: Runner::Prek,
+    })
+}
+
+#[test]
+fn single_hook_edited_forces_only_that_hook() {
+    let edited = "
+default_stages: [pre-commit]
+repos:
+  - repo: local
+    hooks:
+      - {id: py, entry: 'ruff check', files: '\\.py$'}
+      - {id: docs, entry: md, files: '^docs/'}
+      - {id: rust, entry: cargo, files: '\\.rs$'}
+";
+    let found = select_with_base(
+        edited,
+        Some(BASE_HOOKS),
+        &[".pre-commit-config.yaml"],
+        &Zones::default(),
+    );
+    assert_eq!(found.mode, Mode::Selective);
+    assert_eq!(
+        found.selected,
+        vec![Picked {
+            id: "py".to_owned(),
+            why: "redefined in hook config".to_owned(),
+        }]
+    );
+    assert_eq!(found.skipped, ["docs", "rust"]);
+
+    // Other changed files still select their matching hooks alongside the redefined one.
+    let with_docs = select_with_base(
+        edited,
+        Some(BASE_HOOKS),
+        &[".pre-commit-config.yaml", "docs/guide.md"],
+        &Zones::default(),
+    );
+    assert_eq!(with_docs.mode, Mode::Selective);
+    assert_eq!(ids(&with_docs.selected), ["py", "docs"]);
+    assert_eq!(with_docs.skipped, ["rust"]);
+}
+
+#[test]
+fn new_hook_added_forces_only_that_hook() {
+    let added = "
+default_stages: [pre-commit]
+repos:
+  - repo: local
+    hooks:
+      - {id: py, entry: ruff, files: '\\.py$'}
+      - {id: docs, entry: md, files: '^docs/'}
+      - {id: rust, entry: cargo, files: '\\.rs$'}
+      - {id: shell, entry: shellcheck, files: '\\.sh$'}
+";
+    let found = select_with_base(
+        added,
+        Some(BASE_HOOKS),
+        &[".pre-commit-config.yaml"],
+        &Zones::default(),
+    );
+    assert_eq!(found.mode, Mode::Selective);
+    assert_eq!(
+        found.selected,
+        vec![Picked {
+            id: "shell".to_owned(),
+            why: "redefined in hook config".to_owned(),
+        }]
+    );
+    assert_eq!(found.skipped, ["py", "docs", "rust"]);
+}
+
+#[test]
+fn top_level_key_changed_falls_back_to_full() {
+    let changed_top = "
+default_stages: [pre-commit]
+exclude: ^vendor/
+repos:
+  - repo: local
+    hooks:
+      - {id: py, entry: ruff, files: '\\.py$'}
+      - {id: docs, entry: md, files: '^docs/'}
+      - {id: rust, entry: cargo, files: '\\.rs$'}
+";
+    let found = select_with_base(
+        changed_top,
+        Some(BASE_HOOKS),
+        &[".pre-commit-config.yaml"],
+        &Zones::default(),
+    );
+    assert_eq!(found.mode, Mode::Full);
+    assert_eq!(
+        found.reason.as_deref(),
+        Some("top-level hook config changed")
+    );
+}
+
+#[test]
+fn invalid_base_yaml_falls_back_to_full() {
+    for bad_base in ["repos: [", "a: 1"] {
+        let found = select_with_base(
+            BASE_HOOKS,
+            Some(bad_base),
+            &[".pre-commit-config.yaml"],
+            &Zones::default(),
+        );
+        assert_eq!(found.mode, Mode::Full, "{bad_base}");
+        assert!(
+            found
+                .reason
+                .as_deref()
+                .is_some_and(|reason| reason.contains("cannot be read")),
+            "{bad_base}"
+        );
+    }
+}
+
+#[test]
+fn zone_cannot_clear_a_redefined_hook() {
+    use crate::flow::Zone;
+    use std::collections::BTreeMap;
+
+    let edited = "
+default_stages: [pre-commit]
+repos:
+  - repo: local
+    hooks:
+      - {id: py, entry: 'ruff check', files: '\\.py$'}
+      - {id: docs, entry: md, files: '^docs/'}
+      - {id: rust, entry: cargo, files: '\\.rs$'}
+";
+    let mut zone_map = BTreeMap::new();
+    zone_map.insert(
+        "py".to_owned(),
+        Zone {
+            hooks: Vec::new(),
+            needs: vec!["^src/".to_owned()],
+            safe: vec![r"^\.pre-commit-config\.yaml$".to_owned()],
+        },
+    );
+    let zones = Zones {
+        enforce: true,
+        zones: zone_map,
+    };
+    let found = select_with_base(
+        edited,
+        Some(BASE_HOOKS),
+        &[".pre-commit-config.yaml"],
+        &zones,
+    );
+    assert_eq!(found.mode, Mode::Selective);
+    assert_eq!(
+        found.selected,
+        vec![Picked {
+            id: "py".to_owned(),
+            why: "redefined in hook config".to_owned(),
+        }]
+    );
+    assert_eq!(found.skipped, ["docs", "rust"]);
+    assert_eq!(found.would_skip, Vec::<String>::new());
+
+    // In shadow mode too, a redefined hook is not listed in `would_skip`.
+    let shadow_zones = Zones {
+        enforce: false,
+        ..zones
+    };
+    let shadow = select_with_base(
+        edited,
+        Some(BASE_HOOKS),
+        &[".pre-commit-config.yaml"],
+        &shadow_zones,
+    );
+    assert_eq!(shadow.would_skip, Vec::<String>::new());
 }
