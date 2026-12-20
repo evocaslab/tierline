@@ -1,0 +1,17 @@
+# tierline
+
+> Every gate tier wired, timed and checked. Check a repository's development flow offline: gate tiers, time budgets and wiring.
+
+## Docs
+
+- [Try it](https://docs.evocaslab.com/tierline/): Check a repository's development flow offline: gate tiers, time budgets and wiring.
+- [Get started](https://docs.evocaslab.com/tierline/start.html): Install tierline, set up a repository and read its commands and rules.
+- [Running the gate](https://docs.evocaslab.com/tierline/gate.html): Run only the hooks a change needs, fail-first, side by side and in shards.
+- [Records](https://docs.evocaslab.com/tierline/records.html): Tier records as git notes, what counts as proof, and a verdict over several checks.
+- [Time limits](https://docs.evocaslab.com/tierline/limits.html): Time limits on a loaded machine, waits that do not count and callers with their own limits.
+- [The method](https://docs.evocaslab.com/tierline/method.html): The method tierline checks: short branches, checks in tiers, one build promoted by tag.
+- [Gate tiers](https://docs.evocaslab.com/tierline/tiers.html): Which check runs in which tier, and the time budget of each.
+
+## Source
+
+- [Repository](https://github.com/evocaslab/tierline): code, README and changelog

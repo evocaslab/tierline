@@ -133,23 +133,30 @@ pub const RULES: [&str; 8] = [
     "wiring",
 ];
 
-/// Every rule's findings for a checkout, without the rules in `options.skip`.
+/// Every rule's findings for a checkout, without the rules in `options.skip` or `[check] skip` in `dev-flow.toml`.
 pub fn check(checkout: &dyn Checkout, options: &Options) -> Vec<Finding> {
-    let mut findings = run_all(checkout, options);
-    findings.retain(|finding| !options.skip.iter().any(|name| name == finding.rule));
+    let repo = Repo::load(checkout, options);
+    let flow_skip: &[String] = match &repo.flow {
+        Some(Ok(file)) => &file.check.skip,
+        _ => &[],
+    };
+    let mut findings = run_all(&repo, options);
+    findings.retain(|finding| {
+        !options.skip.iter().any(|name| name == finding.rule)
+            && !flow_skip.iter().any(|name| name == finding.rule)
+    });
     findings
 }
 
-fn run_all(checkout: &dyn Checkout, options: &Options) -> Vec<Finding> {
-    let repo = Repo::load(checkout, options);
-    let mut findings = agents::check(&repo);
-    findings.extend(tiers::check(&repo));
-    findings.extend(release::check(&repo));
-    findings.extend(changelog::check(&repo, &options.base));
-    findings.extend(diagram::check(&repo));
-    findings.extend(ci::check(&repo, options.required.as_deref()));
-    findings.extend(vendored::check(&repo));
-    findings.extend(wiring::check(&repo));
+fn run_all(repo: &Repo<'_>, options: &Options) -> Vec<Finding> {
+    let mut findings = agents::check(repo);
+    findings.extend(tiers::check(repo));
+    findings.extend(release::check(repo));
+    findings.extend(changelog::check(repo, &options.base));
+    findings.extend(diagram::check(repo));
+    findings.extend(ci::check(repo, options.required.as_deref()));
+    findings.extend(vendored::check(repo));
+    findings.extend(wiring::check(repo));
     findings
 }
 

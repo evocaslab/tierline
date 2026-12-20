@@ -1,7 +1,7 @@
 //! `run`: execute the plan of a tier's gate, one call of the hook runner for each hook, and record what each did.
 //! With shards, the calls of each shard run one after another and the shards side by side.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::num::{NonZeroU32, NonZeroUsize};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -20,6 +20,7 @@ use tierline_core::shard::times_from_records;
 
 use crate::checkout::Disk;
 use crate::commands::{Failure, SCHEMA_VERSION, flow_of, limit_of};
+use crate::fix;
 use crate::ledger;
 use crate::limited::{self, Caller, Interrupts};
 use crate::locks::{Holder, Locks};
@@ -68,6 +69,10 @@ pub(crate) struct RunArgs {
     /// Run every hook even after one failed.
     #[arg(long)]
     keep_going: bool,
+    /// A hook that fails and rewrote files runs once more, and passes if it then passes and changes nothing. The
+    /// changed paths are listed. Hooks run one after another, so no shards.
+    #[arg(long, conflicts_with_all = ["shards", "budget"])]
+    fix: bool,
     /// Print the plan as one JSON object and run nothing.
     #[arg(long)]
     dry_run: bool,
@@ -120,6 +125,9 @@ struct Summary<'a> {
     hooks: &'a [HookRun],
     deferred: Option<&'a [String]>,
     recorded: bool,
+    /// With --fix: the paths the hooks rewrote.
+    #[serde(skip_serializing_if = "<[String]>::is_empty")]
+    fixed: &'a [String],
 }
 
 /// What the steps did.
@@ -127,6 +135,7 @@ struct Summary<'a> {
 struct Ran {
     hooks: Vec<HookRun>,
     failed: Vec<String>,
+    fixed: BTreeSet<String>,
     stopped: bool,
     count: u64,
     /// The seconds spent waiting for a lock.
@@ -145,6 +154,7 @@ fn limit_for(tier: &str, dir: &Path) -> Result<(f64, bool), Failure> {
 /// What every shard of a run shares.
 struct Gate<'a> {
     args: &'a RunArgs,
+    disk: &'a Disk,
     interrupts: &'a Interrupts,
     limit: f64,
     load_fair: bool,
@@ -185,6 +195,117 @@ fn interrupted() -> Failure {
     }
 }
 
+/// One call of a step's command.
+fn call_once(
+    gate: &Gate<'_>,
+    shard: usize,
+    step: &Step,
+    spent: f64,
+    waits: &Waits,
+) -> Result<limited::Done, Failure> {
+    let caller = Caller {
+        spent: (spent > 0.0).then_some(spent),
+        cancel: Some(Arc::clone(&gate.cancel)),
+        capture: gate
+            .logs
+            .as_deref()
+            .map(|logs| capture_of(logs, shard, step)),
+        ..Caller::default()
+    };
+    // removed for a whole hook: an inherited value must not narrow a run recorded as whole
+    let packages = (!step.packages.is_empty()).then(|| step.packages.join(" "));
+    let done = limited::run(
+        &step.command,
+        &gate.args.tier,
+        gate.limit,
+        &caller,
+        gate.load_fair,
+        waits,
+        &[(PACKAGES_VARIABLE, packages)],
+    )?;
+    if gate.interrupts.caught() {
+        gate.cancel.store(true, Ordering::SeqCst);
+        return Err(interrupted());
+    }
+    Ok(done)
+}
+
+/// Run a step. With --fix, a command that failed and rewrote files runs once more, and what it rewrote goes to
+/// `fixed`.
+fn call_hook(
+    gate: &Gate<'_>,
+    shard: usize,
+    step: &Step,
+    spent: f64,
+    waits: &Waits,
+    fixed: &mut BTreeSet<String>,
+) -> Result<(limited::Done, bool), Failure> {
+    if !gate.args.fix {
+        return Ok((call_once(gate, shard, step, spent, waits)?, false));
+    }
+    let before = fix::snapshot(gate.disk)?;
+    let first = call_once(gate, shard, step, spent, waits)?;
+    let after = fix::snapshot(gate.disk)?;
+    let changed = fix::changed(gate.disk, &before, &after)?;
+    let again = !changed.is_empty() && first.code != 0 && first.end == limited::End::Own;
+    let rewrote = !changed.is_empty();
+    fixed.extend(changed);
+    if !again {
+        return Ok((first, rewrote));
+    }
+    let mut done = call_once(gate, shard, step, spent + first.counted, waits)?;
+    done.wall += first.wall;
+    done.counted += first.counted;
+    let changed = fix::changed(gate.disk, &after, &fix::snapshot(gate.disk)?)?;
+    if done.code == 0 && !changed.is_empty() {
+        // a fixer that never settles
+        done.code = 1;
+    }
+    fixed.extend(changed);
+    Ok((done, rewrote))
+}
+
+/// The steps that ran before the last rewrite saw older files: run each again. It has to pass and change nothing.
+fn recheck(
+    gate: &Gate<'_>,
+    steps: &[Step],
+    mut spent: f64,
+    waits: &Waits,
+    ran: &mut Ran,
+) -> Result<(), Failure> {
+    for step in steps {
+        let name = step.hook.clone().unwrap_or_else(|| step.stage.clone());
+        let holder = Holder {
+            tier: &gate.args.tier,
+            hook: step.hook.as_deref(),
+        };
+        let Some(_held) = gate
+            .locks
+            .hold(&holder, &gate.checkout, || gate.interrupts.caught())?
+        else {
+            return Err(interrupted());
+        };
+        let before = fix::snapshot(gate.disk)?;
+        let done = call_once(gate, 0, step, spent, waits)?;
+        spent += done.counted;
+        let changed = fix::changed(gate.disk, &before, &fix::snapshot(gate.disk)?)?;
+        if done.code != 0 || !changed.is_empty() {
+            ran.fixed.extend(changed);
+            ran.stopped = done.end == limited::End::Limit;
+            if let Some(hook) = ran
+                .hooks
+                .iter_mut()
+                .find(|hook| Some(&hook.id) == step.hook.as_ref())
+            {
+                hook.result = HookResult::Fail;
+            }
+            ran.failed.push(name);
+            break;
+        }
+    }
+    Ok(())
+}
+
 /// Run the steps of one shard in order until one fails (not with `keep_going`), another shard did, or the
 /// run is over twice its limit.
 fn execute(gate: &Gate<'_>, shard: usize, steps: &[Step]) -> Result<Ran, Failure> {
@@ -192,7 +313,9 @@ fn execute(gate: &Gate<'_>, shard: usize, steps: &[Step]) -> Result<Ran, Failure
     let waits = Waits::default();
     let mut spent = 0.0;
     let mut ran = Ran::default();
-    for step in steps {
+    // the steps before the last one that rewrote files
+    let mut stale = 0;
+    for (at, step) in steps.iter().enumerate() {
         let name = step.hook.clone().unwrap_or_else(|| step.stage.clone());
         let mut result = HookResult::Skipped;
         let mut seconds = None;
@@ -213,29 +336,9 @@ fn execute(gate: &Gate<'_>, shard: usize, steps: &[Step]) -> Result<Ran, Failure
         }
         if let Some(held) = held {
             ran.waited_s += held.waited_s;
-            let caller = Caller {
-                spent: (spent > 0.0).then_some(spent),
-                cancel: Some(Arc::clone(&gate.cancel)),
-                capture: gate
-                    .logs
-                    .as_deref()
-                    .map(|logs| capture_of(logs, shard, step)),
-                ..Caller::default()
-            };
-            // removed for a whole hook: an inherited value must not narrow a run recorded as whole
-            let packages = (!step.packages.is_empty()).then(|| step.packages.join(" "));
-            let done = limited::run(
-                &step.command,
-                &args.tier,
-                gate.limit,
-                &caller,
-                gate.load_fair,
-                &waits,
-                &[(PACKAGES_VARIABLE, packages)],
-            )?;
-            if gate.interrupts.caught() {
-                gate.cancel.store(true, Ordering::SeqCst);
-                return Err(interrupted());
+            let (done, rewrote) = call_hook(gate, shard, step, spent, &waits, &mut ran.fixed)?;
+            if rewrote {
+                stale = at;
             }
             if done.code == 127 {
                 gate.cancel.store(true, Ordering::SeqCst);
@@ -277,6 +380,15 @@ fn execute(gate: &Gate<'_>, shard: usize, steps: &[Step]) -> Result<Ran, Failure
             });
         }
     }
+    if ran.failed.is_empty() && !ran.stopped {
+        recheck(
+            gate,
+            steps.get(..stale).unwrap_or_default(),
+            spent,
+            &waits,
+            &mut ran,
+        )?;
+    }
     Ok(ran)
 }
 
@@ -303,6 +415,7 @@ fn execute_all(
     let interrupts = Interrupts::watch()?;
     let gate = Gate {
         args,
+        disk,
         interrupts: &interrupts,
         limit,
         load_fair,
@@ -337,6 +450,7 @@ fn execute_all(
         let ran = ran?;
         all.hooks.extend(ran.hooks);
         all.failed.extend(ran.failed);
+        all.fixed.extend(ran.fixed);
         all.stopped |= ran.stopped;
         all.count += ran.count;
         // the shards wait side by side
@@ -497,13 +611,15 @@ fn carried(disk: &Disk, args: &RunArgs, before: &Before) -> Result<bool, Failure
                 hooks: &[],
                 deferred: Some(&[]),
                 recorded: false,
+                fixed: &[],
             },
         );
     }
     Ok(true)
 }
 
-/// Record the run, when it is about the commit: the tree the hooks read has to be the committed one.
+/// Record the run, when it is about the commit: the tree the hooks read has to be the committed one. After
+/// --fix changed files, only a pass is recorded, for the tree with the changes: committing them gives that tree.
 fn keep(
     disk: &Disk,
     args: &RunArgs,
@@ -513,11 +629,19 @@ fn keep(
     run_s: f64,
 ) -> Result<bool, Failure> {
     let passed = ran.failed.is_empty() && !ran.stopped;
+    let fixed_tree = (!ran.fixed.is_empty() && passed)
+        .then(|| fix::snapshot(disk))
+        .transpose()?;
     let about_commit = before.clean
         && before.commit == ledger::object(disk, "HEAD", "commit").ok()
-        && (!passed || ledger::clean(disk)?);
+        && match (&fixed_tree, passed) {
+            (Some(_), _) => true,
+            (None, true) => ledger::clean(disk)?,
+            (None, false) => ran.fixed.is_empty(),
+        };
+    let tree = fixed_tree.as_ref().or(before.tree.as_ref());
     let (Some(commit), Some(tree), Some(deferred), true) =
-        (&before.commit, &before.tree, deferred, about_commit)
+        (&before.commit, tree, deferred, about_commit)
     else {
         output::error(
             "note: not recorded: the work tree has changes, HEAD moved or the hooks cannot be named",
@@ -612,6 +736,13 @@ pub(crate) fn run(args: &RunArgs) -> Result<ExitCode, Failure> {
         ran.count,
         plan.steps.len()
     )));
+    let fixed: Vec<String> = ran.fixed.iter().cloned().collect();
+    if !fixed.is_empty() {
+        output::line(&tierline_core::text::printable(&format!(
+            "fixed: {}",
+            fixed.join(", ")
+        )));
+    }
     if let Some(path) = &args.result {
         summary_file(
             path,
@@ -623,6 +754,7 @@ pub(crate) fn run(args: &RunArgs) -> Result<ExitCode, Failure> {
                 hooks: &ran.hooks,
                 deferred: plan.deferred.as_deref(),
                 recorded,
+                fixed: &fixed,
             },
         );
     }

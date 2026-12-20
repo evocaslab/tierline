@@ -83,6 +83,17 @@ gate `q-check` and a `release` recipe, `.github/workflows/dev-flow.yml`, `docs/d
 version of the binary that wrote them, so that version has to be on PyPI for them to install. The deployed kinds
 (`web-app`, `bot`, `client-app`, `static-site`) need a smoke recipe and a `deploy-*` tag, and are set up by hand.
 
+### Without the house rules
+
+`tierline init --profile standard` writes a smaller setup: a short `AGENTS.md`, `dev-flow.toml`, the hook, the
+`justfile` and the workflow, with no `docs/dev-flow.md` and no model. The default, `evocaslab`, writes the full set.
+A repository can also turn rules off itself, in `dev-flow.toml` (`--skip` adds to the list):
+
+```toml
+[check]
+skip = ["agents", "diagram"]
+```
+
 ## Use
 
 ```bash
@@ -95,6 +106,7 @@ tierline check --format ommascore      # one check-result/1 record per rule, for
 tierline select --base origin/main     # the hooks the changes need, and the commands that run them (JSON)
 tierline shard --times times.jsonl --budget 420 --cores 16   # split the hooks into shards by their measured time
 tierline run --tier landing                            # run the gate hook by hook, record the result
+tierline run --tier push --fix                         # a fixer's changes are no failure; lists the changed files
 tierline record add --tier landing --result pass       # a tier record as a git note on HEAD
 tierline record check HEAD --tier landing              # exit 0 when the records prove a pass of the tree
 tierline record merge refs/notes/remotes/origin/tierline   # join the fetched records with the local ones
@@ -118,7 +130,7 @@ tierline agent-help                    # one page for agents: commands, exit cod
 | `tiers` | each tier names a recipe, hook or workflow that exists; no e2e run (`e2e`, `playwright test`, a `playwright-hook.sh`-style script) is in the landing tier unless the hook selects its files |
 | `release` | a shipping repo has its release recipe and tag; a deployed one a smoke recipe too |
 | `changelog` | a changelog rule, and with `--base` an entry for a user-visible change |
-| `diagram` | the dev-flow model exists, is current (by commit dates, pin-only commits aside, or by the hook of `[diagram] current-by`) and passes `atlas check` (unknown without the binary) |
+| `diagram` | the dev-flow model exists, is current (by commit dates, commits that only move pins or leave the workflow structure alone aside, or by the hook of `[diagram] current-by`) and passes `atlas check` (unknown without the binary) |
 | `ci` | the workflows exist and the required checks are jobs of the landing tier |
 | `no-vendored` | no copied check script, and no script or config whose header comment says it is a copy |
 | `wiring` | the hook that runs the check exists, can fail (no `--warn`) and pins the `tool` version of `dev-flow.toml`, and a CI job runs it (no `SKIP`), or a CI job or a landing recipe calls `tierline run --tier landing` |

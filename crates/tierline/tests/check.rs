@@ -258,7 +258,7 @@ fn the_model_exists_passes_and_is_current() {
     repo.atlas(1);
     repo.fails_with("dev-flow diagram: `atlas check docs/architecture/dev-flow` fails");
     repo.atlas(0);
-    repo.replace(CI_PATH, "name: ci", "name: ci # changed");
+    repo.replace(CI_PATH, "    steps:\n", "    steps:\n      - run: echo\n");
     repo.commit("ci", LATER);
     repo.fails_with(
         "dev-flow diagram: docs/architecture/dev-flow is older than .github/workflows \
@@ -357,11 +357,19 @@ fn a_flow_change_beside_a_pin_change_still_fails() {
 #[test]
 fn a_pin_commit_does_not_hide_an_earlier_flow_change() {
     let repo = pinned();
-    repo.replace(CI_PATH, "name: ci", "name: ci2");
+    repo.replace(CI_PATH, "    steps:\n", "    steps:\n      - run: echo\n");
     repo.commit("flow", "2030-01-03T00:00:00Z");
     repo.replace(CI_PATH, SHA_A, SHA_B);
     repo.commit("bump", LATER);
     repo.fails_with("is older than .github/workflows (changed 2030-01-03 00:00 UTC)");
+}
+
+#[test]
+fn a_rename_or_a_comment_leaves_the_model_current() {
+    let repo = pinned();
+    repo.replace(CI_PATH, "name: ci", "name: ci2 # renamed");
+    repo.commit("rename", LATER);
+    repo.passes();
 }
 
 #[test]
@@ -375,7 +383,7 @@ fn a_new_workflow_is_a_flow_change() {
 #[test]
 fn a_staged_model_change_satisfies_the_age_rule() {
     let repo = pinned();
-    repo.replace(CI_PATH, "name: ci", "name: ci2");
+    repo.replace(CI_PATH, "    steps:\n", "    steps:\n      - run: echo\n");
     repo.commit("flow", LATER);
     repo.write(MODEL_PATH, "atlas: 0\n# new\n");
     repo.fails_with("is older than");
@@ -386,7 +394,7 @@ fn a_staged_model_change_satisfies_the_age_rule() {
 #[test]
 fn the_index_of_the_running_commit_is_read() {
     let repo = pinned();
-    repo.replace(CI_PATH, "name: ci", "name: ci2");
+    repo.replace(CI_PATH, "    steps:\n", "    steps:\n      - run: echo\n");
     repo.commit("flow", LATER);
     repo.write(MODEL_PATH, "atlas: 0\n# new\n");
     // `git commit -a` hands its hooks a temporary index in GIT_INDEX_FILE

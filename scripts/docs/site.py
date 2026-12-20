@@ -1,11 +1,11 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.14"
-# dependencies = ["markdown-it-py>=4", "typer>=0.15"]
+# dependencies = ["markdown-it-py>=4", "pygments>=2.19", "typer>=0.15"]
 # ///
 """Build the docs site of docs/site/ from docs/site-src/, the README and the method documents.
 
-Usage: scripts/docs/site.py build      write the pages of docs/site/
+Usage: scripts/docs/site.py build      write the pages of docs/site/, its 404 page, llms.txt and sitemap.xml
        scripts/docs/site.py check      exit 1 when a page or a diagram is not what `build` and `diagrams` would write
        scripts/docs/site.py diagrams   render the Atlas diagrams (needs evocaslab-atlas; ATLAS_BIN names it)
 
@@ -19,15 +19,20 @@ import os
 import re
 import shutil
 import subprocess
-from collections.abc import Sequence
+from collections.abc import MutableMapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Final
+from urllib.parse import urlsplit
 
 import typer
 from markdown_it import MarkdownIt
 from markdown_it.renderer import RendererHTML
 from markdown_it.token import Token
+from markdown_it.utils import OptionsDict
+from pygments import highlight
+from pygments.formatters import HtmlFormatter
+from pygments.lexers import find_lexer_class_by_name
 
 ROOT: Final = Path(__file__).resolve().parents[2]
 SITE: Final = ROOT / "docs/site"
@@ -35,6 +40,8 @@ SOURCES: Final = ROOT / "docs/site-src"
 LOCK: Final = SOURCES / "diagrams.lock.json"
 REPOSITORY: Final = "https://github.com/evocaslab/tierline"
 PUBLISHED: Final = "https://docs.evocaslab.com/tierline/"
+TAGLINE: Final = "Every gate tier wired, timed and checked."
+NOT_FOUND: Final = "docs/site-src/404.html"
 CSP: Final = (
     "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'"
 )
@@ -251,11 +258,58 @@ def decorate(tokens: list[Token], source: str) -> None:
                 child.attrSet("href", link(str(child.attrGet("href")), source))
 
 
+# A fence's word, the label of its block and the Pygments lexer; an unlisted one is plain text.
+LANGUAGES: Final = {
+    "bash": ("Shell", "bash"),
+    "json": ("JSON", "json"),
+    "toml": ("TOML", "toml"),
+    "yaml": ("YAML", "yaml"),
+}
+# Stands for a block's id until the page is whole; Markdown input cannot hold this character.
+CODE_ID: Final = "\0"
+
+
+def code_block(code: str, language: str) -> str:
+    """The shared code block of evocaslab/ui (code.css): language, `<ui-copy>`, coloured text; `numbered` ids it."""
+    label, lexer = LANGUAGES.get(language, ("Text", "text"))
+    formatter: HtmlFormatter[str] = HtmlFormatter(nowrap=True)
+    coloured = highlight(code.rstrip("\n"), find_lexer_class_by_name(lexer)(), formatter).rstrip("\n")
+    return (
+        f'<div class="code"><div class="code-bar"><span>{label}</span>'
+        f'<ui-copy data-target="#{CODE_ID}"><button type="button" aria-label="Copy the {label} code">'
+        '<span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span>'
+        '<span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div>'
+        f'<pre tabindex="0"><code id="{CODE_ID}">{coloured}</code></pre></div>\n'
+    )
+
+
+def fence(
+    _renderer: RendererHTML,
+    tokens: Sequence[Token],
+    position: int,
+    _options: OptionsDict,
+    _env: MutableMapping[str, object],
+) -> str:
+    token = tokens[position]
+    return code_block(token.content, token.info.strip().partition(" ")[0])
+
+
+def numbered(html: str) -> str:
+    """Give each block of a page its id: the copy element's target and the code it names."""
+    first, *rest = html.split(CODE_ID)
+    return first + "".join(f"code-{position // 2 + 1}{part}" for position, part in enumerate(rest))
+
+
 def markdown(text: str, source: str) -> str:
     parser = MarkdownIt("commonmark", {"html": False}).enable("table")
+    parser.add_render_rule("fence", fence)
     tokens = parser.parse(text)
     decorate(tokens, source)
-    html = RendererHTML().render(tokens, parser.options, {})
+    renderer = parser.renderer
+    if not isinstance(renderer, RendererHTML):
+        message = "the Markdown parser has no HTML renderer"
+        raise typer.BadParameter(message)
+    html = renderer.render(tokens, parser.options, {})
     # A wide table or code block scrolls by itself and takes the keyboard focus, so it can be scrolled without a mouse.
     html = html.replace("<table>", '<div class="scroll" tabindex="0" role="group" aria-label="Table"><table>')
     html = html.replace("</table>", "</table></div>")
@@ -297,48 +351,60 @@ def sprite() -> str:
     return f'<svg class="sprite" aria-hidden="true" focusable="false">{symbols}</svg>'
 
 
-def menu(current: Page) -> str:
+def menu(current: Page | None, base: str) -> str:
     items = list[str]()
     for page in PAGES:
         here = ' aria-current="page"' if page == current else ""
-        items.append(f'        <li><a href="{page.file}"{here}>{icon(page.icon)}{page.menu}</a></li>')
+        items.append(f'        <li><a href="{base}{page.file}"{here}>{icon(page.icon)}{page.menu}</a></li>')
     items.append(f'        <li><a href="{REPOSITORY}">{icon("code")}Source</a></li>')
     return "\n".join(items)
 
 
-def render(page: Page) -> str:
-    script = f'\n    <script type="module" src="{page.script}"></script>' if page.script else ""
-    canonical = PUBLISHED if page.file == "index.html" else f"{PUBLISHED}{page.file}"
-    content = body(page).rstrip()
+@dataclass(frozen=True)
+class Frame:
+    """What differs between two pages around their menu, header and footer."""
+
+    source: str
+    head: str
+    content: str
+    current: Page | None = None
+    # What goes before every address of the site's own files; empty for a page at the site's root.
+    base: str = ""
+
+
+def frame(parts: Frame) -> str:
+    base = parts.base
     return f"""<!doctype html>
-<!-- Written by scripts/docs/site.py from {page.source}; change that file and run `just docs-site`. -->
+<!-- Written by scripts/docs/site.py from {parts.source}; change that file and run `just docs-site`. -->
 <html lang="en">
   <head>
     <meta charset="utf-8">
     <meta http-equiv="Content-Security-Policy"
       content="{CSP}">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="{page.description}">
-    <link rel="canonical" href="{canonical}">
-    <link rel="icon" href="favicon.svg" type="image/svg+xml">
-    <link rel="stylesheet" href="style.css">
-    <title>{page.title}</title>{script}
+{parts.head}
+    <link rel="icon" href="{base}favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="{base}layout.css">
+    <link rel="stylesheet" href="{base}ui.css">
+    <link rel="stylesheet" href="{base}code.css">
+    <link rel="stylesheet" href="{base}style.css">
+    <script defer src="{base}ui.js"></script>
   </head>
   <body>
     <a class="skip" href="#main">Skip to the content</a>
     {sprite()}
     <header>
-      <img src="logo.svg" alt="" width="56" height="56">
-      <p class="brand"><a href="index.html">tierline</a> <span>Every gate tier wired, timed and checked.</span></p>
+      <img src="{base}logo.svg" alt="" width="56" height="56">
+      <p class="brand"><a href="{base}index.html">tierline</a> <span>{TAGLINE}</span></p>
       <nav aria-label="Site">
         <ul>
-{menu(page)}
+{menu(parts.current, base)}
         </ul>
       </nav>
     </header>
     <div class="page">
-{contents(content)}    <main id="main" tabindex="-1">
-{content}
+{contents(parts.content)}    <main id="main" tabindex="-1">
+{parts.content}
     </main>
     </div>
     <footer>
@@ -349,6 +415,49 @@ def render(page: Page) -> str:
 """
 
 
+def address(page: Page) -> str:
+    """The canonical address of a page."""
+    return PUBLISHED if page.file == "index.html" else f"{PUBLISHED}{page.file}"
+
+
+def render(page: Page) -> str:
+    script = f'\n    <script type="module" src="{page.script}"></script>' if page.script else ""
+    head = (
+        f'    <meta name="description" content="{page.description}">\n'
+        f'    <link rel="canonical" href="{address(page)}">\n'
+        f"    <title>{page.title}</title>{script}"
+    )
+    return frame(Frame(page.source, head, numbered(body(page)).rstrip(), current=page))
+
+
+def not_found() -> str:
+    """The 404 page. It is served at any missing address, however deep, so its own addresses start at the root."""
+    head = (
+        '    <meta name="description" content="There is no page at this address of the tierline docs.">\n'
+        '    <meta name="robots" content="noindex">\n'
+        "    <title>tierline: page not found</title>"
+    )
+    content = (ROOT / NOT_FOUND).read_text(encoding="utf-8").rstrip()
+    return frame(Frame(NOT_FOUND, head, content, base=urlsplit(PUBLISHED).path))
+
+
+def llms() -> str:
+    """The site for a language model, as https://llmstxt.org/ lays it out."""
+    pages = "\n".join(f"- [{page.menu}]({address(page)}): {page.description}" for page in PAGES)
+    return (
+        f"# tierline\n\n> {TAGLINE} {PAGES[0].description}\n\n## Docs\n\n{pages}\n\n"
+        f"## Source\n\n- [Repository]({REPOSITORY}): code, README and changelog\n"
+    )
+
+
+def sitemap() -> str:
+    urls = "\n".join(f"  <url><loc>{address(page)}</loc></url>" for page in PAGES)
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{urls}\n</urlset>\n'
+    )
+
+
 def tidy(text: str) -> str:
     """What the whitespace hooks accept, so a generated file stays as written."""
     return "\n".join(line.rstrip() for line in text.rstrip().splitlines()) + "\n"
@@ -356,6 +465,9 @@ def tidy(text: str) -> str:
 
 def outputs() -> dict[Path, str]:
     files = {SITE / page.file: tidy(render(page)) for page in PAGES}
+    files[SITE / "404.html"] = tidy(not_found())
+    files[SITE / "llms.txt"] = tidy(llms())
+    files[SITE / "sitemap.xml"] = tidy(sitemap())
     files[SITE / "favicon.svg"] = tidy((ROOT / "brand/favicon.svg").read_text(encoding="utf-8"))
     return files
 
@@ -395,7 +507,7 @@ def check() -> None:
         for path, text in outputs().items()
         if not path.is_file() or path.read_text(encoding="utf-8") != text
     ]
-    known = {page.file for page in PAGES}
+    known = {path.name for path in outputs()}
     stale += [f"docs/site/{path.name} (no page writes it)" for path in SITE.glob("*.html") if path.name not in known]
     for path in stale:
         typer.echo(f"stale: {path}: run `just docs-site`")

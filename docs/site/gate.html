@@ -8,9 +8,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="Run only the hooks a change needs, fail-first, side by side and in shards.">
     <link rel="canonical" href="https://docs.evocaslab.com/tierline/gate.html">
-    <link rel="icon" href="favicon.svg" type="image/svg+xml">
-    <link rel="stylesheet" href="style.css">
     <title>tierline: running the gate</title>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="layout.css">
+    <link rel="stylesheet" href="ui.css">
+    <link rel="stylesheet" href="code.css">
+    <link rel="stylesheet" href="style.css">
+    <script defer src="ui.js"></script>
   </head>
   <body>
     <a class="skip" href="#main">Skip to the content</a>
@@ -37,6 +41,7 @@
       <ul>
         <li class="level-2"><a href="#run-only-the-hooks-a-change-needs">Run only the hooks a change needs</a></li>
         <li class="level-3"><a href="#from-shadow-to-enforce">From shadow to enforce</a></li>
+        <li class="level-2"><a href="#gate-scopes-by-path">Gate scopes by path</a></li>
         <li class="level-2"><a href="#run-the-gate">Run the gate</a></li>
         <li class="level-2"><a href="#fail-first-order">Fail-first order</a></li>
         <li class="level-2"><a href="#hooks-that-must-not-run-side-by-side">Hooks that must not run side by side</a></li>
@@ -50,11 +55,9 @@
 <p><code>tierline select [DIR] --base REF</code> reads <code>.pre-commit-config.yaml</code> and the changes since <code>merge-base(REF, HEAD)</code>, work
 not yet committed included, and prints which hooks they concern. It runs none of them. <code>DIR</code> is the root of the
 checkout.</p>
-<pre tabindex="0"><code class="language-bash">tierline select --base origin/main                        # stages pre-commit and pre-push, commands for prek
-tierline select --base origin/main --stage pre-commit --runner pre-commit   # one call per hook id
-</code></pre>
-<pre tabindex="0"><code class="language-json">{&quot;schema_version&quot;:1,&quot;base&quot;:&quot;&lt;sha&gt;&quot;,&quot;head&quot;:&quot;&lt;sha&gt;&quot;,&quot;mode&quot;:&quot;selective&quot;,&quot;reason&quot;:null,&quot;selected&quot;:[{&quot;id&quot;:&quot;ruff&quot;,&quot;why&quot;:&quot;files: src/app.py&quot;}],&quot;unknown&quot;:[],&quot;skipped&quot;:[&quot;docs&quot;],&quot;command&quot;:[[&quot;prek&quot;,&quot;run&quot;,&quot;--all-files&quot;,&quot;ruff&quot;]]}
-</code></pre>
+<div class="code"><div class="code-bar"><span>Shell</span><ui-copy data-target="#code-1"><button type="button" aria-label="Copy the Shell code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-1">tierline<span class="w"> </span><span class="k">select</span><span class="w"> </span>--base<span class="w"> </span>origin/main<span class="w">                        </span><span class="c1"># stages pre-commit and pre-push, commands for prek</span>
+tierline<span class="w"> </span><span class="k">select</span><span class="w"> </span>--base<span class="w"> </span>origin/main<span class="w"> </span>--stage<span class="w"> </span>pre-commit<span class="w"> </span>--runner<span class="w"> </span>pre-commit<span class="w">   </span><span class="c1"># one call per hook id</span></code></pre></div>
+<div class="code"><div class="code-bar"><span>JSON</span><ui-copy data-target="#code-2"><button type="button" aria-label="Copy the JSON code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-2"><span class="p">{</span><span class="nt">"schema_version"</span><span class="p">:</span><span class="mi">1</span><span class="p">,</span><span class="nt">"base"</span><span class="p">:</span><span class="s2">"&lt;sha&gt;"</span><span class="p">,</span><span class="nt">"head"</span><span class="p">:</span><span class="s2">"&lt;sha&gt;"</span><span class="p">,</span><span class="nt">"mode"</span><span class="p">:</span><span class="s2">"selective"</span><span class="p">,</span><span class="nt">"reason"</span><span class="p">:</span><span class="kc">null</span><span class="p">,</span><span class="nt">"selected"</span><span class="p">:[{</span><span class="nt">"id"</span><span class="p">:</span><span class="s2">"ruff"</span><span class="p">,</span><span class="nt">"why"</span><span class="p">:</span><span class="s2">"files: src/app.py"</span><span class="p">}],</span><span class="nt">"unknown"</span><span class="p">:[],</span><span class="nt">"skipped"</span><span class="p">:[</span><span class="s2">"docs"</span><span class="p">],</span><span class="nt">"command"</span><span class="p">:[[</span><span class="s2">"prek"</span><span class="p">,</span><span class="s2">"run"</span><span class="p">,</span><span class="s2">"--all-files"</span><span class="p">,</span><span class="s2">"ruff"</span><span class="p">]]}</span></code></pre></div>
 <p>Run every argument vector of <code>command</code> in order; each must pass, and an empty list means nothing has to run. The named
 hooks run on all files: the selection picks hooks, not files. <code>--stage</code> (repeatable) is <code>pre-commit</code>, <code>manual</code> or
 <code>pre-push</code>. A deleted file and both names of a rename count as touched. A hook is selected when:</p>
@@ -67,19 +70,17 @@ hooks run on all files: the selection picks hooks, not files. <code>--stage</cod
 under <code>unknown</code> and runs too. <code>mode</code> is <code>full</code>, with a <code>reason</code>, and every hook runs when there is no merge base, the
 config cannot be read, is <code>prek.toml</code>, is nested or has a <code>repo: meta</code> hook, a submodule changed, or a changed path is
 a hook config, <code>dev-flow.toml</code>, <code>.gitmodules</code>, a lockfile or matches <code>[select] full-on</code>:</p>
-<pre tabindex="0"><code class="language-toml">[select]
-full-on = [&quot;^codegen/&quot;, &quot;^tests/fixtures/&quot;]   # regular expressions, added to the built-in ones
-</code></pre>
+<div class="code"><div class="code-bar"><span>TOML</span><ui-copy data-target="#code-3"><button type="button" aria-label="Copy the TOML code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-3"><span class="k">[select]</span>
+<span class="n">full-on</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"^codegen/"</span><span class="p">,</span><span class="w"> </span><span class="s2">"^tests/fixtures/"</span><span class="p">]</span><span class="w">   </span><span class="c1"># regular expressions, added to the built-in ones</span></code></pre></div>
 <p>A regular expression that cannot be read is refused.</p>
 <p>A <strong>zone</strong> says which paths a hook looks at, so a change elsewhere need not run it:</p>
-<pre tabindex="0"><code class="language-toml">[select]
-mode = &quot;shadow&quot;        # the default: report `would_skip`, skip nothing; &quot;enforce&quot; skips
-unmapped = &quot;run&quot;       # the only value: a path no zone names runs every zoned hook
+<div class="code"><div class="code-bar"><span>TOML</span><ui-copy data-target="#code-4"><button type="button" aria-label="Copy the TOML code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-4"><span class="k">[select]</span>
+<span class="n">mode</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"shadow"</span><span class="w">        </span><span class="c1"># the default: report `would_skip`, skip nothing; "enforce" skips</span>
+<span class="n">unmapped</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"run"</span><span class="w">       </span><span class="c1"># the only value: a path no zone names runs every zoned hook</span>
 
-[select.zones.rust]    # the zone name is the hook id, unless `hooks` lists ids
-needs = [&quot;\\.rs$&quot;, &quot;^Cargo\\.&quot;]
-safe = [&quot;^docs/&quot;]
-</code></pre>
+<span class="k">[select.zones.rust]</span><span class="w">    </span><span class="c1"># the zone name is the hook id, unless `hooks` lists ids</span>
+<span class="n">needs</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"</span><span class="se">\\</span><span class="s2">.rs$"</span><span class="p">,</span><span class="w"> </span><span class="s2">"^Cargo</span><span class="se">\\</span><span class="s2">."</span><span class="p">]</span>
+<span class="n">safe</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"^docs/"</span><span class="p">]</span></code></pre></div>
 <p>A zoned hook is skipped only when every changed path is named by some zone (<code>needs</code> or <code>safe</code>) and none matches the
 <code>needs</code> of a zone of that hook. An <code>always_run</code> hook, a symlink and a submodule are never skipped, and a full run
 ignores zones. <code>select --shadow</code> reports only, whatever the file says.</p>
@@ -87,9 +88,8 @@ ignores zones. <code>select --shadow</code> reports only, whatever the file says
 <p>A zone is enforced on evidence. While zones only report, <code>run --base</code> keeps in its record the name of the zone map and
 the hooks the map would have skipped; a caller with its own runner saves the answer of <code>select</code> and gives it to
 <code>record add --selection FILE</code>, with the results in <code>--hooks</code>. Then:</p>
-<pre tabindex="0"><code class="language-bash">tierline shadow                      # one line for the verdict and one per zoned hook; exit 1 until all are ready
-tierline shadow --days 14 --min-trees 20 --since 2026-12-18 --json
-</code></pre>
+<div class="code"><div class="code-bar"><span>Shell</span><ui-copy data-target="#code-5"><button type="button" aria-label="Copy the Shell code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-5">tierline<span class="w"> </span>shadow<span class="w">                      </span><span class="c1"># one line for the verdict and one per zoned hook; exit 1 until all are ready</span>
+tierline<span class="w"> </span>shadow<span class="w"> </span>--days<span class="w"> </span><span class="m">14</span><span class="w"> </span>--min-trees<span class="w"> </span><span class="m">20</span><span class="w"> </span>--since<span class="w"> </span><span class="m">2026</span>-12-18<span class="w"> </span>--json</code></pre></div>
 <p>A hook is ready when no would-be skip of it failed, at least <code>--min-trees</code> distinct trees (10) passed it where the
 map would have skipped it, those runs cover <code>--days</code> days (7), and a <code>[periodic.&lt;name&gt;]</code> tier that blocks a release or
 a deploy covers it. A hook that was narrowed, skipped or not recorded proves nothing. A change of <code>full-on</code> or of a
@@ -97,15 +97,13 @@ zone starts the evidence again; a change of <code>mode</code> does not. <code>ch
 no such periodic tier covers. The verdict is only as good as the records, which are not signed: fetch and merge the
 records of the other machines first.</p>
 <p>A cargo hook can be <strong>narrowed</strong> to the workspace packages a change reaches; off unless its id is listed:</p>
-<pre tabindex="0"><code class="language-toml">[select.narrow]
-cargo = [&quot;cargo-test&quot;]
-</code></pre>
+<div class="code"><div class="code-bar"><span>TOML</span><ui-copy data-target="#code-6"><button type="button" aria-label="Copy the TOML code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-6"><span class="k">[select.narrow]</span>
+<span class="n">cargo</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"cargo-test"</span><span class="p">]</span></code></pre></div>
 <p>The answer of <code>select</code> then has <code>&quot;narrowed&quot;:[{&quot;id&quot;:&quot;cargo-test&quot;,&quot;args&quot;:[&quot;--package&quot;,&quot;app&quot;,&quot;--package&quot;,&quot;core&quot;]}]</code>: the
 changed members and every member that depends on them by <code>path</code>, read from the <code>Cargo.toml</code> files (no
 <code>cargo metadata</code>, no network). <code>tierline run --base</code> gives the hook the <code>args</code> in <code>TIERLINE_PACKAGES</code> (unset for a
 whole run), so its entry has to read it:</p>
-<pre tabindex="0"><code class="language-yaml">entry: sh -c 'cargo test --locked ${TIERLINE_PACKAGES:---workspace}'
-</code></pre>
+<div class="code"><div class="code-bar"><span>YAML</span><ui-copy data-target="#code-7"><button type="button" aria-label="Copy the YAML code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-7"><span class="nt">entry</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">sh -c 'cargo test --locked ${TIERLINE_PACKAGES:---workspace}'</span></code></pre></div>
 <p>A narrowed hook counts as deferred in the record, so its pass is never carried as a full one. <code>command</code> of <code>select</code>
 runs the whole hook. A hook is not listed in <code>narrowed</code>, and stays whole, when a changed path
 is not inside a member (the root <code>Cargo.toml</code> and <code>Cargo.lock</code> included), is a build script or a symlink, or when the
@@ -113,28 +111,37 @@ workspace cannot be read (<code>[patch]</code>, <code>[replace]</code>, <code>**
 left out. A crate that reads another crate's files without depending on it (<code>include_str!</code>) is not seen: keep a full
 run in a periodic tier.</p>
 <p>A <strong>periodic tier</strong> runs on a clock instead of on each change:</p>
-<pre tabindex="0"><code class="language-toml">[periodic.weekly]
-command = &quot;just q-weekly&quot;
-cadence = &quot;weekly&quot;     # merge, daily, weekly or monthly
-max-age = 691200       # seconds
-blocks = &quot;release&quot;     # release, deploy or nothing
-covers = &quot;all&quot;         # or a list of hook ids
-</code></pre>
+<div class="code"><div class="code-bar"><span>TOML</span><ui-copy data-target="#code-8"><button type="button" aria-label="Copy the TOML code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-8"><span class="k">[periodic.weekly]</span>
+<span class="n">command</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"just q-weekly"</span>
+<span class="n">cadence</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"weekly"</span><span class="w">     </span><span class="c1"># merge, daily, weekly or monthly</span>
+<span class="n">max-age</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">691200</span><span class="w">       </span><span class="c1"># seconds</span>
+<span class="n">blocks</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"release"</span><span class="w">     </span><span class="c1"># release, deploy or nothing</span>
+<span class="n">covers</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"all"</span><span class="w">         </span><span class="c1"># or a list of hook ids</span></code></pre></div>
 <p><code>record add --tier weekly</code> records its runs, and <code>proof --records</code> fails when a tier that blocks something has no pass
 on the default branch within <code>max-age</code>, or its newest record there is a failure.</p>
 <p>Version 0.3.3 and older refuse a <code>dev-flow.toml</code> with <code>[select]</code>; 0.4.0 takes only <code>full-on</code> (<code>narrow</code> and zones need 0.5.0 or newer). The manifest of a remote hook is not read (no
 network): set <code>stages</code> in the config for a hook that does not belong to every stage. A hook that reads files outside
 its <code>files</code> needs a <code>full-on</code> entry or a wider pattern, and a periodic full run catches what slips through.</p>
+<h2 id="gate-scopes-by-path"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-page"/></svg>Gate scopes by path</h2>
+<p><code>tierline plan [DIR] --base REF [--json]</code> reads the files committed since the merge base and names the gate they need.
+It runs nothing.</p>
+<div class="code"><div class="code-bar"><span>TOML</span><ui-copy data-target="#code-9"><button type="button" aria-label="Copy the TOML code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-9"><span class="k">[[gate.scopes]]</span><span class="w">        </span><span class="c1"># narrowest first: the first scope that matches a path takes it</span>
+<span class="n">name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"docs"</span>
+<span class="n">paths</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"README.md"</span><span class="p">,</span><span class="w"> </span><span class="s2">"docs/**"</span><span class="p">]</span>
+<span class="n">command</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"just q-docs"</span></code></pre></div>
+<p>The plan is the full gate (<code>[tiers] T2</code>) when no scope is declared, when any path matches none, and for lockfiles,
+workflows, hook configs, <code>dev-flow.toml</code>, <code>.cargo/</code> and the root build and lint files, whatever the globs say. It is
+an error when the full gate is needed and <code>T2</code> names no command. Uncommitted changes are not read. An empty diff has
+no command.</p>
 <h2 id="run-the-gate"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-page"/></svg>Run the gate</h2>
 <p><code>tierline run [DIR] --tier T</code> runs the hooks of the <code>pre-commit</code> and <code>pre-push</code> stages (<code>--stage</code> picks others),
 one <code>prek run --all-files &lt;id&gt;</code> call each, fail-first, and records what each did on <code>HEAD</code>.</p>
-<pre tabindex="0"><code class="language-bash">tierline run --tier landing                        # every hook; stop at the first red
-tierline run --tier push --base origin/main        # only what `select` names; the rest is recorded as deferred
-tierline run --tier nightly --keep-going --result run.json   # every failure listed
-tierline run --tier landing --dry-run              # the plan as JSON, nothing runs
-tierline run --tier landing --shards 3             # three shards side by side
-tierline run --tier landing --budget 420           # the fewest shards that fit in 420 s
-</code></pre>
+<div class="code"><div class="code-bar"><span>Shell</span><ui-copy data-target="#code-10"><button type="button" aria-label="Copy the Shell code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-10">tierline<span class="w"> </span>run<span class="w"> </span>--tier<span class="w"> </span>landing<span class="w">                        </span><span class="c1"># every hook; stop at the first red</span>
+tierline<span class="w"> </span>run<span class="w"> </span>--tier<span class="w"> </span>push<span class="w"> </span>--base<span class="w"> </span>origin/main<span class="w">        </span><span class="c1"># only what `select` names; the rest is recorded as deferred</span>
+tierline<span class="w"> </span>run<span class="w"> </span>--tier<span class="w"> </span>nightly<span class="w"> </span>--keep-going<span class="w"> </span>--result<span class="w"> </span>run.json<span class="w">   </span><span class="c1"># every failure listed</span>
+tierline<span class="w"> </span>run<span class="w"> </span>--tier<span class="w"> </span>landing<span class="w"> </span>--dry-run<span class="w">              </span><span class="c1"># the plan as JSON, nothing runs</span>
+tierline<span class="w"> </span>run<span class="w"> </span>--tier<span class="w"> </span>landing<span class="w"> </span>--shards<span class="w"> </span><span class="m">3</span><span class="w">             </span><span class="c1"># three shards side by side</span>
+tierline<span class="w"> </span>run<span class="w"> </span>--tier<span class="w"> </span>landing<span class="w"> </span>--budget<span class="w"> </span><span class="m">420</span><span class="w">           </span><span class="c1"># the fewest shards that fit in 420 s</span></code></pre></div>
 <ul>
 <li>A run is stopped at twice the limit of its tier (<code>commit</code>, <code>landing</code>, <code>release</code>, <code>nightly</code>; other tiers have
 none), counted as <code>tierline time</code> counts. Waits inside a hook are not marked, so they count.</li>
@@ -165,31 +172,26 @@ first. A hook never seen passing counts as the slowest one.</li>
 moves. <code>select</code> then prints one command for each hook; <code>shard</code> orders the hooks inside each shard.</p>
 <h2 id="hooks-that-must-not-run-side-by-side"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-page"/></svg>Hooks that must not run side by side</h2>
 <p>Hooks that share a build folder or another resource go into one shard:</p>
-<pre tabindex="0"><code class="language-toml">[run.locks]
-cargo = [&quot;clippy&quot;, &quot;cargo-test&quot;]
-</code></pre>
+<div class="code"><div class="code-bar"><span>TOML</span><ui-copy data-target="#code-11"><button type="button" aria-label="Copy the TOML code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-11"><span class="k">[run.locks]</span>
+<span class="n">cargo</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"clippy"</span><span class="p">,</span><span class="w"> </span><span class="s2">"cargo-test"</span><span class="p">]</span></code></pre></div>
 <p>Groups that share a hook join. <code>run</code> and <code>shard</code> read the key; a release without it refuses the file.</p>
 <p><code>run</code> also holds each lock of a hook while the hook runs, against every other <code>run</code> in the same repo: in another
 worktree, of any tier. The one that waits says who holds it, and <code>lock e2e: taken</code> when its turn comes:</p>
-<pre tabindex="0"><code class="language-text">lock e2e: waiting, held by pid 4242 in /home/me/app/.worktrees/fix (tier landing, e2e)
-</code></pre>
+<div class="code"><div class="code-bar"><span>Text</span><ui-copy data-target="#code-12"><button type="button" aria-label="Copy the Text code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-12">lock e2e: waiting, held by pid 4242 in /home/me/app/.worktrees/fix (tier landing, e2e)</code></pre></div>
 <p>The wait counts against no limit and is left out of the recorded seconds. The locks are files under the git
 folder the worktrees share (<code>tierline/locks/</code>); the system frees those of a run that dies. Separate clones do not see
 each other, and a hook that itself calls <code>run</code> for a lock it holds waits for ever.</p>
 <h2 id="split-the-hooks-into-shards"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-page"/></svg>Split the hooks into shards</h2>
 <p><code>tierline shard [DIR]</code> splits the hooks of <code>.pre-commit-config.yaml</code> into shards that can run side by side, from times
 you measured. It runs no hook. <code>FILE</code> of <code>--times</code> is JSON lines, one per hook id:</p>
-<pre tabindex="0"><code class="language-json">{&quot;hook&quot;:&quot;clippy&quot;,&quot;s&quot;:310.5,&quot;cores&quot;:8}
-{&quot;hook&quot;:&quot;ruff&quot;,&quot;s&quot;:4.2,&quot;cores&quot;:1}
-</code></pre>
+<div class="code"><div class="code-bar"><span>JSON</span><ui-copy data-target="#code-13"><button type="button" aria-label="Copy the JSON code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-13"><span class="p">{</span><span class="nt">"hook"</span><span class="p">:</span><span class="s2">"clippy"</span><span class="p">,</span><span class="nt">"s"</span><span class="p">:</span><span class="mf">310.5</span><span class="p">,</span><span class="nt">"cores"</span><span class="p">:</span><span class="mi">8</span><span class="p">}</span>
+<span class="p">{</span><span class="nt">"hook"</span><span class="p">:</span><span class="s2">"ruff"</span><span class="p">,</span><span class="nt">"s"</span><span class="p">:</span><span class="mf">4.2</span><span class="p">,</span><span class="nt">"cores"</span><span class="p">:</span><span class="mi">1</span><span class="p">}</span></code></pre></div>
 <p><code>s</code> is the seconds of one call (your p50 or p90); <code>cores</code> is 1 when absent.</p>
-<pre tabindex="0"><code class="language-bash">tierline shard --times times.jsonl --budget 420 --cores 16   # the fewest shards that meet 420 s
-tierline shard --times times.jsonl --shards 3 --cores 16     # 3 shards; add --budget to judge them
-tierline shard --times-from-records 20 --shards 3 --cores 16   # times from the tier records, no FILE
-tierline shard --times times.jsonl --shards 3 --cores 16 --deferred docs links   # without what `select` skipped
-</code></pre>
-<pre tabindex="0"><code class="language-json">{&quot;schema_version&quot;:1,&quot;budget_s&quot;:420.0,&quot;cores&quot;:16,&quot;makespan_s&quot;:310.5,&quot;within_budget&quot;:true,&quot;shards&quot;:[{&quot;hooks&quot;:[&quot;clippy&quot;],&quot;predicted_s&quot;:310.5,&quot;command&quot;:[[&quot;prek&quot;,&quot;run&quot;,&quot;--all-files&quot;,&quot;clippy&quot;]]},{&quot;hooks&quot;:[&quot;ruff&quot;],&quot;predicted_s&quot;:4.2,&quot;command&quot;:[[&quot;prek&quot;,&quot;run&quot;,&quot;--all-files&quot;,&quot;ruff&quot;]]}],&quot;unmeasured&quot;:[]}
-</code></pre>
+<div class="code"><div class="code-bar"><span>Shell</span><ui-copy data-target="#code-14"><button type="button" aria-label="Copy the Shell code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-14">tierline<span class="w"> </span>shard<span class="w"> </span>--times<span class="w"> </span>times.jsonl<span class="w"> </span>--budget<span class="w"> </span><span class="m">420</span><span class="w"> </span>--cores<span class="w"> </span><span class="m">16</span><span class="w">   </span><span class="c1"># the fewest shards that meet 420 s</span>
+tierline<span class="w"> </span>shard<span class="w"> </span>--times<span class="w"> </span>times.jsonl<span class="w"> </span>--shards<span class="w"> </span><span class="m">3</span><span class="w"> </span>--cores<span class="w"> </span><span class="m">16</span><span class="w">     </span><span class="c1"># 3 shards; add --budget to judge them</span>
+tierline<span class="w"> </span>shard<span class="w"> </span>--times-from-records<span class="w"> </span><span class="m">20</span><span class="w"> </span>--shards<span class="w"> </span><span class="m">3</span><span class="w"> </span>--cores<span class="w"> </span><span class="m">16</span><span class="w">   </span><span class="c1"># times from the tier records, no FILE</span>
+tierline<span class="w"> </span>shard<span class="w"> </span>--times<span class="w"> </span>times.jsonl<span class="w"> </span>--shards<span class="w"> </span><span class="m">3</span><span class="w"> </span>--cores<span class="w"> </span><span class="m">16</span><span class="w"> </span>--deferred<span class="w"> </span>docs<span class="w"> </span>links<span class="w">   </span><span class="c1"># without what `select` skipped</span></code></pre></div>
+<div class="code"><div class="code-bar"><span>JSON</span><ui-copy data-target="#code-15"><button type="button" aria-label="Copy the JSON code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-15"><span class="p">{</span><span class="nt">"schema_version"</span><span class="p">:</span><span class="mi">1</span><span class="p">,</span><span class="nt">"budget_s"</span><span class="p">:</span><span class="mf">420.0</span><span class="p">,</span><span class="nt">"cores"</span><span class="p">:</span><span class="mi">16</span><span class="p">,</span><span class="nt">"makespan_s"</span><span class="p">:</span><span class="mf">310.5</span><span class="p">,</span><span class="nt">"within_budget"</span><span class="p">:</span><span class="kc">true</span><span class="p">,</span><span class="nt">"shards"</span><span class="p">:[{</span><span class="nt">"hooks"</span><span class="p">:[</span><span class="s2">"clippy"</span><span class="p">],</span><span class="nt">"predicted_s"</span><span class="p">:</span><span class="mf">310.5</span><span class="p">,</span><span class="nt">"command"</span><span class="p">:[[</span><span class="s2">"prek"</span><span class="p">,</span><span class="s2">"run"</span><span class="p">,</span><span class="s2">"--all-files"</span><span class="p">,</span><span class="s2">"clippy"</span><span class="p">]]},{</span><span class="nt">"hooks"</span><span class="p">:[</span><span class="s2">"ruff"</span><span class="p">],</span><span class="nt">"predicted_s"</span><span class="p">:</span><span class="mf">4.2</span><span class="p">,</span><span class="nt">"command"</span><span class="p">:[[</span><span class="s2">"prek"</span><span class="p">,</span><span class="s2">"run"</span><span class="p">,</span><span class="s2">"--all-files"</span><span class="p">,</span><span class="s2">"ruff"</span><span class="p">]]}],</span><span class="nt">"unmeasured"</span><span class="p">:[]}</span></code></pre></div>
 <p>The longest hooks are placed first, each in the shard with the least work. Run the shards side by side and the
 <code>command</code> vectors of a shard in order; a shard keeps the hooks in config order (<code>--order fail-first</code> changes
 that), and the hooks of a <code>[run.locks]</code> group share a shard. <code>--stage</code> and <code>--runner</code> are those of

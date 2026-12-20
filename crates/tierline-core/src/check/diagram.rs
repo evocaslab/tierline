@@ -1,6 +1,11 @@
 //! `diagram`: the Atlas model of the flow exists, passes `atlas check` and is current: not older than what it shows,
 //! or proven current by the hook that `[diagram] current-by` names (a generator check compares content, not dates).
-//! A commit that only moves versions or SHA pins does not age the model, and a staged model counts as the newest.
+//! A commit that only moves versions, SHA pins, or non-structural workflow fields (cache steps, `with:` options,
+//! `retention-days`, comments) does not age the model, and a staged model counts as the newest.
+
+use std::collections::BTreeMap;
+
+use yaml_rust2::Yaml;
 
 use super::repo::{CONFIGS, Repo, WORKFLOWS};
 use super::{Finding, MODEL_DIR, pins};
@@ -44,7 +49,175 @@ fn last_change(repo: &Repo<'_>, path: &str) -> Option<i64> {
     }
 }
 
-/// Whether `commit` differs from `parent` under `path` in versions and SHA pins only, or not at all.
+/// Canonical YAML value for comparing `on:` triggers regardless of key order, formatting, or comments.
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum CanonicalYaml {
+    Null,
+    Bool(bool),
+    Int(i64),
+    Text(String),
+    List(Vec<Self>),
+    Map(BTreeMap<String, Self>),
+}
+
+impl CanonicalYaml {
+    fn from_yaml(value: &Yaml) -> Self {
+        match value {
+            Yaml::Null | Yaml::BadValue | Yaml::Alias(_) => Self::Null,
+            Yaml::Boolean(b) => Self::Bool(*b),
+            Yaml::Integer(i) => Self::Int(*i),
+            Yaml::String(s) | Yaml::Real(s) => Self::Text(s.clone()),
+            Yaml::Array(items) => Self::List(items.iter().map(Self::from_yaml).collect()),
+            Yaml::Hash(map) => Self::Map(
+                map.iter()
+                    .map(|(k, v)| (yaml::text(Some(k)), Self::from_yaml(v)))
+                    .collect(),
+            ),
+        }
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum StepSignature {
+    Uses(String),
+    Run(String),
+}
+
+/// What decides whether a job or step runs and whether its failure counts: a gate switched off by one of these is a
+/// structural change.
+#[derive(Debug, PartialEq, Eq)]
+struct Guard {
+    condition: CanonicalYaml,
+    continue_on_error: CanonicalYaml,
+}
+
+impl Guard {
+    fn of(node: &Yaml) -> Self {
+        let field =
+            |name| yaml::get(node, name).map_or(CanonicalYaml::Null, CanonicalYaml::from_yaml);
+        Self {
+            condition: field("if"),
+            continue_on_error: field("continue-on-error"),
+        }
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct JobSignature {
+    needs: Vec<String>,
+    guard: Guard,
+    uses: String,
+    steps: Vec<(StepSignature, Guard)>,
+}
+
+/// Structural signature of a GitHub Actions workflow: `on:` triggers, job IDs and dependencies, `if:` and
+/// `continue-on-error:` of jobs and steps, reusable workflow calls, non-cache `uses:` actions (a SHA or
+/// version bump aside), and `run:` commands (without package version pins). Non-structural fields (`with:`, `retention-days`,
+/// cache steps, comments, SHA pins) are excluded.
+#[derive(Debug, PartialEq, Eq)]
+struct WorkflowSignature {
+    on: CanonicalYaml,
+    jobs: BTreeMap<String, JobSignature>,
+}
+
+/// An action or reusable workflow reference with its ref reduced to its kind, so that a bump is not a change and
+/// unpinning is: a full commit SHA is `@sha`, a version tag `@version`, any other ref stays.
+fn unbumped(action: &str) -> String {
+    let action = action.trim();
+    let Some((name, reference)) = action.split_once('@') else {
+        return action.to_owned();
+    };
+    let kind = if reference.len() == 40 && reference.bytes().all(|b| b.is_ascii_hexdigit()) {
+        "sha"
+    } else if reference
+        .trim_start_matches('v')
+        .starts_with(|c: char| c.is_ascii_digit())
+    {
+        "version"
+    } else {
+        reference
+    };
+    format!("{name}@{kind}")
+}
+
+/// Whether `action` is a cache step that does not alter dev-flow tiers or gates.
+fn is_cache_action(action: &str) -> bool {
+    let name = action.split_once('@').map_or(action, |(name, _)| name);
+    let lower = name.to_ascii_lowercase();
+    lower == "actions/cache"
+        || lower.starts_with("actions/cache/")
+        || lower
+            .rsplit('/')
+            .next()
+            .is_some_and(|repo| repo.contains("cache"))
+}
+
+fn normalize_run(text: &str) -> String {
+    let blanked = pins::blank_run(text);
+    blanked
+        .lines()
+        .map(str::trim_end)
+        .collect::<Vec<_>>()
+        .join("\n")
+        .trim_end_matches('\n')
+        .to_owned()
+}
+
+fn job_signature(job: &Yaml) -> JobSignature {
+    let needs = match yaml::get(job, "needs") {
+        Some(Yaml::Array(list)) => list.iter().map(|item| yaml::text(Some(item))).collect(),
+        Some(other) => {
+            let single = yaml::text(Some(other));
+            if single.is_empty() {
+                Vec::new()
+            } else {
+                vec![single]
+            }
+        }
+        None => Vec::new(),
+    };
+    let uses = unbumped(&yaml::text(yaml::get(job, "uses")));
+    let mut steps = Vec::new();
+    for step in yaml::items(yaml::get(job, "steps")) {
+        let step_uses = yaml::text(yaml::get(step, "uses"));
+        if step_uses.is_empty() {
+            let step_run = yaml::text(yaml::get(step, "run"));
+            if !step_run.is_empty() {
+                steps.push((
+                    StepSignature::Run(normalize_run(&step_run)),
+                    Guard::of(step),
+                ));
+            }
+        } else {
+            let action = unbumped(&step_uses);
+            if !is_cache_action(&action) {
+                steps.push((StepSignature::Uses(action), Guard::of(step)));
+            }
+        }
+    }
+    JobSignature {
+        needs,
+        guard: Guard::of(job),
+        uses,
+        steps,
+    }
+}
+
+fn workflow_signature(text: &str) -> Option<WorkflowSignature> {
+    let doc = yaml::parse(text)?;
+    let on = yaml::get(&doc, "on").map_or(CanonicalYaml::Null, CanonicalYaml::from_yaml);
+    let jobs = yaml::get(&doc, "jobs")
+        .and_then(Yaml::as_hash)
+        .map_or_else(BTreeMap::new, |map| {
+            map.iter()
+                .map(|(k, v)| (yaml::text(Some(k)), job_signature(v)))
+                .collect()
+        });
+    Some(WorkflowSignature { on, jobs })
+}
+
+/// Whether `commit` differs from `parent` under `path` only in non-structural ways (pins, or for workflows,
+/// non-structural fields like cache steps, `with:` options, `retention-days`, and comments), or not at all.
 fn same_but_pins(repo: &Repo<'_>, parent: &str, commit: &str, path: &str) -> bool {
     let (code, names) = repo.checkout.git(&[
         "diff",
@@ -55,20 +228,23 @@ fn same_but_pins(repo: &Repo<'_>, parent: &str, commit: &str, path: &str) -> boo
         "--",
         path,
     ]);
-    let blank = if path == WORKFLOWS {
-        pins::workflow
-    } else {
-        pins::config
-    };
     // An added or removed file cannot be shown on one side.
-    let read = |rev: &str, name: &str| {
-        let (code, text) = repo.checkout.git(&["show", &format!("{rev}:{name}")]);
-        (code == 0).then(|| blank(&text))
+    let same = |name: &str| -> bool {
+        let (code_old, old_text) = repo.checkout.git(&["show", &format!("{parent}:{name}")]);
+        let (code_new, new_text) = repo.checkout.git(&["show", &format!("{commit}:{name}")]);
+        if code_old != 0 || code_new != 0 {
+            return false;
+        }
+        if path == WORKFLOWS {
+            match (workflow_signature(&old_text), workflow_signature(&new_text)) {
+                (Some(old), Some(new)) => old == new,
+                _ => pins::workflow(&old_text) == pins::workflow(&new_text),
+            }
+        } else {
+            pins::config(&old_text) == pins::config(&new_text)
+        }
     };
-    code == 0
-        && names
-            .lines()
-            .all(|name| read(parent, name).is_some_and(|old| read(commit, name) == Some(old)))
+    code == 0 && names.lines().all(same)
 }
 
 /// The time of a commit after `since` that changed `path` in more than pins, 0 without one, `None` when git cannot
@@ -194,12 +370,166 @@ pub(super) fn check(repo: &Repo<'_>) -> Vec<Finding> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
+
+    use super::super::{Checkout, Options, State};
     use super::*;
+
+    const SHA_A: &str = "1111111111111111111111111111111111111111";
+    const SHA_B: &str = "2222222222222222222222222222222222222222";
+    const SHA_C: &str = "3333333333333333333333333333333333333333";
+
+    struct FakeCheckout {
+        diff_names: String,
+        revs: HashMap<String, String>,
+    }
+
+    impl Checkout for FakeCheckout {
+        fn read(&self, path: &str) -> Option<String> {
+            let _ = path;
+            None
+        }
+
+        fn read_strict(&self, path: &str) -> Option<Result<String, String>> {
+            let _ = path;
+            None
+        }
+
+        fn is_file(&self, path: &str) -> bool {
+            path == format!("{MODEL_DIR}/atlas.yaml")
+        }
+
+        fn is_dir(&self, path: &str) -> bool {
+            let _ = path;
+            false
+        }
+
+        fn files_in(&self, path: &str) -> Vec<String> {
+            let _ = path;
+            Vec::new()
+        }
+
+        fn script(&self, word: &str) -> Option<String> {
+            let _ = word;
+            None
+        }
+
+        fn git(&self, args: &[&str]) -> (i32, String) {
+            match args {
+                ["rev-parse", "--is-shallow-repository"] => (0, "false\n".to_owned()),
+                ["log", "-1", "--format=%ct", "--", MODEL_DIR] => (0, "1000\n".to_owned()),
+                ["log", "--format=%ct %H %P", "--", WORKFLOWS] => (0, "2000 c2 c1\n".to_owned()),
+                ["log", "--format=%ct %H %P", "--", _] => (0, String::new()),
+                [
+                    "diff",
+                    "--name-only",
+                    "--no-renames",
+                    "c1",
+                    "c2",
+                    "--",
+                    WORKFLOWS,
+                ] => (0, self.diff_names.clone()),
+                ["show", spec] => match self.revs.get(*spec) {
+                    Some(text) => (0, text.clone()),
+                    None => (128, String::new()),
+                },
+                _ => (1, String::new()),
+            }
+        }
+
+        fn just_dump(&self) -> Option<serde_json::Value> {
+            None
+        }
+
+        fn atlas_check(&self) -> Option<i32> {
+            Some(0)
+        }
+    }
+
+    fn run_diagram_check(diff_names: &str, old: Option<&str>, new: Option<&str>) -> Vec<Finding> {
+        let mut revs = HashMap::new();
+        let file = diff_names.lines().next().unwrap_or_default();
+        if let Some(text) = old {
+            revs.insert(format!("c1:{file}"), text.to_owned());
+        }
+        if let Some(text) = new {
+            revs.insert(format!("c2:{file}"), text.to_owned());
+        }
+        let checkout = FakeCheckout {
+            diff_names: format!("{diff_names}\n"),
+            revs,
+        };
+        let repo = Repo::load(&checkout, &Options::default());
+        check(&repo)
+    }
 
     #[test]
     fn unix_time_is_written_in_utc() {
         assert_eq!(utc(0), "1970-01-01 00:00 UTC");
         assert_eq!(utc(1_896_170_400), "2030-02-01 10:00 UTC");
         assert_eq!(utc(951_827_696), "2000-02-29 12:34 UTC");
+    }
+
+    #[test]
+    fn non_structural_workflow_edits_do_not_age_model() {
+        let old = format!(
+            "name: CI\non: [push, pull_request]\njobs:\n  gate:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@{SHA_A} # v4\n      - uses: astral-sh/setup-uv@{SHA_B} # v5\n      - run: pipx run --spec evocaslab-tierline==0.4.0 tierline check\n      - run: just q-check\n      - uses: actions/upload-artifact@{SHA_C} # v4\n        with:\n          name: logs\n"
+        );
+        let new = format!(
+            "name: CI\non: [push, pull_request]\njobs:\n  gate:\n    runs-on: ubuntu-latest\n    steps:\n      # Dependabot SHA bump + cache + retention-days\n      - uses: actions/checkout@{SHA_B} # v4.2.0\n      - uses: astral-sh/setup-uv@{SHA_C} # v6.0.0\n        with:\n          enable-cache: true\n      - uses: Swatinem/rust-cache@{SHA_A} # v2\n      - run: pipx run --spec evocaslab-tierline==0.5.0 tierline check\n      - run: just q-check\n      - uses: actions/upload-artifact@{SHA_C} # v4\n        with:\n          name: logs\n          retention-days: 14\n"
+        );
+        let findings = run_diagram_check(".github/workflows/ci.yml", Some(&old), Some(&new));
+        assert_eq!(findings, vec![Finding::ok(RULE, "")]);
+    }
+
+    #[test]
+    fn structural_workflow_edits_still_fail_staleness() {
+        let base = format!(
+            "name: CI\non: [push, pull_request]\njobs:\n  gate:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@{SHA_A} # v4\n      - run: just q-check\n"
+        );
+
+        // Adding a workflow file fails.
+        let added_file = run_diagram_check(".github/workflows/nightly.yml", None, Some(&base));
+        assert_eq!(added_file[0].state, State::Fail);
+
+        // Removing a workflow file fails.
+        let removed_file = run_diagram_check(".github/workflows/ci.yml", Some(&base), None);
+        assert_eq!(removed_file[0].state, State::Fail);
+
+        // Adding a trigger fails.
+        let added_trigger = base.replace(
+            "on: [push, pull_request]",
+            "on: [push, pull_request, schedule]",
+        );
+        let trigger_findings = run_diagram_check(
+            ".github/workflows/ci.yml",
+            Some(&base),
+            Some(&added_trigger),
+        );
+        assert_eq!(trigger_findings[0].state, State::Fail);
+
+        // Adding a gate job fails.
+        let added_job = format!(
+            "{base}  lint:\n    runs-on: ubuntu-latest\n    steps:\n      - run: just q-lint\n"
+        );
+        let job_findings =
+            run_diagram_check(".github/workflows/ci.yml", Some(&base), Some(&added_job));
+        assert_eq!(job_findings[0].state, State::Fail);
+
+        // Changing a gate command fails.
+        let changed_cmd = base.replace("run: just q-check", "run: just q-fast");
+        let cmd_findings =
+            run_diagram_check(".github/workflows/ci.yml", Some(&base), Some(&changed_cmd));
+        assert_eq!(cmd_findings[0].state, State::Fail);
+
+        // Switching the gate off, or letting it fail, fails.
+        for guard in ["if: false", "continue-on-error: true"] {
+            let off = base.replace(
+                "- run: just q-check",
+                &format!("- run: just q-check\n        {guard}"),
+            );
+            let findings = run_diagram_check(".github/workflows/ci.yml", Some(&base), Some(&off));
+            assert_eq!(findings[0].state, State::Fail, "{guard}");
+        }
     }
 }

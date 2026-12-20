@@ -3,12 +3,14 @@
 mod checkout;
 mod ci;
 mod commands;
+mod fix;
 mod init;
 mod ledger;
 mod limited;
 mod load;
 mod locks;
 mod output;
+mod plan;
 mod records;
 mod report;
 mod run;
@@ -41,6 +43,8 @@ enum Command {
     Ci(ci::CiArgs),
     /// Name the hooks that the changes since a base need, and the commands that run them (one JSON object).
     Select(select::SelectArgs),
+    /// Select the narrowest safe gate scope(s) for the diff since a base, and explain why.
+    Plan(plan::PlanArgs),
     /// Split the hooks into shards by their measured seconds (one JSON object). Runs no hook.
     Shard(shard::ShardArgs),
     /// Run the hooks of a tier one by one, stop at the first red or at twice the limit, and record the result.
@@ -121,6 +125,7 @@ fn main() -> ExitCode {
         Command::Init(args) => init::init(&args),
         Command::Ci(args) => ci::ci(&args),
         Command::Select(args) => select::select(&args),
+        Command::Plan(args) => plan::plan(&args),
         Command::Shard(args) => shard::shard(&args),
         Command::Run(args) => run::run(&args),
         Command::Record(action) => ledger::record(&action),
