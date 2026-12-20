@@ -23,7 +23,7 @@ import subprocess
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Annotated, Final, TypedDict
+from typing import Annotated, Final, TypedDict, cast
 from urllib.parse import urlsplit
 
 import typer
@@ -290,7 +290,9 @@ class Recording(TypedDict):
 def example() -> str:
     """One recorded run as a terminal block. `tests/docs_site.rs` compares data.js with the real program."""
     text = (SITE / "data.js").read_text(encoding="utf-8")
-    recording: Recording = json.loads(text.partition("export default ")[2].rstrip().removesuffix(";"))  # pyright: ignore[reportAny] (the file is written by the test, to this shape)
+    # The file is written by the test, to this shape.
+    recorded = text.partition("export default ")[2].rstrip().removesuffix(";")
+    recording = cast("Recording", json.loads(recorded))
     kind, broken = EXAMPLE
     runs = next(one["runs"] for one in recording["kinds"] if one["kind"] == kind)
     run = next(one for one in runs if one["id"] == broken)
