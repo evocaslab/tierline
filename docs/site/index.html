@@ -8,8 +8,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="Check a repository's development flow offline: gate tiers, time budgets and wiring.">
     <link rel="canonical" href="https://docs.evocaslab.com/tierline/">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="tierline">
+    <meta property="og:title" content="tierline: try the check">
+    <meta property="og:description" content="Check a repository's development flow offline: gate tiers, time budgets and wiring.">
+    <meta property="og:url" content="https://docs.evocaslab.com/tierline/">
     <title>tierline: try the check</title>
     <script type="module" src="app.js"></script>
+    <script type="module" src="share.js"></script>
+    <script type="module" src="search.js"></script>
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="layout.css">
     <link rel="stylesheet" href="ui.css">
@@ -19,8 +26,14 @@
   </head>
   <body>
     <a class="skip" href="#main">Skip to the content</a>
-    <svg class="sprite" aria-hidden="true" focusable="false"><symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6c-2-1.5-5-2-8-1.5v14c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5v-14c-3-.5-6 0-8 1.5zM12 6v14"/></symbol><symbol id="i-bot" viewBox="0 0 24 24"><path d="M6 9h12v10H6zM12 9V5M10 13h.01M14 13h.01"/></symbol><symbol id="i-box" viewBox="0 0 24 24"><path d="M12 3l8 4v10l-8 4-8-4V7zM4 7l8 4 8-4M12 11v10"/></symbol><symbol id="i-break" viewBox="0 0 24 24"><path d="M13 3L5 13h6l-1 8 8-10h-6z"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="M5 13l4 4 10-10"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 7v5l3 2"/></symbol><symbol id="i-code" viewBox="0 0 24 24"><path d="M9 7l-5 5 5 5M15 7l5 5-5 5"/></symbol><symbol id="i-cross" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol><symbol id="i-dash" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol><symbol id="i-desktop" viewBox="0 0 24 24"><path d="M3 5h18v11H3zM9 20h6M12 16v4"/></symbol><symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol><symbol id="i-globe" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M3 12h18M12 3c4 4 4 14 0 18c-4-4-4-14 0-18"/></symbol><symbol id="i-hook" viewBox="0 0 24 24"><path d="M13 4v10a4 4 0 0 1-8 0v-2M13 4h4"/></symbol><symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 4l9 5-9 5-9-5zM3 14l9 5 9-5"/></symbol><symbol id="i-library" viewBox="0 0 24 24"><path d="M5 4v16M10 4v16M14 5l5 14"/></symbol><symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></symbol><symbol id="i-notes" viewBox="0 0 24 24"><path d="M7 3h7l4 4v14H7zM14 3v4h4M10 12h5M10 16h5"/></symbol><symbol id="i-page" viewBox="0 0 24 24"><path d="M5 4h14v16H5zM5 9h14"/></symbol><symbol id="i-phone" viewBox="0 0 24 24"><path d="M8 3h8v18H8zM11 18h2"/></symbol><symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></symbol><symbol id="i-question" viewBox="0 0 24 24"><path d="M9 9a3 3 0 1 1 4 2.8c-.8.3-1 .9-1 1.7M12 18h.01"/></symbol><symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 4l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/></symbol><symbol id="i-tag" viewBox="0 0 24 24"><path d="M4 12V4h8l8 8-8 8zM8 8h.01"/></symbol><symbol id="i-terminal" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM7 9l3 3-3 3M13 15h4"/></symbol><symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"/></symbol><symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4l9 16H3zM12 10v4M12 17h.01"/></symbol></svg>
+    <svg class="sprite" aria-hidden="true" focusable="false"><symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6c-2-1.5-5-2-8-1.5v14c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5v-14c-3-.5-6 0-8 1.5zM12 6v14"/></symbol><symbol id="i-bot" viewBox="0 0 24 24"><path d="M6 9h12v10H6zM12 9V5M10 13h.01M14 13h.01"/></symbol><symbol id="i-box" viewBox="0 0 24 24"><path d="M12 3l8 4v10l-8 4-8-4V7zM4 7l8 4 8-4M12 11v10"/></symbol><symbol id="i-break" viewBox="0 0 24 24"><path d="M13 3L5 13h6l-1 8 8-10h-6z"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="M5 13l4 4 10-10"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 7v5l3 2"/></symbol><symbol id="i-code" viewBox="0 0 24 24"><path d="M9 7l-5 5 5 5M15 7l5 5-5 5"/></symbol><symbol id="i-cross" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol><symbol id="i-dash" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol><symbol id="i-desktop" viewBox="0 0 24 24"><path d="M3 5h18v11H3zM9 20h6M12 16v4"/></symbol><symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol><symbol id="i-globe" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M3 12h18M12 3c4 4 4 14 0 18c-4-4-4-14 0-18"/></symbol><symbol id="i-hook" viewBox="0 0 24 24"><path d="M13 4v10a4 4 0 0 1-8 0v-2M13 4h4"/></symbol><symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 4l9 5-9 5-9-5zM3 14l9 5 9-5"/></symbol><symbol id="i-library" viewBox="0 0 24 24"><path d="M5 4v16M10 4v16M14 5l5 14"/></symbol><symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></symbol><symbol id="i-notes" viewBox="0 0 24 24"><path d="M7 3h7l4 4v14H7zM14 3v4h4M10 12h5M10 16h5"/></symbol><symbol id="i-page" viewBox="0 0 24 24"><path d="M5 4h14v16H5zM5 9h14"/></symbol><symbol id="i-phone" viewBox="0 0 24 24"><path d="M8 3h8v18H8zM11 18h2"/></symbol><symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></symbol><symbol id="i-question" viewBox="0 0 24 24"><path d="M9 9a3 3 0 1 1 4 2.8c-.8.3-1 .9-1 1.7M12 18h.01"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><path d="M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14M16 16l4 4"/></symbol><symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4M5 12v8h14v-8"/></symbol><symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 4l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/></symbol><symbol id="i-tag" viewBox="0 0 24 24"><path d="M4 12V4h8l8 8-8 8zM8 8h.01"/></symbol><symbol id="i-terminal" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM7 9l3 3-3 3M13 15h4"/></symbol><symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"/></symbol><symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4l9 16H3zM12 10v4M12 17h.01"/></symbol></svg>
     <header>
+      <div class="top">
+        <p class="crumb"><a href="https://docs.evocaslab.com/">EvoCASLab docs</a>
+          <span aria-hidden="true">&rsaquo;</span> tierline</p>
+        <button type="button" id="share" hidden><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-share"/></svg>Share</button>
+        <span id="share-status" role="status"></span>
+      </div>
       <img src="logo.svg" alt="" width="56" height="56">
       <p class="brand"><a href="index.html">tierline</a> <span>Every gate tier wired, timed and checked.</span></p>
       <nav aria-label="Site">
@@ -33,20 +46,40 @@
         <li><a href="method.html"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-book"/></svg>The method</a></li>
         <li><a href="tiers.html"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-layers"/></svg>Gate tiers</a></li>
         <li><a href="https://github.com/evocaslab/tierline"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-code"/></svg>Source</a></li>
+        <li id="search-item" hidden><button type="button" id="search-open" aria-expanded="false" aria-controls="search"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-search"/></svg>Search</button></li>
         </ul>
       </nav>
     </header>
+    <div id="search" class="search" role="search" hidden>
+      <label for="search-input">Search these docs</label>
+      <input type="search" id="search-input" autocomplete="off">
+      <p id="search-status" role="status"></p>
+      <ul id="search-results"></ul>
+    </div>
     <div class="page">
     <nav class="toc" aria-labelledby="toc-title">
       <p id="toc-title">On this page</p>
       <ul>
+        <li class="level-2"><a href="#try">Try the check</a></li>
         <li class="level-2"><a href="#run-title">What it prints</a></li>
         <li class="level-2"><a href="#rules-title">The rules, for this run</a></li>
         <li class="level-2"><a href="#tiers-title">Tiers and time budgets</a></li>
       </ul>
     </nav>
     <main id="main" tabindex="-1">
-      <h1>Try the check</h1>
+      <h1>Check a repository's development flow</h1>
+      <p>For the people and coding agents who maintain a repository: <code>tierline check</code> names the gate tiers
+        that are missing or not wired, offline.</p>
+      <pre tabindex="0" aria-label="Install command"><code>uv tool install evocaslab-tierline</code></pre>
+      <p>When the landing tier names a recipe that does not exist:</p>
+      <pre tabindex="0" aria-label="Example output"><code>$ tierline check
+dev-flow tiers: T2 maps to no recipe, hook or workflow that exists (it names `just q-full`)
+unknown dev-flow diagram: no atlas binary, the model is not checked
+unknown dev-flow ci: the required check names were not read (--required or --required-file)
+$ echo $?
+1</code></pre>
+
+      <h2 id="try"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-play"/></svg>Try the check <a class="anchor" href="#try" aria-label="Link to Try the check">#</a></h2>
       <p>Pick a kind of repository, break one thing, and read what <code>tierline check</code> says. These are
         recorded runs of the real program on a new setup, on a machine without the atlas binary and without the
         list of required checks, so two rules stay <em>unknown</em>. Unknown is not a pass.</p>
@@ -59,15 +92,15 @@
       </form>
       <p id="kind-note"></p>
 
-      <section aria-labelledby="run-title">
-        <h2 id="run-title"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-terminal"/></svg>What it prints</h2>
+      <section aria-label="What it prints">
+        <h2 id="run-title"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-terminal"/></svg>What it prints <a class="anchor" href="#run-title" aria-label="Link to What it prints">#</a></h2>
         <p id="summary" role="status"></p>
         <pre id="terminal" tabindex="0" aria-label="Terminal output"></pre>
       </section>
 
-      <section aria-labelledby="rules-title">
-        <h2 id="rules-title"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-list"/></svg>The rules, for this run</h2>
-        <div class="scroll" tabindex="0" role="group" aria-labelledby="rules-title">
+      <section aria-label="The rules, for this run">
+        <h2 id="rules-title"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-list"/></svg>The rules, for this run <a class="anchor" href="#rules-title" aria-label="Link to The rules, for this run">#</a></h2>
+        <div class="scroll" tabindex="0" role="group" aria-label="Table of the rules">
           <table>
             <thead><tr><th scope="col">Rule</th><th scope="col">What it asks</th><th scope="col">This run</th></tr></thead>
             <tbody id="rules"></tbody>
@@ -75,13 +108,13 @@
         </div>
       </section>
 
-      <section aria-labelledby="tiers-title">
-        <h2 id="tiers-title"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-layers"/></svg>Tiers and time budgets</h2>
+      <section aria-label="Tiers and time budgets">
+        <h2 id="tiers-title"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-layers"/></svg>Tiers and time budgets <a class="anchor" href="#tiers-title" aria-label="Link to Tiers and time budgets">#</a></h2>
         <p>A tier runs a check as early as it can run fast and reliably. <code>tierline time --tier commit -- CMD</code>
           warns over the budget and stops the command past twice the budget. A repository can set a tighter budget in
           <code>dev-flow.toml</code>; a looser one needs an <code>[[override]]</code> with a reason.
           More in <a href="tiers.html">Gate tiers</a>.</p>
-        <div class="scroll" tabindex="0" role="group" aria-labelledby="tiers-title">
+        <div class="scroll" tabindex="0" role="group" aria-label="Table of the tiers">
           <table>
             <thead><tr><th scope="col">Tier</th><th scope="col">When</th><th scope="col">What belongs there</th>
               <th scope="col">Budget</th></tr></thead>
@@ -103,7 +136,13 @@
     </main>
     </div>
     <footer>
-      <p>MIT or Apache-2.0. <a href="https://github.com/evocaslab/tierline/blob/main/CHANGELOG.md">Changelog</a></p>
+      <ul>
+        <li><a href="https://github.com/evocaslab/tierline/blob/main/LICENSE">Licence: MIT or Apache-2.0</a></li>
+        <li><a href="https://github.com/evocaslab/.github/blob/main/SECURITY.md">Security policy</a></li>
+        <li><a href="https://github.com/evocaslab/tierline/blob/main/CHANGELOG.md">Changelog</a></li>
+        <li><a href="https://github.com/evocaslab/tierline/releases">Releases</a></li>
+        <li><a href="https://docs.evocaslab.com/">Back to all projects</a></li>
+      </ul>
     </footer>
   </body>
 </html>

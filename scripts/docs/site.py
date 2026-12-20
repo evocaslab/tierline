@@ -14,6 +14,7 @@ file in docs/site-src/, from sections of README.md or from a method document, so
 """
 
 import hashlib
+import html as escaping
 import json
 import os
 import re
@@ -22,7 +23,7 @@ import subprocess
 from collections.abc import MutableMapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Annotated, Final
+from typing import Annotated, Final, TypedDict, cast
 from urllib.parse import urlsplit
 
 import typer
@@ -42,6 +43,11 @@ REPOSITORY: Final = "https://github.com/evocaslab/tierline"
 PUBLISHED: Final = "https://docs.evocaslab.com/tierline/"
 TAGLINE: Final = "Every gate tier wired, timed and checked."
 NOT_FOUND: Final = "docs/site-src/404.html"
+DOCS_ROOT: Final = "https://docs.evocaslab.com/"
+# The repository has no SECURITY.md of its own; the organisation's policy covers it.
+SECURITY: Final = "https://github.com/evocaslab/.github/blob/main/SECURITY.md"
+# The recorded run shown on the first screen: a kind of repository and one broken thing, from data.js.
+EXAMPLE: Final = ("tool", "tier")
 CSP: Final = (
     "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'"
 )
@@ -69,6 +75,8 @@ ICONS: Final = {
     "phone": "M8 3h8v18H8zM11 18h2",
     "play": "M8 5l11 7-11 7z",
     "question": "M9 9a3 3 0 1 1 4 2.8c-.8.3-1 .9-1 1.7M12 18h.01",
+    "search": "M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14M16 16l4 4",
+    "share": "M12 15V4M8 8l4-4 4 4M5 12v8h14v-8",
     "spark": "M12 4l2 6 6 2-6 2-2 6-2-6-6-2 6-2z",
     "tag": "M4 12V4h8l8 8-8 8zM8 8h.01",
     "terminal": "M4 5h16v14H4zM7 9l3 3-3 3M13 15h4",
@@ -316,10 +324,39 @@ def markdown(text: str, source: str) -> str:
     return html.replace("<pre>", '<pre tabindex="0">')
 
 
+class Run(TypedDict):
+    id: str
+    exit: int
+    lines: list[str]
+
+
+class Kind(TypedDict):
+    kind: str
+    runs: list[Run]
+
+
+class Recording(TypedDict):
+    kinds: list[Kind]
+
+
+def example() -> str:
+    """One recorded run as a terminal block. `tests/docs_site.rs` compares data.js with the real program."""
+    text = (SITE / "data.js").read_text(encoding="utf-8")
+    # The file is written by the test, to this shape.
+    recorded = text.partition("export default ")[2].rstrip().removesuffix(";")
+    recording = cast("Recording", json.loads(recorded))
+    kind, broken = EXAMPLE
+    runs = next(one["runs"] for one in recording["kinds"] if one["kind"] == kind)
+    run = next(one for one in runs if one["id"] == broken)
+    lines = ["$ tierline check", *run["lines"], "$ echo $?", str(run["exit"])]
+    return escaping.escape("\n".join(lines), quote=False)
+
+
 def body(page: Page) -> str:
     text = (ROOT / page.source).read_text(encoding="utf-8")
     if page.source.endswith(".html"):
-        return re.sub(r"\{\{icon:([a-z]+)\}\}", lambda found: icon(found[1]), text)
+        text = re.sub(r"\{\{icon:([a-z]+)\}\}", lambda found: icon(found[1]), text)
+        return text.replace("{{example}}", example())
     if page.sections:
         text = f"{page.lead}\n\n{readme_sections(text, page.sections)}"
     html = markdown(text, page.source)
@@ -344,6 +381,18 @@ def contents(html: str) -> str:
     )
 
 
+def anchored(html: str) -> str:
+    """Every `h2` and `h3` gets a visible link to itself. After `contents`, which reads the plain headings."""
+
+    def add(found: re.Match[str]) -> str:
+        level, anchor, rest, inner = (str(found[number]) for number in (1, 2, 3, 4))
+        name = re.sub(r"<[^>]+>", "", inner).strip()
+        link_to_self = f'<a class="anchor" href="#{anchor}" aria-label="Link to {name}">#</a>'
+        return f'<h{level} id="{anchor}"{rest}>{inner} {link_to_self}</h{level}>'
+
+    return re.sub(r'(?s)<h([23]) id="([^"]+)"([^>]*)>(.*?)</h\1>', add, html)
+
+
 def sprite() -> str:
     symbols = "".join(
         f'<symbol id="i-{name}" viewBox="0 0 24 24"><path d="{path}"/></symbol>' for name, path in sorted(ICONS.items())
@@ -357,7 +406,22 @@ def menu(current: Page | None, base: str) -> str:
         here = ' aria-current="page"' if page == current else ""
         items.append(f'        <li><a href="{base}{page.file}"{here}>{icon(page.icon)}{page.menu}</a></li>')
     items.append(f'        <li><a href="{REPOSITORY}">{icon("code")}Source</a></li>')
+    if current:
+        items.append(
+            '        <li id="search-item" hidden><button type="button" id="search-open" aria-expanded="false"'
+            f' aria-controls="search">{icon("search")}Search</button></li>'
+        )
     return "\n".join(items)
+
+
+# The box `search.js` opens under the header.
+SEARCH: Final = """
+    <div id="search" class="search" role="search" hidden>
+      <label for="search-input">Search these docs</label>
+      <input type="search" id="search-input" autocomplete="off">
+      <p id="search-status" role="status"></p>
+      <ul id="search-results"></ul>
+    </div>"""
 
 
 @dataclass(frozen=True)
@@ -374,6 +438,13 @@ class Frame:
 
 def frame(parts: Frame) -> str:
     base = parts.base
+    share = ""
+    searching = SEARCH if parts.current else ""
+    if parts.current:
+        share = (
+            f'\n        <button type="button" id="share" hidden>{icon("share")}Share</button>'
+            '\n        <span id="share-status" role="status"></span>'
+        )
     return f"""<!doctype html>
 <!-- Written by scripts/docs/site.py from {parts.source}; change that file and run `just docs-site`. -->
 <html lang="en">
@@ -394,6 +465,10 @@ def frame(parts: Frame) -> str:
     <a class="skip" href="#main">Skip to the content</a>
     {sprite()}
     <header>
+      <div class="top">
+        <p class="crumb"><a href="{DOCS_ROOT}">EvoCASLab docs</a>
+          <span aria-hidden="true">&rsaquo;</span> tierline</p>{share}
+      </div>
       <img src="{base}logo.svg" alt="" width="56" height="56">
       <p class="brand"><a href="{base}index.html">tierline</a> <span>{TAGLINE}</span></p>
       <nav aria-label="Site">
@@ -401,14 +476,20 @@ def frame(parts: Frame) -> str:
 {menu(parts.current, base)}
         </ul>
       </nav>
-    </header>
+    </header>{searching}
     <div class="page">
 {contents(parts.content)}    <main id="main" tabindex="-1">
-{parts.content}
+{anchored(parts.content)}
     </main>
     </div>
     <footer>
-      <p>MIT or Apache-2.0. <a href="{REPOSITORY}/blob/main/CHANGELOG.md">Changelog</a></p>
+      <ul>
+        <li><a href="{REPOSITORY}/blob/main/LICENSE">Licence: MIT or Apache-2.0</a></li>
+        <li><a href="{SECURITY}">Security policy</a></li>
+        <li><a href="{REPOSITORY}/blob/main/CHANGELOG.md">Changelog</a></li>
+        <li><a href="{REPOSITORY}/releases">Releases</a></li>
+        <li><a href="{DOCS_ROOT}">Back to all projects</a></li>
+      </ul>
     </footer>
   </body>
 </html>
@@ -420,22 +501,37 @@ def address(page: Page) -> str:
     return PUBLISHED if page.file == "index.html" else f"{PUBLISHED}{page.file}"
 
 
+def preview(title: str, description: str) -> str:
+    """What a shared link shows (Open Graph)."""
+    return (
+        '    <meta property="og:type" content="website">\n'
+        '    <meta property="og:site_name" content="tierline">\n'
+        f'    <meta property="og:title" content="{title}">\n'
+        f'    <meta property="og:description" content="{description}">\n'
+    )
+
+
 def render(page: Page) -> str:
-    script = f'\n    <script type="module" src="{page.script}"></script>' if page.script else ""
+    scripts = [name for name in (page.script, "share.js", "search.js") if name]
+    tags = "".join(f'\n    <script type="module" src="{name}"></script>' for name in scripts)
     head = (
         f'    <meta name="description" content="{page.description}">\n'
         f'    <link rel="canonical" href="{address(page)}">\n'
-        f"    <title>{page.title}</title>{script}"
+        f"{preview(page.title, page.description)}"
+        f'    <meta property="og:url" content="{address(page)}">\n'
+        f"    <title>{page.title}</title>{tags}"
     )
     return frame(Frame(page.source, head, numbered(body(page)).rstrip(), current=page))
 
 
 def not_found() -> str:
     """The 404 page. It is served at any missing address, however deep, so its own addresses start at the root."""
+    title, description = "tierline: page not found", "There is no page at this address of the tierline docs."
     head = (
-        '    <meta name="description" content="There is no page at this address of the tierline docs.">\n'
+        f'    <meta name="description" content="{description}">\n'
         '    <meta name="robots" content="noindex">\n'
-        "    <title>tierline: page not found</title>"
+        f"{preview(title, description)}"
+        f"    <title>{title}</title>"
     )
     content = (ROOT / NOT_FOUND).read_text(encoding="utf-8").rstrip()
     return frame(Frame(NOT_FOUND, head, content, base=urlsplit(PUBLISHED).path))
@@ -458,6 +554,28 @@ def sitemap() -> str:
     )
 
 
+def plain(html: str) -> str:
+    """The words of a piece of a page: no markup and no copy buttons."""
+    words = re.sub(r'(?s)<div class="code-bar">.*?</ui-copy></div>', " ", html)
+    words = escaping.unescape(re.sub(r"<[^>]+>", " ", words))
+    return " ".join(words.split())
+
+
+def search_index() -> str:
+    """What `search.js` looks through: a title, an address and the text of every section of every page."""
+    entries = list[tuple[str, str, str]]()
+    for page in PAGES:
+        anchor, title = "", page.menu
+        for part in re.split(r'(?s)(<h[23] id="[^"]+"[^>]*>.*?</h[23]>)', body(page)):
+            heading = re.match(r'(?s)<h[23] id="([^"]+)"', part)
+            if heading:
+                anchor, title = f"#{heading[1]}", f"{page.menu} \u203a {plain(part)}"
+            elif text := plain(part):
+                entries.append((title, f"{page.file}{anchor}", text))
+    rows = ",\n".join(json.dumps(entry, ensure_ascii=False) for entry in entries)
+    return f"// Written by scripts/docs/site.py for search.js. Do not edit.\nexport default [\n{rows},\n];\n"
+
+
 def tidy(text: str) -> str:
     """What the whitespace hooks accept, so a generated file stays as written."""
     return "\n".join(line.rstrip() for line in text.rstrip().splitlines()) + "\n"
@@ -466,6 +584,7 @@ def tidy(text: str) -> str:
 def outputs() -> dict[Path, str]:
     files = {SITE / page.file: tidy(render(page)) for page in PAGES}
     files[SITE / "404.html"] = tidy(not_found())
+    files[SITE / "search-index.js"] = tidy(search_index())
     files[SITE / "llms.txt"] = tidy(llms())
     files[SITE / "sitemap.xml"] = tidy(sitemap())
     files[SITE / "favicon.svg"] = tidy((ROOT / "brand/favicon.svg").read_text(encoding="utf-8"))

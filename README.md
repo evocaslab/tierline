@@ -29,13 +29,18 @@ Status: alpha. Before 1.0 a minor release can break the command line or the conf
 
 ## Install
 
-The [PyPI package](https://pypi.org/project/evocaslab-tierline/) `evocaslab-tierline` holds the compiled binary:
+You need `git`, and [uv](https://docs.astral.sh/uv/). The
+[PyPI package](https://pypi.org/project/evocaslab-tierline/) `evocaslab-tierline` holds the compiled binary, for Linux
+(x86-64 and arm64), macOS (Intel and Apple silicon) and Windows (x86-64):
 
 ```bash
 uv tool install evocaslab-tierline
+tierline --version    # proves it works: prints the version
 ```
 
-Or build it from crates.io with `cargo install --locked evocaslab-tierline`.
+Or build it from crates.io with `cargo install --locked evocaslab-tierline`; that needs Rust 1.100 or newer.
+The setup under [Start a repository](#start-a-repository) also needs [just](https://just.systems/) and
+[prek](https://prek.j178.dev/) (or [pre-commit](https://pre-commit.com/)).
 
 Each [release](https://github.com/evocaslab/tierline/releases) also carries the wheels, the sdist, `SHA256SUMS` and
 build-provenance attestations.
