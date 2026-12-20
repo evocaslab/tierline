@@ -18,6 +18,7 @@ repos:
 fn run(config: &str, changes: &[Change], stages: &[&str], runner: Runner) -> Selection {
     select(&Request {
         config: Some(config),
+        base_config: None,
         files: &[],
         changes,
         full: None,
@@ -185,6 +186,7 @@ fn some_changes_and_configs_ask_for_everything() {
 fn a_nested_config_asks_for_everything() {
     let found = select(&Request {
         config: Some(CONFIG),
+        base_config: None,
         files: &["web/.pre-commit-config.yaml".to_owned()],
         changes: &[],
         full: None,
@@ -207,4 +209,181 @@ fn the_raw_diff_gives_both_sides_of_a_rename_and_the_modes() {
     assert_eq!(paths, ["old", "new", "gone", "lib"]);
     assert!(found[3].submodule && !found[2].submodule);
     assert_eq!(raw_changes("nonsense\0"), None);
+}
+
+fn with_base(base: &str, new: &str, changes: &[Change], zones: &Zones) -> Selection {
+    select(&Request {
+        config: Some(new),
+        base_config: Some(base),
+        files: &[],
+        changes,
+        full: None,
+        full_on: &[],
+        zones,
+        narrow: &[],
+        manifests: &[],
+        stages: &["pre-commit", "pre-push"],
+        runner: Runner::Prek,
+    })
+}
+
+#[test]
+fn editing_one_hook_forces_only_that_hook() {
+    let base = "\
+repos:
+  - repo: local
+    hooks:
+      - {id: py, entry: ruff, files: '\\.py$'}
+      - {id: docs, entry: md, files: ^docs/}
+";
+    let new = "\
+repos:
+  - repo: local
+    hooks:
+      - {id: py, entry: ruff --fix, files: '\\.py$'}
+      - {id: docs, entry: md, files: ^docs/}
+";
+    let found = with_base(
+        base,
+        new,
+        &[Change::file(".pre-commit-config.yaml")],
+        &Zones::default(),
+    );
+    assert_eq!(found.mode, Mode::Selective);
+    assert_eq!(
+        found.selected,
+        [Picked {
+            id: "py".to_owned(),
+            why: "redefined in hook config".to_owned(),
+        }]
+    );
+    assert_eq!(found.skipped, ["docs"]);
+}
+
+#[test]
+fn adding_a_hook_forces_only_the_new_hook() {
+    let base = "\
+repos:
+  - repo: local
+    hooks:
+      - {id: py, entry: ruff, files: '\\.py$'}
+";
+    let new = "\
+repos:
+  - repo: local
+    hooks:
+      - {id: py, entry: ruff, files: '\\.py$'}
+      - {id: docs, entry: md, files: ^docs/}
+";
+    let found = with_base(
+        base,
+        new,
+        &[Change::file(".pre-commit-config.yaml")],
+        &Zones::default(),
+    );
+    assert_eq!(found.mode, Mode::Selective);
+    assert_eq!(
+        found.selected,
+        [Picked {
+            id: "docs".to_owned(),
+            why: "redefined in hook config".to_owned(),
+        }]
+    );
+    assert_eq!(found.skipped, ["py"]);
+}
+
+#[test]
+fn changing_a_top_level_key_forces_a_full_run() {
+    let base = "\
+exclude: ^vendor/
+repos:
+  - repo: local
+    hooks:
+      - {id: py, entry: ruff, files: '\\.py$'}
+";
+    let new = "\
+exclude: ^build/
+repos:
+  - repo: local
+    hooks:
+      - {id: py, entry: ruff, files: '\\.py$'}
+";
+    let found = with_base(
+        base,
+        new,
+        &[Change::file(".pre-commit-config.yaml")],
+        &Zones::default(),
+    );
+    assert_eq!(found.mode, Mode::Full);
+    assert!(
+        found.reason.unwrap().contains("exclude"),
+        "expected top-level key name in full reason"
+    );
+}
+
+#[test]
+fn invalid_base_yaml_forces_a_full_run() {
+    let new = "\
+repos:
+  - repo: local
+    hooks:
+      - {id: py, entry: ruff, files: '\\.py$'}
+";
+    let found = with_base(
+        "repos: [",
+        new,
+        &[Change::file(".pre-commit-config.yaml")],
+        &Zones::default(),
+    );
+    assert_eq!(found.mode, Mode::Full);
+    assert!(found.reason.unwrap().contains("cannot be read"));
+}
+
+#[test]
+fn a_zone_cannot_clear_a_redefined_hook() {
+    let base = "\
+repos:
+  - repo: local
+    hooks:
+      - {id: py, entry: ruff, files: '\\.py$'}
+      - {id: docs, entry: md, files: ^docs/}
+";
+    let new = "\
+repos:
+  - repo: local
+    hooks:
+      - {id: py, entry: ruff, files: '\\.py$'}
+      - {id: docs, entry: md --strict, files: ^docs/}
+";
+    let mut zones = Zones {
+        enforce: true,
+        zones: std::collections::BTreeMap::new(),
+    };
+    zones.zones.insert(
+        "docs".to_owned(),
+        crate::flow::Zone {
+            hooks: Vec::new(),
+            needs: vec!["^docs/guide/".to_owned()],
+            safe: vec!["^docs/".to_owned()],
+        },
+    );
+    let found = with_base(
+        base,
+        new,
+        &[
+            Change::file(".pre-commit-config.yaml"),
+            Change::file("docs/a.md"),
+        ],
+        &zones,
+    );
+    assert_eq!(found.mode, Mode::Selective);
+    assert_eq!(
+        found.selected,
+        [Picked {
+            id: "docs".to_owned(),
+            why: "redefined in hook config".to_owned(),
+        }]
+    );
+    assert_eq!(found.skipped, ["py"]);
+    assert!(found.would_skip.is_empty());
 }

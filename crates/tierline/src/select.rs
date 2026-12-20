@@ -269,6 +269,16 @@ pub(crate) fn choose(
         Some(base) => read_diff(disk, base, &files.untracked, &mut diff).err(),
         None => Some("no base: every hook runs".to_owned()),
     };
+    let base_config = if full.is_none() {
+        diff.base.as_deref().and_then(|merge_base| {
+            [".pre-commit-config.yaml", ".pre-commit-config.yml"]
+                .into_iter()
+                .find(|name| diff.changes.iter().any(|c| c.path == *name) && disk.is_file(name))
+                .and_then(|name| git(disk, &["show", &format!("{merge_base}:{name}")]))
+        })
+    } else {
+        None
+    };
     let manifests = if file.narrow.is_empty() {
         Vec::new()
     } else {
@@ -276,6 +286,7 @@ pub(crate) fn choose(
     };
     let selection = select::select(&Request {
         config: files.config.as_deref(),
+        base_config: base_config.as_deref(),
         files: &files.all,
         changes: &diff.changes,
         full,

@@ -3,6 +3,8 @@
 //! A zone clears a hook only when there are changes and each of them is a path some zone names (`needs` or `safe`)
 //! that no zone of the hook needs. A path no zone names, a symlink or a submodule clears nothing, so the hook runs.
 
+use std::collections::BTreeSet;
+
 use regex::Regex;
 
 use super::{Change, Hook, Request, Verdict, pattern};
@@ -41,8 +43,12 @@ fn covers(name: &str, zone: &Zone, id: &str) -> bool {
     }
 }
 
-/// The ids of `scoped` hooks the zones clear; an `always_run` hook is never one.
-pub(super) fn cleared(request: &Request<'_>, scoped: &[(&Hook, &str, Verdict)]) -> Vec<String> {
+/// The ids of `scoped` hooks the zones clear; an `always_run` or redefined hook is never one.
+pub(super) fn cleared(
+    request: &Request<'_>,
+    scoped: &[(&Hook, &str, Verdict)],
+    redefined: &BTreeSet<String>,
+) -> Vec<String> {
     let zones = &request.zones.zones;
     if request.changes.is_empty() {
         return Vec::new();
@@ -62,7 +68,7 @@ pub(super) fn cleared(request: &Request<'_>, scoped: &[(&Hook, &str, Verdict)]) 
         let always = scoped
             .iter()
             .any(|(other, ..)| other.id == hook.id && other.always_run);
-        if own.is_empty() || always || found.contains(&hook.id) {
+        if own.is_empty() || always || redefined.contains(&hook.id) || found.contains(&hook.id) {
             continue;
         }
         // a pattern that cannot be trusted counts as one that matches

@@ -235,6 +235,7 @@ mod tests {
         let narrow = ["test".to_owned()];
         let selection = select(&Request {
             config: Some(config),
+            base_config: None,
             files: &[],
             changes: &[Change::file("b/src/lib.rs")],
             full: None,
@@ -259,6 +260,7 @@ mod tests {
         let zones = Zones::default();
         let selection = select(&Request {
             config: Some(CONFIG),
+            base_config: None,
             files: &[],
             changes: &[Change::file("b/x")],
             full: full.then(|| "asked".to_owned()),

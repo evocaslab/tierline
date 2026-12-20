@@ -342,3 +342,30 @@ fn fail_first_prints_one_call_per_hook_with_the_failed_one_first() {
         .collect();
     assert_eq!(last, ["b", "a"]);
 }
+
+#[test]
+fn editing_one_hook_in_hook_config_forces_only_that_hook() {
+    let repo = repo();
+    repo.replace(".pre-commit-config.yaml", "entry: md", "entry: md --strict");
+    commit(&repo);
+    let answer = select(&repo, &[]);
+    assert_eq!(answer["mode"], "selective");
+    assert_eq!(ids(&answer, "selected"), ["docs", "always"]);
+    assert_eq!(ids(&answer, "skipped"), ["py", "push"]);
+    assert_eq!(
+        answer["command"],
+        json!([["prek", "run", "--all-files", "docs", "always"]])
+    );
+}
+
+#[test]
+fn adding_hook_config_without_base_forces_full_run() {
+    let repo = Fixture::empty();
+    repo.write("README.md", "hello\n");
+    repo.commit("base", "2030-01-01T00:00:00Z");
+    repo.git(&["switch", "-q", "-c", "work"]);
+    repo.write(".pre-commit-config.yaml", CONFIG);
+    commit(&repo);
+    let answer = select(&repo, &[]);
+    assert_eq!(answer["mode"], "full");
+}

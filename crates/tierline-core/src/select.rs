@@ -3,9 +3,12 @@
 //! Every doubt selects the hook or asks for a full run: a hook is skipped only when the config shows that no touched
 //! path concerns it.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use regex::Regex;
 use serde::Serialize;
 use yaml_rust2::Yaml;
+use yaml_rust2::yaml::Hash;
 
 use crate::flow::Zones;
 use crate::yaml;
@@ -23,10 +26,10 @@ const CONFIG_NAMES: [&str; 3] = [
     "prek.toml",
 ];
 
-/// Paths that force a full run, before the repo's `[select] full-on`: the hook config, `dev-flow.toml`, the list of
+/// Paths that force a full run, before the repo's `[select] full-on`: `prek.toml`, `dev-flow.toml`, the list of
 /// submodules and lockfiles.
 const FULL_ON: [&str; 2] = [
-    r"(^|/)(\.pre-commit-config\.ya?ml|prek\.toml|dev-flow\.toml|\.gitmodules)$",
+    r"(^|/)(prek\.toml|dev-flow\.toml|\.gitmodules)$",
     r"(^|/)(Cargo\.lock|uv\.lock|poetry\.lock|pdm\.lock|Pipfile\.lock|pixi\.lock|conda-lock\.yml|package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|deno\.lock|Gemfile\.lock|composer\.lock|go\.sum|flake\.lock|Podfile\.lock|pubspec\.lock|gradle\.lockfile|\.terraform\.lock\.hcl)$",
 ];
 
@@ -99,6 +102,8 @@ impl Runner {
 pub struct Request<'a> {
     /// The text of the hook config, `None` without one.
     pub config: Option<&'a str>,
+    /// The text of the hook config at the base commit when it changed, `None` otherwise.
+    pub base_config: Option<&'a str>,
     /// Every file of the checkout, to find nested configs.
     pub files: &'a [String],
     /// The touched paths.
@@ -392,6 +397,15 @@ fn full_reason(request: &Request<'_>) -> Option<String> {
     {
         return Some(format!("a path is not UTF-8: {}", change.path));
     }
+    if let Some(change) = request.changes.iter().find(|change| {
+        let is_root =
+            change.path == ".pre-commit-config.yaml" || change.path == ".pre-commit-config.yml";
+        let is_nested = change.path.ends_with("/.pre-commit-config.yaml")
+            || change.path.ends_with("/.pre-commit-config.yml");
+        is_nested || (is_root && request.base_config.is_none())
+    }) {
+        return Some(format!("full-on: {}", change.path));
+    }
     for source in FULL_ON
         .into_iter()
         .chain(request.full_on.iter().map(String::as_str))
@@ -509,14 +523,80 @@ fn full(request: &Request<'_>, hooks: Option<&[Hook]>, reason: String) -> Select
     }
 }
 
+type HookDefs = BTreeMap<String, Vec<(Yaml, Yaml)>>;
+
+fn hook_defs(text: &str) -> Result<(Hash, HookDefs), String> {
+    let bad = || "the base hook config cannot be read".to_owned();
+    let data = yaml::parse(text).ok_or_else(bad)?;
+    let Yaml::Hash(root) = data else {
+        return Err(bad());
+    };
+    let repos_key = Yaml::String("repos".to_owned());
+    let hooks_key = Yaml::String("hooks".to_owned());
+    let repos = root
+        .get(&repos_key)
+        .and_then(Yaml::as_vec)
+        .ok_or_else(bad)?;
+    let mut defs: HookDefs = BTreeMap::new();
+    for repo in repos {
+        let mut repo_meta = repo.as_hash().cloned().ok_or_else(bad)?;
+        let Some(Yaml::Array(hooks)) = repo_meta.remove(&hooks_key) else {
+            return Err(bad());
+        };
+        let meta = Yaml::Hash(repo_meta);
+        for hook in hooks {
+            let id = yaml::get(&hook, "id")
+                .and_then(Yaml::as_str)
+                .ok_or_else(bad)?
+                .to_owned();
+            defs.entry(id).or_default().push((meta.clone(), hook));
+        }
+    }
+    Ok((root, defs))
+}
+
+fn top_level_reason(key: &Yaml) -> String {
+    key.as_str().map_or_else(
+        || "top-level hook config changed".to_owned(),
+        |name| format!("top-level key `{name}` changed in hook config"),
+    )
+}
+
+/// Hook ids whose definition changed or was added compared to `base_text`, or why a full run is needed.
+fn redefined_hooks(base_text: &str, new_text: &str) -> Result<BTreeSet<String>, String> {
+    let (base_root, base_defs) = hook_defs(base_text)?;
+    let (new_root, new_defs) = hook_defs(new_text)?;
+    let repos_key = Yaml::String("repos".to_owned());
+    for (key, value) in &base_root {
+        if *key != repos_key && new_root.get(key) != Some(value) {
+            return Err(top_level_reason(key));
+        }
+    }
+    for (key, value) in &new_root {
+        if *key != repos_key && base_root.get(key) != Some(value) {
+            return Err(top_level_reason(key));
+        }
+    }
+    Ok(new_defs
+        .into_iter()
+        .filter(|(id, defs)| base_defs.get(id) != Some(defs))
+        .map(|(id, _)| id)
+        .collect())
+}
+
 /// The answer for hooks judged one by one; hooks of one id count as one, and the surest verdict wins.
-fn selective(request: &Request<'_>, config: &Config) -> Selection {
+fn selective(request: &Request<'_>, config: &Config, redefined: &BTreeSet<String>) -> Selection {
     let scoped: Vec<(&Hook, &str, Verdict)> = config
         .hooks
         .iter()
         .filter_map(|hook| {
             let stage = slot(hook, request.stages)?;
-            Some((hook, stage, verdict(config, hook, request.changes)))
+            let verdict = if redefined.contains(&hook.id) {
+                Verdict::Selected("redefined in hook config".to_owned())
+            } else {
+                verdict(config, hook, request.changes)
+            };
+            Some((hook, stage, verdict))
         })
         .collect();
     let mut out = Selection::default();
@@ -542,7 +622,7 @@ fn selective(request: &Request<'_>, config: &Config) -> Selection {
             });
         }
     }
-    let cleared = zones::cleared(request, &scoped);
+    let cleared = zones::cleared(request, &scoped, redefined);
     if request.zones.enforce {
         out.selected.retain(|picked| !cleared.contains(&picked.id));
         out.unknown.retain(|picked| !cleared.contains(&picked.id));
@@ -581,17 +661,20 @@ fn selective(request: &Request<'_>, config: &Config) -> Selection {
 /// Name the hooks the changes need.
 #[must_use]
 pub fn select(request: &Request<'_>) -> Selection {
-    let read = request
-        .config
-        .ok_or_else(|| "there is no hook config".to_owned())
-        .and_then(config)
-        .and_then(|config| {
-            if config.meta {
-                Err("the hook config has a `repo: meta` hook".to_owned())
-            } else {
-                Ok(config)
-            }
-        });
+    let Some(text) = request.config else {
+        let reason = request
+            .full
+            .clone()
+            .unwrap_or_else(|| "there is no hook config".to_owned());
+        return full(request, None, reason);
+    };
+    let read = config(text).and_then(|config| {
+        if config.meta {
+            Err("the hook config has a `repo: meta` hook".to_owned())
+        } else {
+            Ok(config)
+        }
+    });
     let config = match read {
         Ok(config) => config,
         Err(why) => {
@@ -604,10 +687,17 @@ pub fn select(request: &Request<'_>) -> Selection {
         .clone()
         .or_else(|| full_reason(request))
         .or_else(|| odd_id(&config.hooks));
-    match reason {
-        Some(reason) => full(request, Some(&config.hooks), reason),
-        None => selective(request, &config),
+    if let Some(reason) = reason {
+        return full(request, Some(&config.hooks), reason);
     }
+    let redefined = match request.base_config {
+        Some(base_text) => match redefined_hooks(base_text, text) {
+            Ok(ids) => ids,
+            Err(reason) => return full(request, Some(&config.hooks), reason),
+        },
+        None => BTreeSet::new(),
+    };
+    selective(request, &config, &redefined)
 }
 
 #[cfg(test)]
