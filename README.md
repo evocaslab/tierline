@@ -24,7 +24,7 @@ budgets and the gate wiring.
 
 ## Install
 
-You need `git`, and [uv](https://docs.astral.sh/uv/) 0.4 or newer. The
+You need `git`, and [uv](https://docs.astral.sh/uv/). The
 [PyPI package](https://pypi.org/project/evocaslab-tierline/) `evocaslab-tierline` holds the compiled binary, for Linux
 (x86-64 and arm64), macOS (Intel and Apple silicon) and Windows (x86-64):
 
