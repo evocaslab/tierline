@@ -21,7 +21,7 @@ pub(crate) struct ProofArgs {
     /// The checkout to prove.
     #[arg(default_value = ".")]
     dir: PathBuf,
-    /// A saved `gh run list --event schedule --status completed --json conclusion,createdAt,event,workflowName`.
+    /// A saved `gh run list --branch main --status completed --json conclusion,createdAt,event,workflowName`.
     #[arg(long)]
     nightly_runs: Option<PathBuf>,
     /// Timed runs, JSON lines with `ts`, `tier`, `run_s` and optionally `repo`.

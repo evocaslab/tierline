@@ -336,14 +336,16 @@ fn is_nightly(flow: &Workflow) -> bool {
         })
 }
 
-/// The latest finished scheduled run of a workflow: `(created, conclusion)`. `Err` says why the record cannot
-/// tell which one that is.
+/// The latest finished nightly run of a workflow, started by the schedule or by hand (`workflow_dispatch`):
+/// `(created, conclusion, by_hand_only)`, the last true when no scheduled run is in the record. `Err` says why the
+/// record cannot tell which one that is.
 fn latest<'a>(
     runs: &'a [Value],
     flow: &Workflow,
     only: bool,
-) -> Result<(i64, &'a str), &'static str> {
+) -> Result<(i64, &'a str, bool), &'static str> {
     let mut found: Option<(i64, &str)> = None;
+    let mut scheduled = false;
     for run in runs
         .iter()
         .filter(|run| match run["workflowName"].as_str() {
@@ -353,7 +355,7 @@ fn latest<'a>(
     {
         match run["event"].as_str() {
             None => return Err("a run with no `event` in the record of"),
-            Some("schedule") => {}
+            Some("schedule" | "workflow_dispatch") => {}
             Some(_) => continue,
         }
         // A run that has not finished has no conclusion yet.
@@ -363,11 +365,14 @@ fn latest<'a>(
         let Some(created) = run["createdAt"].as_str().and_then(timestamp) else {
             return Err("a run with no readable `createdAt` in the record of");
         };
+        scheduled |= run["event"] == "schedule";
         if found.is_none_or(|(at, _)| created > at) {
             found = Some((created, conclusion));
         }
     }
-    found.ok_or("no finished scheduled run can be read of")
+    found
+        .map(|(created, conclusion)| (created, conclusion, !scheduled))
+        .ok_or("no finished scheduled or manual run can be read of")
 }
 
 /// A nightly is scheduled and its latest run is green and recent.
@@ -389,8 +394,9 @@ fn t4(repo: &Repo<'_>, record: &Record, now: i64) -> Finding {
     let Ok(runs) = serde_json::from_str::<Vec<Value>>(text) else {
         return Finding::unknown(RULE, "the nightly record is not a JSON list");
     };
+    let mut by_hand = Vec::new();
     for flow in &found {
-        let (created, conclusion) = match latest(&runs, flow, found.len() == 1) {
+        let (created, conclusion, by_hand_only) = match latest(&runs, flow, found.len() == 1) {
             Ok(run) => run,
             Err(why) => return Finding::unknown(RULE, format!("{why} {}", flow.file)),
         };
@@ -402,6 +408,9 @@ fn t4(repo: &Repo<'_>, record: &Record, now: i64) -> Finding {
                 RULE,
                 format!("the latest {} run is {conclusion}", flow.file),
             );
+        }
+        if by_hand_only {
+            by_hand.push(flow.file.as_str());
         }
         if now - created > NIGHTLY_MAX_AGE {
             return Finding::fail(
@@ -415,7 +424,14 @@ fn t4(repo: &Repo<'_>, record: &Record, now: i64) -> Finding {
         }
     }
     let names: Vec<&str> = found.iter().map(|w| w.file.as_str()).collect();
-    Finding::ok(RULE, format!("green: {}", names.join(", ")))
+    let mut message = format!("green: {}", names.join(", "));
+    if !by_hand.is_empty() {
+        message = format!(
+            "{message} (warning: no scheduled run seen, started by hand: {})",
+            by_hand.join(", ")
+        );
+    }
+    Finding::ok(RULE, message)
 }
 
 /// The body of a recipe as text; what `just` fills in stays visible as `{{}}`.

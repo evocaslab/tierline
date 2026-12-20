@@ -83,7 +83,7 @@ Commands
   tierline backlog-files [--staged] [FILE]...    Fail on backlog item files (docs/backlog/B-*.md).
   tierline proof [DIR] [--nightly-runs FILE] [--runs FILE | --records[=REF]] [--name NAME] [--json]
       Whether the flow is really followed: t0, t2, t4, release, model, time; one line each. Exit 1 unless all are ok.
-      --nightly-runs: saved `gh run list --event schedule --status completed --json conclusion,createdAt,event,workflowName`.
+      --nightly-runs: saved `gh run list --branch main --status completed --json conclusion,createdAt,event,workflowName`.
       --runs: JSON lines with ts, tier, run_s and optionally repo. --name: this repo in those rows (the folder name).
       --records: time by the tier records (refs/notes/tierline) and add `deferred`: every commit since the last
       green full run is listed as open and at most 36 hours old. With records and no --records, `deferred` is

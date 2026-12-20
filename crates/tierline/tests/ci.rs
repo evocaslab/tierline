@@ -191,6 +191,6 @@ fn proof_reads_the_generated_nightly() {
     fixture.write(".git/nightly.json", "[]");
     let done = fixture.run(&["proof", "--nightly-runs", ".git/nightly.json"]);
     let found = lines(&done.stdout);
-    let t4 = "proof t4: unknown: no finished scheduled run can be read of tierline.yml";
+    let t4 = "proof t4: unknown: no finished scheduled or manual run can be read of tierline.yml";
     assert!(found.iter().any(|line| line == t4), "{found:#?}");
 }
