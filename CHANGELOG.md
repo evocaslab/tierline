@@ -14,6 +14,12 @@ code that builds it literally stops compiling; add the fields. Older releases re
   falling back to `"full"` on unmapped paths, protected config/lockfiles/workflows, or missing scopes.
 - `[gate]` (`[[gate.scopes]]` with `name`, `paths`, `command`) and `[check]` (`skip = [...]`) in `dev-flow.toml`.
 
+### Changed
+
+- `proof` counts a nightly run of the main branch started by hand (`workflow_dispatch`) as well as a scheduled one,
+  and `t4` warns when no scheduled run is in the saved record. Save the runs with
+  `gh run list --branch main --status completed`.
+
 ## [0.5.0] - 2026-12-18
 
 Breaking: the Rust API of `evocaslab-tierline-core` has new public fields (on `flow::FlowFile`, `record::Record`,
