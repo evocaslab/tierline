@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.14"
-# dependencies = ["markdown-it-py>=4", "typer>=0.15"]
+# dependencies = ["markdown-it-py>=4", "pygments>=2.19", "typer>=0.15"]
 # ///
 """Build the docs site of docs/site/ from docs/site-src/, the README and the method documents.
 
@@ -19,7 +19,7 @@ import os
 import re
 import shutil
 import subprocess
-from collections.abc import Sequence
+from collections.abc import MutableMapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Final
@@ -29,6 +29,10 @@ import typer
 from markdown_it import MarkdownIt
 from markdown_it.renderer import RendererHTML
 from markdown_it.token import Token
+from markdown_it.utils import OptionsDict
+from pygments import highlight
+from pygments.formatters import HtmlFormatter
+from pygments.lexers import find_lexer_class_by_name
 
 ROOT: Final = Path(__file__).resolve().parents[2]
 SITE: Final = ROOT / "docs/site"
@@ -254,11 +258,54 @@ def decorate(tokens: list[Token], source: str) -> None:
                 child.attrSet("href", link(str(child.attrGet("href")), source))
 
 
+# A fence's word, the label of its block and the Pygments lexer; an unlisted one is plain text.
+LANGUAGES: Final = {
+    "bash": ("Shell", "bash"),
+    "json": ("JSON", "json"),
+    "toml": ("TOML", "toml"),
+    "yaml": ("YAML", "yaml"),
+}
+# Stands for a block's id until the page is whole; Markdown input cannot hold this character.
+CODE_ID: Final = "\0"
+
+
+def code_block(code: str, language: str) -> str:
+    """The shared code block of evocaslab/ui (code.css): language, `<ui-copy>`, coloured text; `numbered` ids it."""
+    label, lexer = LANGUAGES.get(language, ("Text", "text"))
+    formatter: HtmlFormatter[str] = HtmlFormatter(nowrap=True)
+    coloured = highlight(code.rstrip("\n"), find_lexer_class_by_name(lexer)(), formatter).rstrip("\n")
+    return (
+        f'<div class="code"><div class="code-bar"><span>{label}</span>'
+        f'<ui-copy data-target="#{CODE_ID}"><button type="button" aria-label="Copy the {label} code">'
+        '<span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span>'
+        '<span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div>'
+        f'<pre tabindex="0"><code id="{CODE_ID}">{coloured}</code></pre></div>\n'
+    )
+
+
+def fence(
+    _renderer: RendererHTML,
+    tokens: Sequence[Token],
+    position: int,
+    _options: OptionsDict,
+    _env: MutableMapping[str, object],
+) -> str:
+    token = tokens[position]
+    return code_block(token.content, token.info.strip().partition(" ")[0])
+
+
+def numbered(html: str) -> str:
+    """Give each block of a page its id: the copy element's target and the code it names."""
+    first, *rest = html.split(CODE_ID)
+    return first + "".join(f"code-{position // 2 + 1}{part}" for position, part in enumerate(rest))
+
+
 def markdown(text: str, source: str) -> str:
     parser = MarkdownIt("commonmark", {"html": False}).enable("table")
+    parser.add_render_rule("fence", fence)
     tokens = parser.parse(text)
     decorate(tokens, source)
-    html = RendererHTML().render(tokens, parser.options, {})
+    html = parser.renderer.render(tokens, parser.options, {})
     # A wide table or code block scrolls by itself and takes the keyboard focus, so it can be scrolled without a mouse.
     html = html.replace("<table>", '<div class="scroll" tabindex="0" role="group" aria-label="Table"><table>')
     html = html.replace("</table>", "</table></div>")
@@ -334,7 +381,10 @@ def frame(parts: Frame) -> str:
 {parts.head}
     <link rel="icon" href="{base}favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="{base}layout.css">
+    <link rel="stylesheet" href="{base}ui.css">
+    <link rel="stylesheet" href="{base}code.css">
     <link rel="stylesheet" href="{base}style.css">
+    <script defer src="{base}ui.js"></script>
   </head>
   <body>
     <a class="skip" href="#main">Skip to the content</a>
@@ -373,7 +423,7 @@ def render(page: Page) -> str:
         f'    <link rel="canonical" href="{address(page)}">\n'
         f"    <title>{page.title}</title>{script}"
     )
-    return frame(Frame(page.source, head, body(page).rstrip(), current=page))
+    return frame(Frame(page.source, head, numbered(body(page)).rstrip(), current=page))
 
 
 def not_found() -> str:

@@ -11,7 +11,10 @@
     <title>tierline: time limits</title>
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="layout.css">
+    <link rel="stylesheet" href="ui.css">
+    <link rel="stylesheet" href="code.css">
     <link rel="stylesheet" href="style.css">
+    <script defer src="ui.js"></script>
   </head>
   <body>
     <a class="skip" href="#main">Skip to the content</a>
@@ -70,11 +73,9 @@ count neither against the limit nor against the 8x wall ceiling of <code>load-fa
 waited and counted seconds, and a run over the limit only by its waits gets a <code>note</code>.</p>
 <p><code>--result FILE</code> writes one JSON object about a finished run, stopped or not, for a caller that records it (not written
 when the command cannot start):</p>
-<pre tabindex="0"><code class="language-bash">tierline time --tier landing --wait-log gate.log --wait-open &quot;waiting for a seat&quot; --wait-done &quot;seat taken&quot; \
-    --wait-queue /run/my-gate/queue --result result.json -- just q-check
-</code></pre>
-<pre tabindex="0"><code class="language-json">{&quot;run_s&quot;:41.2,&quot;schema_version&quot;:1,&quot;slowest_step&quot;:{&quot;name&quot;:&quot;cargo nextest&quot;,&quot;seconds&quot;:30.0},&quot;stopped&quot;:false,&quot;tier&quot;:&quot;landing&quot;,&quot;wall_s&quot;:95.6,&quot;waited_s&quot;:54.4}
-</code></pre>
+<div class="code"><div class="code-bar"><span>Shell</span><ui-copy data-target="#code-1"><button type="button" aria-label="Copy the Shell code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-1">tierline<span class="w"> </span><span class="nb">time</span><span class="w"> </span>--tier<span class="w"> </span>landing<span class="w"> </span>--wait-log<span class="w"> </span>gate.log<span class="w"> </span>--wait-open<span class="w"> </span><span class="s2">"waiting for a seat"</span><span class="w"> </span>--wait-done<span class="w"> </span><span class="s2">"seat taken"</span><span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--wait-queue<span class="w"> </span>/run/my-gate/queue<span class="w"> </span>--result<span class="w"> </span>result.json<span class="w"> </span>--<span class="w"> </span>just<span class="w"> </span>q-check</code></pre></div>
+<div class="code"><div class="code-bar"><span>JSON</span><ui-copy data-target="#code-2"><button type="button" aria-label="Copy the JSON code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-2"><span class="p">{</span><span class="nt">"run_s"</span><span class="p">:</span><span class="mf">41.2</span><span class="p">,</span><span class="nt">"schema_version"</span><span class="p">:</span><span class="mi">1</span><span class="p">,</span><span class="nt">"slowest_step"</span><span class="p">:{</span><span class="nt">"name"</span><span class="p">:</span><span class="s2">"cargo nextest"</span><span class="p">,</span><span class="nt">"seconds"</span><span class="p">:</span><span class="mf">30.0</span><span class="p">},</span><span class="nt">"stopped"</span><span class="p">:</span><span class="kc">false</span><span class="p">,</span><span class="nt">"tier"</span><span class="p">:</span><span class="s2">"landing"</span><span class="p">,</span><span class="nt">"wall_s"</span><span class="p">:</span><span class="mf">95.6</span><span class="p">,</span><span class="nt">"waited_s"</span><span class="p">:</span><span class="mf">54.4</span><span class="p">}</span></code></pre></div>
 <p><code>run_s</code> is the counted seconds, the field <code>proof --runs</code> reads together with <code>tier</code>; the caller adds <code>ts</code> and <code>repo</code>.</p>
 <h2 id="a-caller-with-its-own-limits"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-page"/></svg>A caller with its own limits</h2>
 <p>A script that already has its limits, or runs one landing in several steps, gives them to <code>time</code>:</p>
@@ -94,8 +95,7 @@ the limit is at least <code>S</code> from then on. It only raises the limit, als
 <code>--result</code> then has <code>long_seen</code>: give the longer limit with <code>--limit</code> to the next step. A step shorter than the
 half second between two looks can be missed, and on Windows no command line is seen.</li>
 </ul>
-<pre tabindex="0"><code class="language-bash">tierline time --tier landing --limit 180 --spent 41.2 --long &quot;cargo test=420&quot; --result step.json -- just q-check
-</code></pre>
+<div class="code"><div class="code-bar"><span>Shell</span><ui-copy data-target="#code-3"><button type="button" aria-label="Copy the Shell code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-3">tierline<span class="w"> </span><span class="nb">time</span><span class="w"> </span>--tier<span class="w"> </span>landing<span class="w"> </span>--limit<span class="w"> </span><span class="m">180</span><span class="w"> </span>--spent<span class="w"> </span><span class="m">41</span>.2<span class="w"> </span>--long<span class="w"> </span><span class="s2">"cargo test=420"</span><span class="w"> </span>--result<span class="w"> </span>step.json<span class="w"> </span>--<span class="w"> </span>just<span class="w"> </span>q-check</code></pre></div>
     </main>
     </div>
     <footer>
