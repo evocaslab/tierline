@@ -22,6 +22,11 @@
 A command-line check of a repository's development flow: tiers from the commit to the periodic run, their time
 budgets and the gate wiring.
 
+Status: alpha. Before 1.0 a minor release can break the command line or the config format
+([versioning](docs/RELEASING.md#which-number-to-bump)). Why it works this way: [decision records](docs/decisions/).
+[Contributing](https://github.com/evocaslab/.github/blob/main/CONTRIBUTING.md) ·
+[Security policy](https://github.com/evocaslab/tierline/security/policy).
+
 ## Install
 
 The [PyPI package](https://pypi.org/project/evocaslab-tierline/) `evocaslab-tierline` holds the compiled binary:
