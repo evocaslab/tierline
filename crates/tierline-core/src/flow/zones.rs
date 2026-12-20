@@ -9,7 +9,7 @@ use crate::select::pattern;
 
 const SELECT_KEYS: [&str; 5] = ["full-on", "unmapped", "mode", "zones", "narrow"];
 const NARROW_KEYS: [&str; 1] = ["cargo"];
-const ZONE_KEYS: [&str; 3] = ["hooks", "needs", "safe"];
+const ZONE_KEYS: [&str; 4] = ["hooks", "needs", "safe", "mode"];
 const PERIODIC_KEYS: [&str; 5] = ["command", "cadence", "max-age", "blocks", "covers"];
 const CADENCES: [&str; 4] = ["merge", "daily", "weekly", "monthly"];
 const BLOCKS: [&str; 3] = ["release", "deploy", "nothing"];
@@ -32,6 +32,20 @@ pub struct Zone {
     pub needs: Vec<String>,
     /// Patterns of paths known to be of no concern to any check of this zone.
     pub safe: Vec<String>,
+    /// `mode = "enforce"` (`Some(true)`) or `mode = "shadow"` (`Some(false)`); `None` inherits `[select] mode`.
+    pub enforce: Option<bool>,
+}
+
+impl Zone {
+    /// Whether this zone is about the hook `id`.
+    #[must_use]
+    pub fn covers(&self, name: &str, id: &str) -> bool {
+        if self.hooks.is_empty() {
+            name == id
+        } else {
+            self.hooks.iter().any(|hook| hook == id)
+        }
+    }
 }
 
 /// One `[periodic.<name>]`: a tier that runs on a clock rather than on each change.
@@ -96,6 +110,48 @@ impl Zones {
             .filter(|id| !backs(id))
             .collect()
     }
+
+    /// Whether `zone` is in `enforce` mode, inheriting `[select] mode` when omitted.
+    #[must_use]
+    pub fn zone_enforced(&self, zone: &Zone) -> bool {
+        zone.enforce.unwrap_or(self.enforce)
+    }
+
+    /// The effective mode name (`"enforce"` or `"shadow"`) of `zone`.
+    #[must_use]
+    pub fn zone_mode(&self, zone: &Zone) -> &'static str {
+        if self.zone_enforced(zone) {
+            "enforce"
+        } else {
+            "shadow"
+        }
+    }
+
+    /// Effective mode (`"enforce"` or `"shadow"`) per zone name.
+    #[must_use]
+    pub fn modes(&self) -> BTreeMap<String, String> {
+        self.zones
+            .iter()
+            .map(|(name, zone)| (name.clone(), self.zone_mode(zone).to_owned()))
+            .collect()
+    }
+
+    /// Whether every zone covering `id` is in `enforce` mode (`false` when no zone covers `id`).
+    #[must_use]
+    pub fn hook_enforced(&self, id: &str) -> bool {
+        let mut covered = self
+            .zones
+            .iter()
+            .filter(|(name, zone)| zone.covers(name, id))
+            .peekable();
+        covered.peek().is_some() && covered.all(|(_, zone)| self.zone_enforced(zone))
+    }
+
+    /// Whether any zone is in `shadow` mode.
+    #[must_use]
+    pub fn has_shadow(&self) -> bool {
+        self.zones.values().any(|zone| !self.zone_enforced(zone))
+    }
 }
 
 /// `full-on`, the zones and `narrow.cargo`.
@@ -129,10 +185,12 @@ fn zone(value: &Value, name: &str) -> Result<Zone, FlowError> {
     if needs.is_empty() {
         return invalid(format!("{name}.needs must name at least one pattern"));
     }
+    let mode = choice(row, "mode", name, &["shadow", "enforce"])?;
     Ok(Zone {
         hooks: strings(row.get("hooks"), &format!("{name}.hooks"))?,
         needs,
         safe: patterns(row, "safe", name)?,
+        enforce: mode.as_deref().map(|value| value == "enforce"),
     })
 }
 
@@ -263,6 +321,10 @@ mod tests {
                 "[select.zones.rust]\nneeds = [\"a\"]\nother = 1",
                 "select.zones.rust has unknown keys: other",
             ),
+            (
+                "[select.zones.rust]\nneeds = [\"a\"]\nmode = \"on\"",
+                "select.zones.rust: mode must be one of shadow, enforce",
+            ),
             ("periodic = 1", "periodic must be a table"),
             (
                 "[periodic.weekly]\ncommand = \"x\"",
@@ -288,5 +350,39 @@ mod tests {
                 "{content}"
             );
         }
+    }
+
+    #[test]
+    fn per_zone_mode_overrides_select_mode_and_inherits_when_omitted() {
+        let parsed = parse(
+            "kind = \"tool\"\n[select]\nmode = \"shadow\"\n\
+             [select.zones.docs]\nneeds = [\"^docs/\"]\nmode = \"enforce\"\n\
+             [select.zones.rust]\nneeds = [\"^src/\"]\n",
+        )
+        .expect("valid dev-flow.toml");
+        assert!(parsed.zones.hook_enforced("docs"));
+        assert!(!parsed.zones.hook_enforced("rust"));
+        assert!(parsed.zones.has_shadow());
+        assert_eq!(
+            parsed
+                .zones
+                .modes()
+                .into_iter()
+                .collect::<Vec<(String, String)>>(),
+            [
+                ("docs".to_owned(), "enforce".to_owned()),
+                ("rust".to_owned(), "shadow".to_owned()),
+            ]
+        );
+
+        let inherited = parse(
+            "kind = \"tool\"\n[select]\nmode = \"enforce\"\n\
+             [select.zones.docs]\nneeds = [\"^docs/\"]\n\
+             [select.zones.rust]\nneeds = [\"^src/\"]\nmode = \"shadow\"\n",
+        )
+        .expect("valid dev-flow.toml");
+        assert!(inherited.zones.hook_enforced("docs"));
+        assert!(!inherited.zones.hook_enforced("rust"));
+        assert!(inherited.zones.has_shadow());
     }
 }

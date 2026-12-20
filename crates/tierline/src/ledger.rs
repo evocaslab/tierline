@@ -1,5 +1,6 @@
 //! `record`: tier records as git notes. Local `git` only: the caller fetches and pushes the notes ref.
 
+use std::collections::BTreeMap;
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -243,6 +244,7 @@ pub(crate) struct Entry<'a> {
     pub ran: Option<u64>,
     pub hooks: Option<Vec<HookRun>>,
     pub shadow: Option<Shadow>,
+    pub zone_modes: BTreeMap<String, String>,
 }
 
 /// What the answer of `tierline select` says about zones in shadow mode; its other fields are not read.
@@ -252,10 +254,15 @@ struct SelectAnswer {
     zones_map: Option<String>,
     #[serde(default)]
     would_skip: Vec<String>,
+    #[serde(default)]
+    zone_modes: BTreeMap<String, String>,
 }
 
 /// The shadow evidence of a saved `select` answer, which has to be about `commit`; `None` when the zones gave none.
-fn shadow_of(path: &Path, commit: &str) -> Result<Option<Shadow>, Failure> {
+fn shadow_of(
+    path: &Path,
+    commit: &str,
+) -> Result<(Option<Shadow>, BTreeMap<String, String>), Failure> {
     let at = path.display();
     let answer: SelectAnswer = std::fs::read_to_string(path)
         .map_err(|error| error.to_string())
@@ -266,10 +273,11 @@ fn shadow_of(path: &Path, commit: &str) -> Result<Option<Shadow>, Failure> {
             "{at}: the selection is not of commit {commit}"
         )));
     }
-    Ok(answer.zones_map.map(|map| Shadow {
+    let shadow = answer.zones_map.map(|map| Shadow {
         map,
         would_skip: answer.would_skip,
-    }))
+    });
+    Ok((shadow, answer.zone_modes))
 }
 
 /// Add the record to the commit's note; the line that was written.
@@ -288,6 +296,7 @@ pub(crate) fn append(disk: &Disk, notes: &str, entry: &Entry<'_>) -> Result<Stri
         ran: entry.ran,
         hooks: entry.hooks.clone(),
         shadow: entry.shadow.clone(),
+        zone_modes: entry.zone_modes.clone(),
     };
     let line = serde_json::to_string(&record).map_err(|error| Failure::usage(error.to_string()))?;
     let notes = format!("--ref={notes}");
@@ -312,6 +321,12 @@ fn add(args: &AddArgs) -> Result<ExitCode, Failure> {
             code: 1,
         });
     }
+    let (shadow, zone_modes) = args
+        .selection
+        .as_deref()
+        .map(|path| shadow_of(path, &commit))
+        .transpose()?
+        .unwrap_or_default();
     let line = append(
         &disk,
         &args.place.notes,
@@ -325,12 +340,8 @@ fn add(args: &AddArgs) -> Result<ExitCode, Failure> {
             deferred: &args.deferred,
             ran: args.ran,
             hooks: args.hooks.as_deref().map(hook_runs).transpose()?,
-            shadow: args
-                .selection
-                .as_deref()
-                .map(|path| shadow_of(path, &commit))
-                .transpose()?
-                .flatten(),
+            shadow,
+            zone_modes,
         },
     )?;
     output::line(&line);

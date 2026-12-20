@@ -94,8 +94,7 @@ struct Answer {
 
 /// The map of zones that judged this selection without skipping anything: what a record keeps as evidence.
 pub(crate) fn shadow_map(file: &FlowFile, selection: &Selection) -> Option<String> {
-    let asked =
-        selection.mode == Mode::Selective && !file.zones.enforce && !file.zones.zones.is_empty();
+    let asked = selection.mode == Mode::Selective && file.zones.has_shadow();
     asked.then(|| file.zones.map_id(&file.full_on))
 }
 
@@ -322,7 +321,12 @@ pub(crate) fn select(args: &SelectArgs) -> Result<ExitCode, Failure> {
     let mut file = flow_of(&disk.root)?;
     let files = files_of(&disk)?;
 
-    file.zones.enforce &= !args.shadow;
+    if args.shadow {
+        file.zones.enforce = false;
+        for zone in file.zones.zones.values_mut() {
+            zone.enforce = None;
+        }
+    }
     let chosen = choose(
         &disk,
         &file,

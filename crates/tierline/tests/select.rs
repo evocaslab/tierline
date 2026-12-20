@@ -342,3 +342,45 @@ fn fail_first_prints_one_call_per_hook_with_the_failed_one_first() {
         .collect();
     assert_eq!(last, ["b", "a"]);
 }
+
+#[test]
+fn mixed_zone_modes_enforce_only_enforced_zones_and_shadow_flag_overrides_all() {
+    let repo = Fixture::empty();
+    repo.write(
+        ".pre-commit-config.yaml",
+        "repos:\n  - repo: local\n    hooks:\n      - {id: docs, name: docs, language: system, entry: md}\n      - {id: py, name: py, language: system, entry: ruff}\n",
+    );
+    repo.write(
+        "dev-flow.toml",
+        "kind = \"tool\"\n[select]\nmode = \"shadow\"\n\
+         [select.zones.docs]\nneeds = [\"^docs/\"]\nsafe = [\"^other/\"]\nmode = \"enforce\"\n\
+         [select.zones.py]\nneeds = [\"\\\\.py$\"]\nsafe = [\"^other/\"]\n",
+    );
+    repo.write("other/a.txt", "old\n");
+    repo.commit("base", "2030-01-01T00:00:00Z");
+    repo.git(&["switch", "-q", "-c", "work"]);
+    repo.write("other/a.txt", "new\n");
+    commit(&repo);
+
+    let answer = select(&repo, &[]);
+    assert_eq!(ids(&answer, "selected"), ["py"]);
+    assert_eq!(ids(&answer, "skipped"), ["docs"]);
+    assert_eq!(answer["would_skip"], json!(["py"]));
+    assert_eq!(
+        answer["zone_modes"],
+        json!({"docs": "enforce", "py": "shadow"})
+    );
+    assert!(answer["zones_map"].is_string());
+    assert_eq!(
+        answer["command"],
+        json!([["prek", "run", "--all-files", "py"]])
+    );
+
+    let shadowed = select(&repo, &["--shadow"]);
+    assert_eq!(ids(&shadowed, "selected"), ["docs", "py"]);
+    assert_eq!(shadowed["would_skip"], json!(["docs", "py"]));
+    assert_eq!(
+        shadowed["zone_modes"],
+        json!({"docs": "shadow", "py": "shadow"})
+    );
+}

@@ -437,3 +437,43 @@ fn a_fixer_fails_without_fix_and_when_it_never_settles() {
         "{done:?}"
     );
 }
+
+#[test]
+fn mixed_zone_modes_surface_in_run_and_enforce_only_enforced_zones() {
+    let flow = "[select]\nmode = \"enforce\"\n\
+                [select.zones.a]\nneeds = [\"^a/\"]\nsafe = [\"^c/\"]\n\
+                [select.zones.b]\nneeds = [\"^b/\"]\nsafe = [\"^c/\"]\nmode = \"shadow\"\n";
+    let repo = Repo::new(&["a", "b"], flow);
+    repo.repo.write(
+        ".pre-commit-config.yaml",
+        "repos:\n-   repo: local\n    hooks:\n    -   id: a\n    -   id: b\n",
+    );
+    repo.repo.commit("hooks", "2030-01-02T00:00:00Z");
+    repo.repo.git(&["checkout", "-qb", "work"]);
+    repo.repo.write("c/x.txt", "x\n");
+    repo.repo.commit("work", "2030-01-03T00:00:00Z");
+
+    let dry = repo.run(&["--base", "main", "--dry-run"]);
+    assert_eq!(code(&dry), 0, "{dry:?}");
+    let dry: Value = serde_json::from_slice(&dry.stdout).unwrap();
+    assert_eq!(dry["zone_modes"], json!({"a": "enforce", "b": "shadow"}));
+    assert_eq!(dry["would_skip"], json!(["b"]));
+    assert_eq!(dry["deferred"], json!(["a"]));
+    assert_eq!(dry["steps"].as_array().unwrap().len(), 1);
+    assert_eq!(dry["steps"][0]["hook"], "b");
+
+    let result = repo.outside().join("result.json");
+    let done = repo.run(&["--base", "main", "--result", result.to_str().unwrap()]);
+    assert_eq!(code(&done), 0, "{done:?}");
+    assert_eq!(repo.calls(), ["b"]);
+    let out = String::from_utf8_lossy(&done.stdout);
+    assert!(out.contains("zones: a=enforce, b=shadow"), "{out}");
+    let summary: Value = serde_json::from_slice(&std::fs::read(result).unwrap()).unwrap();
+    assert_eq!(
+        summary["zone_modes"],
+        json!({"a": "enforce", "b": "shadow"})
+    );
+    let note = repo.note();
+    assert_eq!(note["zone_modes"], json!({"a": "enforce", "b": "shadow"}));
+    assert_eq!(note["deferred"], json!(["a"]));
+}

@@ -144,6 +144,7 @@ fn a_path_a_zone_of_the_hook_calls_safe_does_not_widen() {
         hooks: Vec::new(),
         needs: vec!["^crates/".to_owned()],
         safe: vec!["^docs/".to_owned()],
+        enforce: None,
     };
     let zones = Zones {
         enforce: false,

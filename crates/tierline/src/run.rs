@@ -101,6 +101,8 @@ struct DryRun<'a> {
     steps: &'a [Step],
     deferred: Option<&'a [String]>,
     would_skip: &'a [String],
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    zone_modes: &'a BTreeMap<String, String>,
     /// With --shards or --budget: what runs side by side.
     #[serde(skip_serializing_if = "Option::is_none")]
     shards: Option<&'a [Lane]>,
@@ -125,6 +127,8 @@ struct Summary<'a> {
     hooks: &'a [HookRun],
     deferred: Option<&'a [String]>,
     recorded: bool,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    zone_modes: &'a BTreeMap<String, String>,
     /// With --fix: the paths the hooks rewrote.
     #[serde(skip_serializing_if = "<[String]>::is_empty")]
     fixed: &'a [String],
@@ -548,6 +552,7 @@ fn dry_run(
         steps: &plan.steps,
         deferred: plan.deferred.as_deref(),
         would_skip: &selection.would_skip,
+        zone_modes: &selection.zone_modes,
         shards,
     })?;
     Ok(ExitCode::SUCCESS)
@@ -589,7 +594,12 @@ impl Before {
 }
 
 /// Say that the records already prove the run, when they do.
-fn carried(disk: &Disk, args: &RunArgs, before: &Before) -> Result<bool, Failure> {
+fn carried(
+    disk: &Disk,
+    args: &RunArgs,
+    before: &Before,
+    zone_modes: &BTreeMap<String, String>,
+) -> Result<bool, Failure> {
     let Some(tree) = &before.tree else {
         return Ok(false);
     };
@@ -611,6 +621,7 @@ fn carried(disk: &Disk, args: &RunArgs, before: &Before) -> Result<bool, Failure
                 hooks: &[],
                 deferred: Some(&[]),
                 recorded: false,
+                zone_modes,
                 fixed: &[],
             },
         );
@@ -624,7 +635,7 @@ fn keep(
     disk: &Disk,
     args: &RunArgs,
     before: &Before,
-    (deferred, shadow): (Option<&[String]>, Option<Shadow>),
+    (deferred, shadow, zone_modes): (Option<&[String]>, Option<Shadow>, &BTreeMap<String, String>),
     ran: &Ran,
     run_s: f64,
 ) -> Result<bool, Failure> {
@@ -662,6 +673,7 @@ fn keep(
             ran: Some(ran.count),
             hooks: (!ran.hooks.is_empty()).then(|| ran.hooks.clone()),
             shadow,
+            zone_modes: zone_modes.clone(),
         },
     )?;
     Ok(true)
@@ -699,7 +711,7 @@ pub(crate) fn run(args: &RunArgs) -> Result<ExitCode, Failure> {
     no_skip_variable()?;
     let started = Instant::now();
     let before = Before::of(&disk)?;
-    if carried(&disk, args, &before)? {
+    if carried(&disk, args, &before, &chosen.selection.zone_modes)? {
         return Ok(ExitCode::SUCCESS);
     }
     let order: Vec<&[Step]> = shards.as_ref().map_or_else(
@@ -716,7 +728,11 @@ pub(crate) fn run(args: &RunArgs) -> Result<ExitCode, Failure> {
     if let Some(path) = &args.hooks_log {
         hooks_log(path, &ran.hooks)?;
     }
-    let left = (plan.deferred.as_deref(), shadow);
+    let left = (
+        plan.deferred.as_deref(),
+        shadow,
+        &chosen.selection.zone_modes,
+    );
     let recorded = keep(&disk, args, &before, left, &ran, run_s)?;
     let (outcome, word, code) = if ran.stopped {
         (Outcome::Stopped, "stopped", STOPPED)
@@ -736,6 +752,18 @@ pub(crate) fn run(args: &RunArgs) -> Result<ExitCode, Failure> {
         ran.count,
         plan.steps.len()
     )));
+    if !chosen.selection.zone_modes.is_empty() {
+        let modes: Vec<String> = chosen
+            .selection
+            .zone_modes
+            .iter()
+            .map(|(name, mode)| format!("{name}={mode}"))
+            .collect();
+        output::line(&tierline_core::text::printable(&format!(
+            "zones: {}",
+            modes.join(", ")
+        )));
+    }
     let fixed: Vec<String> = ran.fixed.iter().cloned().collect();
     if !fixed.is_empty() {
         output::line(&tierline_core::text::printable(&format!(
@@ -754,6 +782,7 @@ pub(crate) fn run(args: &RunArgs) -> Result<ExitCode, Failure> {
                 hooks: &ran.hooks,
                 deferred: plan.deferred.as_deref(),
                 recorded,
+                zone_modes: &chosen.selection.zone_modes,
                 fixed: &fixed,
             },
         );

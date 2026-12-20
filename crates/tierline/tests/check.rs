@@ -789,6 +789,23 @@ fn an_enforced_zone_needs_a_periodic_tier_that_blocks() {
         !found.iter().any(|line| line.contains("enforces a zone")),
         "{found:#?}"
     );
+
+    // per-zone enforce under select shadow requires backing for the enforced zone only
+    let mixed = "[select]\nmode = \"shadow\"\n\
+                 [select.zones.docs]\nneeds = [\"^docs/\"]\nmode = \"enforce\"\n\
+                 [select.zones.rust]\nneeds = [\"^src/\"]\n";
+    repo.write("dev-flow.toml", &format!("{flow}{mixed}"));
+    repo.fails_with("dev-flow tiers: [select] enforces a zone of docs");
+
+    // per-zone shadow under select enforce does not require backing for the shadow zone
+    let shadow_override = "[select]\nmode = \"enforce\"\n\
+                           [select.zones.docs]\nneeds = [\"^docs/\"]\nmode = \"shadow\"\n";
+    repo.write("dev-flow.toml", &format!("{flow}{shadow_override}"));
+    let (found, _) = repo.check();
+    assert!(
+        !found.iter().any(|line| line.contains("enforces a zone")),
+        "{found:#?}"
+    );
 }
 
 #[test]

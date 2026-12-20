@@ -127,3 +127,48 @@ fn a_saved_selection_carries_the_evidence_into_record_add() {
     repo.commit("more", "2030-01-03T00:00:00Z");
     assert_eq!(run(&repo, &add).status.code(), Some(2));
 }
+
+#[test]
+fn mixed_zone_modes_enforce_one_zone_and_keep_shadow_evidence_for_the_other() {
+    let repo = Fixture::empty();
+    repo.git(&["config", "user.name", "t"]);
+    repo.git(&["config", "user.email", "t@t"]);
+    repo.write(
+        ".pre-commit-config.yaml",
+        "repos:\n-   repo: local\n    hooks:\n    -   id: docs\n    -   id: py\n",
+    );
+    repo.write(
+        "dev-flow.toml",
+        &format!(
+            "kind = \"tool\"\n[select]\nmode = \"shadow\"\n\
+             [select.zones.docs]\nneeds = [\"^docs/\"]\nsafe = [\"^other/\"]\nmode = \"enforce\"\n\
+             [select.zones.py]\nneeds = [\"\\\\.py$\"]\nsafe = [\"^other/\"]\n{NIGHTLY}"
+        ),
+    );
+    repo.write("other/a.txt", "old\n");
+    repo.commit("base", "2030-01-01T00:00:00Z");
+    repo.git(&["switch", "-q", "-c", "work"]);
+    repo.write("other/a.txt", "new\n");
+    repo.commit("work", "2030-01-02T00:00:00Z");
+
+    let done = run(&repo, &["run", "--tier", "landing", "--base", "main"]);
+    assert_eq!(done.status.code(), Some(0), "{done:?}");
+    let note = repo.git_out(&["notes", "--ref=refs/notes/tierline", "show", "HEAD"]);
+    let record: Value = serde_json::from_str(&note).unwrap();
+    assert_eq!(record["deferred"], json!(["docs"]));
+    assert_eq!(record["shadow"]["would_skip"], json!(["py"]));
+    assert_eq!(
+        record["zone_modes"],
+        json!({"docs": "enforce", "py": "shadow"})
+    );
+    let (found, code) = shadow(&repo);
+    assert_eq!(code, 1, "{found}");
+    let py = found["hooks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|hook| hook["hook"] == "py")
+        .unwrap();
+    assert_eq!(py["passed"], 1);
+    assert_eq!(py["why"], json!([]));
+}

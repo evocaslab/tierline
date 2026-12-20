@@ -208,3 +208,57 @@ fn the_raw_diff_gives_both_sides_of_a_rename_and_the_modes() {
     assert!(found[3].submodule && !found[2].submodule);
     assert_eq!(raw_changes("nonsense\0"), None);
 }
+
+#[test]
+fn mixed_zone_modes_enforce_only_the_enforced_zones() {
+    use crate::flow::Zone;
+    let zones = Zones {
+        enforce: false,
+        zones: [
+            (
+                "docs".to_owned(),
+                Zone {
+                    needs: vec!["^docs/".to_owned()],
+                    safe: vec!["^other/".to_owned()],
+                    enforce: Some(true),
+                    ..Zone::default()
+                },
+            ),
+            (
+                "py".to_owned(),
+                Zone {
+                    needs: vec!["\\.py$".to_owned()],
+                    safe: vec!["^other/".to_owned()],
+                    enforce: None,
+                    ..Zone::default()
+                },
+            ),
+        ]
+        .into(),
+    };
+    let config = "repos:\n  - repo: local\n    hooks:\n      - {id: docs, entry: md}\n      - {id: py, entry: ruff}\n";
+    let found = select(&Request {
+        config: Some(config),
+        files: &[],
+        changes: &[Change::file("other/a.txt")],
+        full: None,
+        full_on: &[],
+        zones: &zones,
+        narrow: &[],
+        manifests: &[],
+        stages: &["pre-commit"],
+        runner: Runner::Prek,
+    });
+    assert_eq!(ids(&found.selected), ["py"]);
+    assert_eq!(found.skipped, ["docs"]);
+    assert_eq!(found.would_skip, ["py"]);
+    assert_eq!(
+        found.zone_modes,
+        [
+            ("docs".to_owned(), "enforce".to_owned()),
+            ("py".to_owned(), "shadow".to_owned()),
+        ]
+        .into()
+    );
+    assert_eq!(found.command, [vec!["prek", "run", "--all-files", "py"]]);
+}

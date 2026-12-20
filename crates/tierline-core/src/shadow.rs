@@ -212,6 +212,7 @@ mod tests {
                 map: zones().map_id(&[]),
                 would_skip: vec!["test".to_owned()],
             }),
+            zone_modes: BTreeMap::new(),
         }
     }
 
@@ -272,6 +273,10 @@ mod tests {
     fn the_map_id_follows_the_patterns_and_not_the_mode() {
         let mut changed = zones();
         changed.enforce = true;
+        assert_eq!(changed.map_id(&[]), zones().map_id(&[]));
+        if let Some(zone) = changed.zones.get_mut("test") {
+            zone.enforce = Some(true);
+        }
         assert_eq!(changed.map_id(&[]), zones().map_id(&[]));
         assert_ne!(changed.map_id(&["^x".to_owned()]), zones().map_id(&[]));
     }

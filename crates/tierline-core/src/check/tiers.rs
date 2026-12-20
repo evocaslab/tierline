@@ -352,17 +352,21 @@ pub(super) fn check(repo: &Repo<'_>) -> Vec<Finding> {
         ));
     }
     // a skip at landing needs a later run that blocks what the skip could have broken
-    if let Some(Ok(flow)) = &repo.flow
-        && flow.zones.enforce
-    {
-        out.extend(flow.zones.unbacked(&flow.periodic).iter().map(|hook| {
-            Finding::fail(
-                RULE,
-                format!(
-                    "[select] enforces a zone of {hook}, and no [periodic.<name>] that blocks release or deploy covers it"
-                ),
-            )
-        }));
+    if let Some(Ok(flow)) = &repo.flow {
+        out.extend(
+            flow.zones
+                .unbacked(&flow.periodic)
+                .into_iter()
+                .filter(|hook| flow.zones.hook_enforced(hook))
+                .map(|hook| {
+                    Finding::fail(
+                        RULE,
+                        format!(
+                            "[select] enforces a zone of {hook}, and no [periodic.<name>] that blocks release or deploy covers it"
+                        ),
+                    )
+                }),
+        );
     }
     if out.is_empty() {
         out.push(Finding::new(RULE, State::Ok, ""));

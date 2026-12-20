@@ -14,7 +14,7 @@ pub(super) fn unconcerned(zones: &Zones, id: &str, change: &Change) -> bool {
     let own: Vec<&Zone> = zones
         .zones
         .iter()
-        .filter(|(name, zone)| covers(name, zone, id))
+        .filter(|(name, zone)| zone.covers(name, id))
         .map(|(_, zone)| zone)
         .collect();
     !own.is_empty()
@@ -32,15 +32,6 @@ pub(super) fn unconcerned(zones: &Zones, id: &str, change: &Change) -> bool {
             .all(|source| trusted(source).is_some_and(|one| !one.is_match(&change.path)))
 }
 
-/// Whether the zone is about the hook `id`.
-fn covers(name: &str, zone: &Zone, id: &str) -> bool {
-    if zone.hooks.is_empty() {
-        name == id
-    } else {
-        zone.hooks.iter().any(|hook| hook == id)
-    }
-}
-
 /// The ids of `scoped` hooks the zones clear; an `always_run` hook is never one.
 pub(super) fn cleared(request: &Request<'_>, scoped: &[(&Hook, &str, Verdict)]) -> Vec<String> {
     let zones = &request.zones.zones;
@@ -56,7 +47,7 @@ pub(super) fn cleared(request: &Request<'_>, scoped: &[(&Hook, &str, Verdict)]) 
     for (hook, ..) in scoped {
         let own: Vec<&Zone> = zones
             .iter()
-            .filter(|(name, zone)| covers(name, zone, &hook.id))
+            .filter(|(name, zone)| zone.covers(name, &hook.id))
             .map(|(_, zone)| zone)
             .collect();
         let always = scoped

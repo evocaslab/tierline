@@ -66,6 +66,9 @@ pub struct Record {
     /// What zones in shadow mode would have skipped; `None` when the run did not ask them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shadow: Option<Shadow>,
+    /// Effective mode (`"enforce"` or `"shadow"`) per configured zone.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub zone_modes: BTreeMap<String, String>,
 }
 
 /// The answer of zones that only report, kept beside what the hooks then did.

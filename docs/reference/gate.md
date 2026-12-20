@@ -47,11 +47,13 @@ unmapped = "run"       # the only value: a path no zone names runs every zoned h
 [select.zones.rust]    # the zone name is the hook id, unless `hooks` lists ids
 needs = ["\\.rs$", "^Cargo\\."]
 safe = ["^docs/"]
+mode = "enforce"       # optional: "shadow" or "enforce", overriding [select] mode (inherits when omitted)
 ```
 
-A zoned hook is skipped only when every changed path is named by some zone (`needs` or `safe`) and none matches the
-`needs` of a zone of that hook. An `always_run` hook, a symlink and a submodule are never skipped, and a full run
-ignores zones. `select --shadow` reports only, whatever the file says.
+A zoned hook is skipped only when every changed path is named by some zone (`needs` or `safe`), none matches the
+`needs` of a zone of that hook, and every zone covering the hook is in `enforce` mode. An `always_run` hook, a symlink
+and a submodule are never skipped, and a full run ignores zones. `select --shadow` reports only, whatever the file
+says. When zones are configured, `select`, `run` and tier records include `zone_modes` with each zone's effective mode.
 
 ### From shadow to enforce
 

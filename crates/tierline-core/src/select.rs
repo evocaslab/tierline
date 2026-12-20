@@ -3,6 +3,8 @@
 //! Every doubt selects the hook or asks for a full run: a hook is skipped only when the config shows that no touched
 //! path concerns it.
 
+use std::collections::BTreeMap;
+
 use regex::Regex;
 use serde::Serialize;
 use yaml_rust2::Yaml;
@@ -155,6 +157,9 @@ pub struct Selection {
     /// Hooks an enforced zone would skip; they still run.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub would_skip: Vec<String>,
+    /// Effective mode (`"enforce"` or `"shadow"`) per configured zone.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub zone_modes: BTreeMap<String, String>,
     /// Hooks that need only some workspace packages; the commands run them whole.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub narrowed: Vec<Narrowed>,
@@ -504,6 +509,7 @@ fn full(request: &Request<'_>, hooks: Option<&[Hook]>, reason: String) -> Select
         mode: Mode::Full,
         reason: Some(reason),
         selected,
+        zone_modes: request.zones.modes(),
         command,
         ..Selection::default()
     }
@@ -542,15 +548,24 @@ fn selective(request: &Request<'_>, config: &Config) -> Selection {
             });
         }
     }
+    out.zone_modes = request.zones.modes();
     let cleared = zones::cleared(request, &scoped);
-    if request.zones.enforce {
-        out.selected.retain(|picked| !cleared.contains(&picked.id));
-        out.unknown.retain(|picked| !cleared.contains(&picked.id));
-    } else {
-        out.would_skip = cleared
-            .into_iter()
-            .filter(|id| known(&out.selected, id) || known(&out.unknown, id))
-            .collect();
+    let mut enforced_skips = Vec::new();
+    for id in cleared {
+        if !(known(&out.selected, &id) || known(&out.unknown, &id)) {
+            continue;
+        }
+        if request.zones.hook_enforced(&id) {
+            enforced_skips.push(id);
+        } else {
+            out.would_skip.push(id);
+        }
+    }
+    if !enforced_skips.is_empty() {
+        out.selected
+            .retain(|picked| !enforced_skips.contains(&picked.id));
+        out.unknown
+            .retain(|picked| !enforced_skips.contains(&picked.id));
     }
     let runs = |id: &str| known(&out.selected, id) || known(&out.unknown, id);
     let mut skipped: Vec<String> = Vec::new();
