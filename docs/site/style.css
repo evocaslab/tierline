@@ -80,13 +80,6 @@ button[hidden] {
   display: none;
 }
 
-.crumb img {
-  width: 20px;
-  height: 20px;
-  margin-inline-end: 0.3rem;
-  vertical-align: -0.3em;
-}
-
 .search {
   margin-block: 0.75rem;
 }

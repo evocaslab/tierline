@@ -466,8 +466,7 @@ def frame(parts: Frame) -> str:
     {sprite()}
     <header>
       <div class="top">
-        <p class="crumb"><a href="{DOCS_ROOT}"><img
-          src="{base}evocaslab.svg" alt="" width="20" height="20">EvoCASLab docs</a>
+        <p class="crumb"><a href="{DOCS_ROOT}">EvoCASLab docs</a>
           <span aria-hidden="true">&rsaquo;</span> tierline</p>{share}
       </div>
       <img src="{base}logo.svg" alt="" width="56" height="56">
