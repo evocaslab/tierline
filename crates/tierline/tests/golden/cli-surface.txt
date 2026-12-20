@@ -6,6 +6,7 @@ Usage: tierline <COMMAND>
 Commands:
   check          Check one repo against the development flow; exit 1 with one line per broken rule
   init           Write the smallest setup that passes `check` into a git repository that has none of it
+  ci             Write .github/workflows/tierline.yml from dev-flow.toml; with --check, exit 1 when it is not current
   select         Name the hooks that the changes since a base need, and the commands that run them (one JSON object)
   plan           Select the narrowest safe gate scope(s) for the diff since a base, and explain why
   shard          Split the hooks into shards by their measured seconds (one JSON object). Runs no hook
@@ -61,6 +62,18 @@ Options:
       --kind <KIND>        The repo kind. A deployed kind also needs a smoke recipe and a `deploy-*` tag, so it is set up by hand [default: tool] [possible values: tool, library, desktop-app, notes]
       --profile <PROFILE>  `evocaslab`: the full house setup. `standard`: no house documents or model, their rules skipped [default: evocaslab] [possible values: standard, evocaslab]
   -h, --help               Print help
+
+$ tierline ci --help
+Write .github/workflows/tierline.yml from dev-flow.toml; with --check, exit 1 when it is not current
+
+Usage: tierline ci [OPTIONS] [DIR]
+
+Arguments:
+  [DIR]  The root of the repository [default: .]
+
+Options:
+      --check  Write nothing; exit 1 when the workflow is not what dev-flow.toml gives
+  -h, --help   Print help
 
 $ tierline select --help
 Name the hooks that the changes since a base need, and the commands that run them (one JSON object)
@@ -301,6 +314,7 @@ Commands
   tierline init [DIR] [--kind tool|library|desktop-app|notes]
       Write the smallest setup that passes check into the root of a git repository. Changes no file: when one is
       there already it writes nothing and exits 1.
+  tierline ci [DIR] [--check]    Write .github/workflows/tierline.yml from dev-flow.toml; --check only compares.
   tierline check [DIR] [--json] [--warn] [--base REF] [--kind K] [--registry-kind K]
                  [--required NAME]... [--required-file FILE] [--format ommascore [--subject NAME]] [--skip RULE]...
       One line per broken rule. --skip leaves a rule out (agents, tiers, release, changelog, diagram, ci,
@@ -376,8 +390,7 @@ Commands
       For a caller with its own limits: --limit S (instead of the file's), --spent S (counted seconds of earlier
       steps, counted against the limit), --warn-only (never stop), --keep-if-exists FILE (never stop once it exists),
       --long TEXT=S (at least S once a process of the run has TEXT in its command line; --result adds long_seen).
-  tierline backlog-files [--staged] [FILE]...
-      Fail on backlog item files (docs/backlog/B-*.md).
+  tierline backlog-files [--staged] [FILE]...    Fail on backlog item files (docs/backlog/B-*.md).
   tierline proof [DIR] [--nightly-runs FILE] [--runs FILE | --records[=REF]] [--name NAME] [--json]
       Whether the flow is really followed: t0, t2, t4, release, model, time; one line each. Exit 1 unless all are ok.
       --nightly-runs: saved `gh run list --event schedule --status completed --json conclusion,createdAt,event,workflowName`.

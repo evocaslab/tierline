@@ -99,6 +99,8 @@ skip = ["agents", "diagram"]
 
 ```bash
 tierline init [DIR] [--kind K]         # the smallest setup that passes check, into a repository without one
+tierline ci [DIR]                      # write .github/workflows/tierline.yml from dev-flow.toml
+tierline ci --check                    # write nothing, exit 1 when that workflow is not current
 tierline check [DIR]                   # one line per broken rule, exit 1; --warn, --json, --skip RULE
 tierline check --base origin/main --required-file rules.json   # also judge the changelog and the required checks
 tierline check --format ommascore      # one check-result/1 record per rule, for `ommascore verdict`
@@ -139,6 +141,13 @@ The method behind the rules, what each command enforces, and the formats of the 
 
 Everything works offline. `--required-file` takes the JSON of GitHub's "rules for a branch", fetched by the caller.
 `TIERLINE_ATLAS_BIN` names the atlas binary.
+
+`tierline ci` writes a GitHub Actions workflow with two jobs: `landing` runs the `T2` command of `[tiers]` on a push
+to `main`, a pull request and by hand; `nightly` runs the command of the scheduled `[periodic.<name>]` tier (daily,
+weekly or monthly; `merge` is not a clock) on its schedule and by hand, then pushes the tier records
+(`refs/notes/tierline`). Only that job has `contents: write`. A tier that is absent or `"none"` gives no job. The tools
+of the commands are the repository's own composite action `.github/actions/tierline-setup/action.yml` (input `tier`),
+called when the file exists. A command with `${{` or a line break is refused, and so is a second scheduled tier.
 
 The longer reference:
 
@@ -197,7 +206,8 @@ just release-check   # on a clean main: the tag equals the `version` in Cargo.to
 - The second badge row is real results: the `fmt`, `clippy` and `test` jobs of the `ci` workflow on `main`, and
   the Rust line coverage the `Pages` workflow measures with `cargo llvm-cov` and publishes as `coverage.json`. The
   `ruff` and `basedpyright` jobs check only the repo's Python helper scripts.
-- The `nightly` workflow runs `just q-nightly` (the full gate) once a day and records the result in the
+- The `tierline` workflow is what `tierline ci` writes from this repo's `dev-flow.toml`: the gate on `main` and pull
+  requests, and a `nightly` job that runs `just q-nightly` (the full gate) once a day and records the result in the
   `refs/notes/tierline` notes; the release workflow refuses a tag whose records do not prove it.
 - Layout: [ARCHITECTURE.md](https://github.com/evocaslab/tierline/blob/v0.5.0/ARCHITECTURE.md). Releasing: [docs/RELEASING.md](https://github.com/evocaslab/tierline/blob/v0.5.0/docs/RELEASING.md).
 

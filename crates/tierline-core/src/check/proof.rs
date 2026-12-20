@@ -314,13 +314,16 @@ fn t2(repo: &Repo<'_>) -> Finding {
     }
 }
 
-/// Whether a workflow calls itself nightly and is scheduled every day.
+/// Whether a workflow has a nightly (by its file or name, or the `nightly` job of the one `tierline ci` writes) and
+/// is scheduled every day.
 fn is_nightly(flow: &Workflow) -> bool {
     let own = yaml::text(yaml::get(&flow.data, "name"));
-    if !format!("{} {own}", stem(&flow.file))
+    let named = format!("{} {own}", stem(&flow.file))
         .to_lowercase()
-        .contains("nightly")
-    {
+        .contains("nightly");
+    let generated = crate::ci::WORKFLOW.ends_with(&format!("/{}", flow.file))
+        && flow.jobs.iter().any(|(id, _)| id == "nightly");
+    if !named && !generated {
         return false;
     }
     let on = yaml::get(&flow.data, "on");

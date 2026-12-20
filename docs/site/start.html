@@ -95,6 +95,8 @@ A repository can also turn rules off itself, in <code>dev-flow.toml</code> (<cod
 <span class="n">skip</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"agents"</span><span class="p">,</span><span class="w"> </span><span class="s2">"diagram"</span><span class="p">]</span></code></pre></div>
 <h2 id="use"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-terminal"/></svg>Use</h2>
 <div class="code"><div class="code-bar"><span>Shell</span><ui-copy data-target="#code-6"><button type="button" aria-label="Copy the Shell code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-6">tierline<span class="w"> </span>init<span class="w"> </span><span class="o">[</span>DIR<span class="o">]</span><span class="w"> </span><span class="o">[</span>--kind<span class="w"> </span>K<span class="o">]</span><span class="w">         </span><span class="c1"># the smallest setup that passes check, into a repository without one</span>
+tierline<span class="w"> </span>ci<span class="w"> </span><span class="o">[</span>DIR<span class="o">]</span><span class="w">                      </span><span class="c1"># write .github/workflows/tierline.yml from dev-flow.toml</span>
+tierline<span class="w"> </span>ci<span class="w"> </span>--check<span class="w">                    </span><span class="c1"># write nothing, exit 1 when that workflow is not current</span>
 tierline<span class="w"> </span>check<span class="w"> </span><span class="o">[</span>DIR<span class="o">]</span><span class="w">                   </span><span class="c1"># one line per broken rule, exit 1; --warn, --json, --skip RULE</span>
 tierline<span class="w"> </span>check<span class="w"> </span>--base<span class="w"> </span>origin/main<span class="w"> </span>--required-file<span class="w"> </span>rules.json<span class="w">   </span><span class="c1"># also judge the changelog and the required checks</span>
 tierline<span class="w"> </span>check<span class="w"> </span>--format<span class="w"> </span>ommascore<span class="w">      </span><span class="c1"># one check-result/1 record per rule, for `ommascore verdict`</span>
@@ -163,6 +165,12 @@ tierline<span class="w"> </span>agent-help<span class="w">                    </
 <a href="method.html">the development flow</a> and <a href="tiers.html">the gate tiers</a>.</p>
 <p>Everything works offline. <code>--required-file</code> takes the JSON of GitHub's &quot;rules for a branch&quot;, fetched by the caller.
 <code>TIERLINE_ATLAS_BIN</code> names the atlas binary.</p>
+<p><code>tierline ci</code> writes a GitHub Actions workflow with two jobs: <code>landing</code> runs the <code>T2</code> command of <code>[tiers]</code> on a push
+to <code>main</code>, a pull request and by hand; <code>nightly</code> runs the command of the scheduled <code>[periodic.&lt;name&gt;]</code> tier (daily,
+weekly or monthly; <code>merge</code> is not a clock) on its schedule and by hand, then pushes the tier records
+(<code>refs/notes/tierline</code>). Only that job has <code>contents: write</code>. A tier that is absent or <code>&quot;none&quot;</code> gives no job. The tools
+of the commands are the repository's own composite action <code>.github/actions/tierline-setup/action.yml</code> (input <code>tier</code>),
+called when the file exists. A command with <code>${{</code> or a line break is refused, and so is a second scheduled tier.</p>
 <p>The longer reference:</p>
 <ul>
 <li><a href="gate.html">Running the gate</a>: run only the hooks a change needs (<code>select</code>, zones, narrowed cargo
