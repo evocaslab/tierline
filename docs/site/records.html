@@ -11,7 +11,10 @@
     <title>tierline: tier records and verdicts</title>
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="layout.css">
+    <link rel="stylesheet" href="ui.css">
+    <link rel="stylesheet" href="code.css">
     <link rel="stylesheet" href="style.css">
+    <script defer src="ui.js"></script>
   </head>
   <body>
     <a class="skip" href="#main">Skip to the content</a>
@@ -46,19 +49,16 @@
 <h2 id="tier-records-as-git-notes"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-page"/></svg>Tier records as git notes</h2>
 <p>A record says that a tier passed or failed on a commit and its tree, so that a run made on one machine can be checked
 on another. Records are JSON lines (<code>tier-record/1</code>) in the notes of <code>refs/notes/tierline</code> (<code>--ref</code> names another).</p>
-<pre tabindex="0"><code class="language-bash">tierline record add --tier landing --result pass --run-s 312.5 --deferred docs   # HEAD; prints the line
-tierline record add --tier landing --result pass --hooks hooks.jsonl             # with each hook's result
-tierline record check HEAD --tier landing                  # one JSON object; exit 0 only for a proven full pass
-tierline record check HEAD --tier landing --allow-deferred # a selective pass is enough
-</code></pre>
-<pre tabindex="0"><code class="language-json">{&quot;schema&quot;:&quot;tier-record/1&quot;,&quot;commit&quot;:&quot;&lt;sha&gt;&quot;,&quot;tree&quot;:&quot;&lt;sha&gt;&quot;,&quot;tier&quot;:&quot;landing&quot;,&quot;result&quot;:&quot;pass&quot;,&quot;tool&quot;:&quot;tierline &lt;version&gt;&quot;,&quot;ts&quot;:&quot;2026-12-17T10:00:00Z&quot;,&quot;run_s&quot;:312.5,&quot;deferred&quot;:[&quot;docs&quot;]}
-</code></pre>
+<div class="code"><div class="code-bar"><span>Shell</span><ui-copy data-target="#code-1"><button type="button" aria-label="Copy the Shell code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-1">tierline<span class="w"> </span>record<span class="w"> </span>add<span class="w"> </span>--tier<span class="w"> </span>landing<span class="w"> </span>--result<span class="w"> </span>pass<span class="w"> </span>--run-s<span class="w"> </span><span class="m">312</span>.5<span class="w"> </span>--deferred<span class="w"> </span>docs<span class="w">   </span><span class="c1"># HEAD; prints the line</span>
+tierline<span class="w"> </span>record<span class="w"> </span>add<span class="w"> </span>--tier<span class="w"> </span>landing<span class="w"> </span>--result<span class="w"> </span>pass<span class="w"> </span>--hooks<span class="w"> </span>hooks.jsonl<span class="w">             </span><span class="c1"># with each hook's result</span>
+tierline<span class="w"> </span>record<span class="w"> </span>check<span class="w"> </span>HEAD<span class="w"> </span>--tier<span class="w"> </span>landing<span class="w">                  </span><span class="c1"># one JSON object; exit 0 only for a proven full pass</span>
+tierline<span class="w"> </span>record<span class="w"> </span>check<span class="w"> </span>HEAD<span class="w"> </span>--tier<span class="w"> </span>landing<span class="w"> </span>--allow-deferred<span class="w"> </span><span class="c1"># a selective pass is enough</span></code></pre></div>
+<div class="code"><div class="code-bar"><span>JSON</span><ui-copy data-target="#code-2"><button type="button" aria-label="Copy the JSON code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-2"><span class="p">{</span><span class="nt">"schema"</span><span class="p">:</span><span class="s2">"tier-record/1"</span><span class="p">,</span><span class="nt">"commit"</span><span class="p">:</span><span class="s2">"&lt;sha&gt;"</span><span class="p">,</span><span class="nt">"tree"</span><span class="p">:</span><span class="s2">"&lt;sha&gt;"</span><span class="p">,</span><span class="nt">"tier"</span><span class="p">:</span><span class="s2">"landing"</span><span class="p">,</span><span class="nt">"result"</span><span class="p">:</span><span class="s2">"pass"</span><span class="p">,</span><span class="nt">"tool"</span><span class="p">:</span><span class="s2">"tierline &lt;version&gt;"</span><span class="p">,</span><span class="nt">"ts"</span><span class="p">:</span><span class="s2">"2026-12-17T10:00:00Z"</span><span class="p">,</span><span class="nt">"run_s"</span><span class="p">:</span><span class="mf">312.5</span><span class="p">,</span><span class="nt">"deferred"</span><span class="p">:[</span><span class="s2">"docs"</span><span class="p">]}</span></code></pre></div>
 <p>Give <code>--deferred</code> the <code>skipped</code> hooks of a <code>select</code> run; without it the record claims that the whole gate ran. No
 machine name is written unless <code>--machine</code> gives one. tierline runs no network command, so fetch and push are yours:</p>
-<pre tabindex="0"><code class="language-bash">git fetch origin +refs/notes/tierline:refs/notes/remotes/origin/tierline
-tierline record merge refs/notes/remotes/origin/tierline
-git push origin refs/notes/tierline                       # rejected: fetch, merge and push again
-</code></pre>
+<div class="code"><div class="code-bar"><span>Shell</span><ui-copy data-target="#code-3"><button type="button" aria-label="Copy the Shell code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-3">git<span class="w"> </span>fetch<span class="w"> </span>origin<span class="w"> </span>+refs/notes/tierline:refs/notes/remotes/origin/tierline
+tierline<span class="w"> </span>record<span class="w"> </span>merge<span class="w"> </span>refs/notes/remotes/origin/tierline
+git<span class="w"> </span>push<span class="w"> </span>origin<span class="w"> </span>refs/notes/tierline<span class="w">                       </span><span class="c1"># rejected: fetch, merge and push again</span></code></pre></div>
 <p>The fetch fails while the remote has no records: push first. What counts as proof:</p>
 <ul>
 <li>A record counts for every commit with the same tree, and for no other tree.</li>
@@ -92,8 +92,7 @@ deploy.</p>
 <code>pass</code>, <code>fail</code>, <code>unknown</code> or <code>n-a</code>, weight 50 and confidence 100. The subject is <code>origin</code>'s <code>owner/name</code>, else the
 folder name; <code>--subject NAME</code> sets it. The exit code is that of a plain <code>check</code>. tierline does not judge the records:
 <a href="https://github.com/evocaslab/ommascore">OmmaScore</a> does, together with those of any other checker of that subject.</p>
-<pre tabindex="0"><code class="language-bash">tierline check --format ommascore . | ommascore verdict --policy strict@1
-</code></pre>
+<div class="code"><div class="code-bar"><span>Shell</span><ui-copy data-target="#code-4"><button type="button" aria-label="Copy the Shell code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-4">tierline<span class="w"> </span>check<span class="w"> </span>--format<span class="w"> </span>ommascore<span class="w"> </span>.<span class="w"> </span><span class="p">|</span><span class="w"> </span>ommascore<span class="w"> </span>verdict<span class="w"> </span>--policy<span class="w"> </span>strict@1</code></pre></div>
     </main>
     </div>
     <footer>

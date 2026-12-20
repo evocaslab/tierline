@@ -11,7 +11,10 @@
     <title>tierline: get started</title>
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="layout.css">
+    <link rel="stylesheet" href="ui.css">
+    <link rel="stylesheet" href="code.css">
     <link rel="stylesheet" href="style.css">
+    <script defer src="ui.js"></script>
   </head>
   <body>
     <a class="skip" href="#main">Skip to the content</a>
@@ -47,39 +50,35 @@
 <h1>Get started</h1>
 <h2 id="install"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-download"/></svg>Install</h2>
 <p>The <a href="https://pypi.org/project/evocaslab-tierline/">PyPI package</a> <code>evocaslab-tierline</code> holds the compiled binary:</p>
-<pre tabindex="0"><code class="language-bash">uv tool install evocaslab-tierline
-</code></pre>
+<div class="code"><div class="code-bar"><span>Shell</span><ui-copy data-target="#code-1"><button type="button" aria-label="Copy the Shell code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-1">uv<span class="w"> </span>tool<span class="w"> </span>install<span class="w"> </span>evocaslab-tierline</code></pre></div>
 <p>Or build it from crates.io with <code>cargo install --locked evocaslab-tierline</code>.</p>
 <p>Each <a href="https://github.com/evocaslab/tierline/releases">release</a> also carries the wheels, the sdist, <code>SHA256SUMS</code> and
 build-provenance attestations.</p>
 <p>As a prek hook, built from the pinned release tag (the repository ships <code>.pre-commit-hooks.yaml</code>, hook <code>id: tierline</code>):</p>
-<pre tabindex="0"><code class="language-yaml">repos:
-  - repo: https://github.com/evocaslab/tierline
-    rev: v0.5.0
-    hooks:
-      - id: tierline
-</code></pre>
+<div class="code"><div class="code-bar"><span>YAML</span><ui-copy data-target="#code-2"><button type="button" aria-label="Copy the YAML code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-2"><span class="nt">repos</span><span class="p">:</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">repo</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">https://github.com/evocaslab/tierline</span>
+<span class="w">    </span><span class="nt">rev</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">v0.5.0</span>
+<span class="w">    </span><span class="nt">hooks</span><span class="p">:</span>
+<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">tierline</span></code></pre></div>
 <p>Upstream <code>pre-commit</code> cannot build that hook: it runs <code>cargo install --path .</code>, which a virtual workspace refuses.
 With <code>pre-commit</code>, use the <code>local</code> form, with the version pinned:</p>
-<pre tabindex="0"><code class="language-yaml">repos:
-  - repo: local
-    hooks:
-      - id: dev-flow
-        name: dev-flow
-        language: python
-        entry: tierline check
-        additional_dependencies: [&quot;evocaslab-tierline==0.5.0&quot;]
-        pass_filenames: false
-</code></pre>
+<div class="code"><div class="code-bar"><span>YAML</span><ui-copy data-target="#code-3"><button type="button" aria-label="Copy the YAML code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-3"><span class="nt">repos</span><span class="p">:</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">repo</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">local</span>
+<span class="w">    </span><span class="nt">hooks</span><span class="p">:</span>
+<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">dev-flow</span>
+<span class="w">        </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">dev-flow</span>
+<span class="w">        </span><span class="nt">language</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">python</span>
+<span class="w">        </span><span class="nt">entry</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">tierline check</span>
+<span class="w">        </span><span class="nt">additional_dependencies</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">"evocaslab-tierline==0.5.0"</span><span class="p p-Indicator">]</span>
+<span class="w">        </span><span class="nt">pass_filenames</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">false</span></code></pre></div>
 <h2 id="start-a-repository"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-spark"/></svg>Start a repository</h2>
 <p><code>tierline init</code> writes the smallest setup that passes <code>tierline check</code> into a git repository:</p>
-<pre tabindex="0"><code class="language-bash">git init -b main demo &amp;&amp; cd demo
-tierline init                 # --kind tool (default), library, desktop-app or notes
-prek install                  # or: pre-commit install
-git add -A &amp;&amp; git commit -m &quot;chore: set up the development flow&quot;
-tierline check                # prints no broken rule, exit 0
-just q-check                  # runs tierline run --tier landing
-</code></pre>
+<div class="code"><div class="code-bar"><span>Shell</span><ui-copy data-target="#code-4"><button type="button" aria-label="Copy the Shell code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-4">git<span class="w"> </span>init<span class="w"> </span>-b<span class="w"> </span>main<span class="w"> </span>demo<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nb">cd</span><span class="w"> </span>demo
+tierline<span class="w"> </span>init<span class="w">                 </span><span class="c1"># --kind tool (default), library, desktop-app or notes</span>
+prek<span class="w"> </span>install<span class="w">                  </span><span class="c1"># or: pre-commit install</span>
+git<span class="w"> </span>add<span class="w"> </span>-A<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>git<span class="w"> </span>commit<span class="w"> </span>-m<span class="w"> </span><span class="s2">"chore: set up the development flow"</span>
+tierline<span class="w"> </span>check<span class="w">                </span><span class="c1"># prints no broken rule, exit 0</span>
+just<span class="w"> </span>q-check<span class="w">                  </span><span class="c1"># runs tierline run --tier landing</span></code></pre></div>
 <p>The generated <code>q-check</code> needs <code>tierline</code> and <code>prek</code> on PATH, even if you use <code>pre-commit</code> for commits.
 Keep any project-specific fixers before the <a href="gate.html#run-the-gate">gate</a> and coverage reports after it in the recipe.</p>
 <p><code>tierline init</code> writes <code>AGENTS.md</code>, <code>dev-flow.toml</code>, <code>.pre-commit-config.yaml</code> (the <code>dev-flow</code> hook), a <code>justfile</code> with the landing
@@ -92,34 +91,32 @@ version of the binary that wrote them, so that version has to be on PyPI for the
 <p><code>tierline init --profile standard</code> writes a smaller setup: a short <code>AGENTS.md</code>, <code>dev-flow.toml</code>, the hook, the
 <code>justfile</code> and the workflow, with no <code>docs/dev-flow.md</code> and no model. The default, <code>evocaslab</code>, writes the full set.
 A repository can also turn rules off itself, in <code>dev-flow.toml</code> (<code>--skip</code> adds to the list):</p>
-<pre tabindex="0"><code class="language-toml">[check]
-skip = [&quot;agents&quot;, &quot;diagram&quot;]
-</code></pre>
+<div class="code"><div class="code-bar"><span>TOML</span><ui-copy data-target="#code-5"><button type="button" aria-label="Copy the TOML code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-5"><span class="k">[check]</span>
+<span class="n">skip</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"agents"</span><span class="p">,</span><span class="w"> </span><span class="s2">"diagram"</span><span class="p">]</span></code></pre></div>
 <h2 id="use"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-terminal"/></svg>Use</h2>
-<pre tabindex="0"><code class="language-bash">tierline init [DIR] [--kind K]         # the smallest setup that passes check, into a repository without one
-tierline check [DIR]                   # one line per broken rule, exit 1; --warn, --json, --skip RULE
-tierline check --base origin/main --required-file rules.json   # also judge the changelog and the required checks
-tierline check --format ommascore      # one check-result/1 record per rule, for `ommascore verdict`
-tierline select --base origin/main     # the hooks the changes need, and the commands that run them (JSON)
-tierline shard --times times.jsonl --budget 420 --cores 16   # split the hooks into shards by their measured time
-tierline run --tier landing                            # run the gate hook by hook, record the result
-tierline run --tier push --fix                         # a fixer's changes are no failure; lists the changed files
-tierline record add --tier landing --result pass       # a tier record as a git note on HEAD
-tierline record check HEAD --tier landing              # exit 0 when the records prove a pass of the tree
-tierline record merge refs/notes/remotes/origin/tierline   # join the fetched records with the local ones
-tierline shadow                        # may the zones that only report be enforced; exit 1 until all may
-tierline budget landing                # the tier's time limit in seconds (dev-flow.toml over the defaults)
-tierline placement [--dir D] [--json]  # the [placement.&quot;&lt;action&gt;&quot;] rows of dev-flow.toml, one line per action
-tierline offline                       # true or false: dev-flow.toml's offline
-tierline prepare                       # the prepare command lines of dev-flow.toml
-tierline time --tier commit -- CMD     # run CMD; warn over the limit, stop it and all it started past twice the limit
-tierline backlog-files --staged        # refuse backlog item files in a repository that keeps them elsewhere
-tierline proof [DIR] --nightly-runs nightly.json --runs runs.jsonl   # is the flow really followed here; exit 1
-tierline proof [DIR] --nightly-runs nightly.json --records           # the same, timed by the tier records
-tierline stats [DIR] --log ships.jsonl --since 2026-12-01            # releases, deploys and landing speed
-tierline flaky --since 2026-12-01 --json                            # hook failures followed by a same-tree pass
-tierline agent-help                    # one page for agents: commands, exit codes, JSON shapes
-</code></pre>
+<div class="code"><div class="code-bar"><span>Shell</span><ui-copy data-target="#code-6"><button type="button" aria-label="Copy the Shell code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-6">tierline<span class="w"> </span>init<span class="w"> </span><span class="o">[</span>DIR<span class="o">]</span><span class="w"> </span><span class="o">[</span>--kind<span class="w"> </span>K<span class="o">]</span><span class="w">         </span><span class="c1"># the smallest setup that passes check, into a repository without one</span>
+tierline<span class="w"> </span>check<span class="w"> </span><span class="o">[</span>DIR<span class="o">]</span><span class="w">                   </span><span class="c1"># one line per broken rule, exit 1; --warn, --json, --skip RULE</span>
+tierline<span class="w"> </span>check<span class="w"> </span>--base<span class="w"> </span>origin/main<span class="w"> </span>--required-file<span class="w"> </span>rules.json<span class="w">   </span><span class="c1"># also judge the changelog and the required checks</span>
+tierline<span class="w"> </span>check<span class="w"> </span>--format<span class="w"> </span>ommascore<span class="w">      </span><span class="c1"># one check-result/1 record per rule, for `ommascore verdict`</span>
+tierline<span class="w"> </span><span class="k">select</span><span class="w"> </span>--base<span class="w"> </span>origin/main<span class="w">     </span><span class="c1"># the hooks the changes need, and the commands that run them (JSON)</span>
+tierline<span class="w"> </span>shard<span class="w"> </span>--times<span class="w"> </span>times.jsonl<span class="w"> </span>--budget<span class="w"> </span><span class="m">420</span><span class="w"> </span>--cores<span class="w"> </span><span class="m">16</span><span class="w">   </span><span class="c1"># split the hooks into shards by their measured time</span>
+tierline<span class="w"> </span>run<span class="w"> </span>--tier<span class="w"> </span>landing<span class="w">                            </span><span class="c1"># run the gate hook by hook, record the result</span>
+tierline<span class="w"> </span>run<span class="w"> </span>--tier<span class="w"> </span>push<span class="w"> </span>--fix<span class="w">                         </span><span class="c1"># a fixer's changes are no failure; lists the changed files</span>
+tierline<span class="w"> </span>record<span class="w"> </span>add<span class="w"> </span>--tier<span class="w"> </span>landing<span class="w"> </span>--result<span class="w"> </span>pass<span class="w">       </span><span class="c1"># a tier record as a git note on HEAD</span>
+tierline<span class="w"> </span>record<span class="w"> </span>check<span class="w"> </span>HEAD<span class="w"> </span>--tier<span class="w"> </span>landing<span class="w">              </span><span class="c1"># exit 0 when the records prove a pass of the tree</span>
+tierline<span class="w"> </span>record<span class="w"> </span>merge<span class="w"> </span>refs/notes/remotes/origin/tierline<span class="w">   </span><span class="c1"># join the fetched records with the local ones</span>
+tierline<span class="w"> </span>shadow<span class="w">                        </span><span class="c1"># may the zones that only report be enforced; exit 1 until all may</span>
+tierline<span class="w"> </span>budget<span class="w"> </span>landing<span class="w">                </span><span class="c1"># the tier's time limit in seconds (dev-flow.toml over the defaults)</span>
+tierline<span class="w"> </span>placement<span class="w"> </span><span class="o">[</span>--dir<span class="w"> </span>D<span class="o">]</span><span class="w"> </span><span class="o">[</span>--json<span class="o">]</span><span class="w">  </span><span class="c1"># the [placement."&lt;action&gt;"] rows of dev-flow.toml, one line per action</span>
+tierline<span class="w"> </span>offline<span class="w">                       </span><span class="c1"># true or false: dev-flow.toml's offline</span>
+tierline<span class="w"> </span>prepare<span class="w">                       </span><span class="c1"># the prepare command lines of dev-flow.toml</span>
+tierline<span class="w"> </span><span class="nb">time</span><span class="w"> </span>--tier<span class="w"> </span>commit<span class="w"> </span>--<span class="w"> </span>CMD<span class="w">     </span><span class="c1"># run CMD; warn over the limit, stop it and all it started past twice the limit</span>
+tierline<span class="w"> </span>backlog-files<span class="w"> </span>--staged<span class="w">        </span><span class="c1"># refuse backlog item files in a repository that keeps them elsewhere</span>
+tierline<span class="w"> </span>proof<span class="w"> </span><span class="o">[</span>DIR<span class="o">]</span><span class="w"> </span>--nightly-runs<span class="w"> </span>nightly.json<span class="w"> </span>--runs<span class="w"> </span>runs.jsonl<span class="w">   </span><span class="c1"># is the flow really followed here; exit 1</span>
+tierline<span class="w"> </span>proof<span class="w"> </span><span class="o">[</span>DIR<span class="o">]</span><span class="w"> </span>--nightly-runs<span class="w"> </span>nightly.json<span class="w"> </span>--records<span class="w">           </span><span class="c1"># the same, timed by the tier records</span>
+tierline<span class="w"> </span>stats<span class="w"> </span><span class="o">[</span>DIR<span class="o">]</span><span class="w"> </span>--log<span class="w"> </span>ships.jsonl<span class="w"> </span>--since<span class="w"> </span><span class="m">2026</span>-12-01<span class="w">            </span><span class="c1"># releases, deploys and landing speed</span>
+tierline<span class="w"> </span>flaky<span class="w"> </span>--since<span class="w"> </span><span class="m">2026</span>-12-01<span class="w"> </span>--json<span class="w">                            </span><span class="c1"># hook failures followed by a same-tree pass</span>
+tierline<span class="w"> </span>agent-help<span class="w">                    </span><span class="c1"># one page for agents: commands, exit codes, JSON shapes</span></code></pre></div>
 <div class="scroll" tabindex="0" role="group" aria-label="Table"><table>
 <thead>
 <tr>
@@ -178,8 +175,7 @@ limits.</li>
 <h2 id="use-with-ai-agents"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-bot"/></svg>Use with AI agents</h2>
 <p>A coding agent can check a repository with <code>tierline check --json</code> (each object carries <code>schema_version</code>);
 <code>tierline agent-help</code> prints the commands, the exit codes and the JSON shapes. The skill <a href="https://github.com/evocaslab/tierline/blob/main/skills/tierline/SKILL.md"><code>skills/tierline/SKILL.md</code></a> (it needs <code>tierline</code> 0.1.0 or newer on <code>PATH</code>):</p>
-<pre tabindex="0"><code class="language-bash">npx skills add evocaslab/tierline
-</code></pre>
+<div class="code"><div class="code-bar"><span>Shell</span><ui-copy data-target="#code-7"><button type="button" aria-label="Copy the Shell code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-7">npx<span class="w"> </span>skills<span class="w"> </span>add<span class="w"> </span>evocaslab/tierline</code></pre></div>
 <p>Agents read <code>AGENTS.md</code> for the rules of this repo.</p>
     </main>
     </div>

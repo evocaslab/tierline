@@ -97,7 +97,7 @@ test("a missing address, however deep, gets the 404 page with its style and work
   const page = await context.newPage();
   const response = await page.goto(`${origin}/tierline/no/such/page`, { waitUntil: "networkidle" });
   assert.equal(response.status(), 404);
-  assert.ok(await page.evaluate(() => document.styleSheets.length === 2 && document.querySelector("header img").complete));
+  assert.ok(await page.evaluate(() => document.styleSheets.length === 4 && document.querySelector("header img").complete));
   assert.ok(await page.evaluate(() => document.querySelector("header img").naturalWidth > 0), "the logo did not load");
   const links = await page.locator("a[href^='/']").evaluateAll((found) => found.map((one) => one.href));
   assert.ok(links.length > 0, "no link back");
