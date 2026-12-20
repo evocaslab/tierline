@@ -5,7 +5,7 @@
 # ///
 """Build the docs site of docs/site/ from docs/site-src/, the README and the method documents.
 
-Usage: scripts/docs/site.py build      write the pages of docs/site/
+Usage: scripts/docs/site.py build      write the pages of docs/site/, its 404 page, llms.txt and sitemap.xml
        scripts/docs/site.py check      exit 1 when a page or a diagram is not what `build` and `diagrams` would write
        scripts/docs/site.py diagrams   render the Atlas diagrams (needs evocaslab-atlas; ATLAS_BIN names it)
 
@@ -23,6 +23,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Final
+from urllib.parse import urlsplit
 
 import typer
 from markdown_it import MarkdownIt
@@ -35,6 +36,8 @@ SOURCES: Final = ROOT / "docs/site-src"
 LOCK: Final = SOURCES / "diagrams.lock.json"
 REPOSITORY: Final = "https://github.com/evocaslab/tierline"
 PUBLISHED: Final = "https://docs.evocaslab.com/tierline/"
+TAGLINE: Final = "Every gate tier wired, timed and checked."
+NOT_FOUND: Final = "docs/site-src/404.html"
 CSP: Final = (
     "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'"
 )
@@ -297,49 +300,57 @@ def sprite() -> str:
     return f'<svg class="sprite" aria-hidden="true" focusable="false">{symbols}</svg>'
 
 
-def menu(current: Page) -> str:
+def menu(current: Page | None, base: str) -> str:
     items = list[str]()
     for page in PAGES:
         here = ' aria-current="page"' if page == current else ""
-        items.append(f'        <li><a href="{page.file}"{here}>{icon(page.icon)}{page.menu}</a></li>')
+        items.append(f'        <li><a href="{base}{page.file}"{here}>{icon(page.icon)}{page.menu}</a></li>')
     items.append(f'        <li><a href="{REPOSITORY}">{icon("code")}Source</a></li>')
     return "\n".join(items)
 
 
-def render(page: Page) -> str:
-    script = f'\n    <script type="module" src="{page.script}"></script>' if page.script else ""
-    canonical = PUBLISHED if page.file == "index.html" else f"{PUBLISHED}{page.file}"
-    content = body(page).rstrip()
+@dataclass(frozen=True)
+class Frame:
+    """What differs between two pages around their menu, header and footer."""
+
+    source: str
+    head: str
+    content: str
+    current: Page | None = None
+    # What goes before every address of the site's own files; empty for a page at the site's root.
+    base: str = ""
+
+
+def frame(parts: Frame) -> str:
+    base = parts.base
     return f"""<!doctype html>
-<!-- Written by scripts/docs/site.py from {page.source}; change that file and run `just docs-site`. -->
+<!-- Written by scripts/docs/site.py from {parts.source}; change that file and run `just docs-site`. -->
 <html lang="en">
   <head>
     <meta charset="utf-8">
     <meta http-equiv="Content-Security-Policy"
       content="{CSP}">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="{page.description}">
-    <link rel="canonical" href="{canonical}">
-    <link rel="icon" href="favicon.svg" type="image/svg+xml">
-    <link rel="stylesheet" href="layout.css">
-    <link rel="stylesheet" href="style.css">
-    <title>{page.title}</title>{script}
+{parts.head}
+    <link rel="icon" href="{base}favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="{base}layout.css">
+    <link rel="stylesheet" href="{base}style.css">
   </head>
   <body>
     <a class="skip" href="#main">Skip to the content</a>
     {sprite()}
     <header>
-      <img src="logo.svg" alt="" width="56" height="56">
-      <p class="brand"><a href="index.html">tierline</a> <span>Every gate tier wired, timed and checked.</span></p>
+      <img src="{base}logo.svg" alt="" width="56" height="56">
+      <p class="brand"><a href="{base}index.html">tierline</a> <span>{TAGLINE}</span></p>
       <nav aria-label="Site">
         <ul>
-{menu(page)}
+{menu(parts.current, base)}
         </ul>
       </nav>
     </header>
     <div class="page">
-{contents(content)}    <main id="main" tabindex="-1">
-{content}
+{contents(parts.content)}    <main id="main" tabindex="-1">
+{parts.content}
     </main>
     </div>
     <footer>
@@ -350,6 +361,49 @@ def render(page: Page) -> str:
 """
 
 
+def address(page: Page) -> str:
+    """The canonical address of a page."""
+    return PUBLISHED if page.file == "index.html" else f"{PUBLISHED}{page.file}"
+
+
+def render(page: Page) -> str:
+    script = f'\n    <script type="module" src="{page.script}"></script>' if page.script else ""
+    head = (
+        f'    <meta name="description" content="{page.description}">\n'
+        f'    <link rel="canonical" href="{address(page)}">\n'
+        f"    <title>{page.title}</title>{script}"
+    )
+    return frame(Frame(page.source, head, body(page).rstrip(), current=page))
+
+
+def not_found() -> str:
+    """The 404 page. It is served at any missing address, however deep, so its own addresses start at the root."""
+    head = (
+        '    <meta name="description" content="There is no page at this address of the tierline docs.">\n'
+        '    <meta name="robots" content="noindex">\n'
+        "    <title>tierline: page not found</title>"
+    )
+    content = (ROOT / NOT_FOUND).read_text(encoding="utf-8").rstrip()
+    return frame(Frame(NOT_FOUND, head, content, base=urlsplit(PUBLISHED).path))
+
+
+def llms() -> str:
+    """The site for a language model, as https://llmstxt.org/ lays it out."""
+    pages = "\n".join(f"- [{page.menu}]({address(page)}): {page.description}" for page in PAGES)
+    return (
+        f"# tierline\n\n> {TAGLINE} {PAGES[0].description}\n\n## Docs\n\n{pages}\n\n"
+        f"## Source\n\n- [Repository]({REPOSITORY}): code, README and changelog\n"
+    )
+
+
+def sitemap() -> str:
+    urls = "\n".join(f"  <url><loc>{address(page)}</loc></url>" for page in PAGES)
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{urls}\n</urlset>\n'
+    )
+
+
 def tidy(text: str) -> str:
     """What the whitespace hooks accept, so a generated file stays as written."""
     return "\n".join(line.rstrip() for line in text.rstrip().splitlines()) + "\n"
@@ -357,6 +411,9 @@ def tidy(text: str) -> str:
 
 def outputs() -> dict[Path, str]:
     files = {SITE / page.file: tidy(render(page)) for page in PAGES}
+    files[SITE / "404.html"] = tidy(not_found())
+    files[SITE / "llms.txt"] = tidy(llms())
+    files[SITE / "sitemap.xml"] = tidy(sitemap())
     files[SITE / "favicon.svg"] = tidy((ROOT / "brand/favicon.svg").read_text(encoding="utf-8"))
     return files
 
@@ -396,7 +453,7 @@ def check() -> None:
         for path, text in outputs().items()
         if not path.is_file() or path.read_text(encoding="utf-8") != text
     ]
-    known = {page.file for page in PAGES}
+    known = {path.name for path in outputs()}
     stale += [f"docs/site/{path.name} (no page writes it)" for path in SITE.glob("*.html") if path.name not in known]
     for path in stale:
         typer.echo(f"stale: {path}: run `just docs-site`")
