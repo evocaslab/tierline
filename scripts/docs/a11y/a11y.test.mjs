@@ -145,3 +145,24 @@ test("the logo moves only for a reader who has not asked for less motion, and st
     assert.ok(!/infinite/.test(logo), "the logo loops");
   }
 });
+
+test("every page has a preview title and a link on each heading; share copies the page's address", async () => {
+  const context = await browser.newContext();
+  await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
+  const page = await context.newPage();
+  for (const name of pages) {
+    await page.goto(`${origin}/${name}`, { waitUntil: "networkidle" });
+    for (const property of ["og:title", "og:description"]) {
+      assert.ok(await page.locator(`meta[property="${property}"]`).getAttribute("content"), `${name}: ${property}`);
+    }
+    const bare = await page.locator("main :is(h2, h3):not(:has(a.anchor))").count();
+    assert.equal(bare, 0, `${name}: a heading without its link`);
+  }
+  await page.goto(`${origin}/index.html`, { waitUntil: "networkidle" });
+  // Headless Chromium has no share sheet, so the button takes the copy path.
+  await page.evaluate(() => Object.defineProperty(navigator, "share", { value: undefined }));
+  await page.getByRole("button", { name: "Share" }).click();
+  await page.getByRole("status").filter({ hasText: "Link copied" }).waitFor();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "https://docs.evocaslab.com/tierline/");
+  await context.close();
+});
