@@ -15,7 +15,7 @@ git fetch --quiet origin +refs/notes/tierline:refs/notes/remotes/origin/tierline
 cargo run --locked --quiet --package evocaslab-tierline -- record merge refs/notes/remotes/origin/tierline >&2
 runs="$(mktemp)"
 trap 'rm -f "${runs}"' EXIT
-gh run list --workflow nightly.yml --event schedule --status completed \
+gh run list --workflow tierline.yml --event schedule --status completed \
     --json conclusion,createdAt,event,workflowName >"${runs}"
 
 # Exit 1 is `not all ok`, judged below; anything else is a broken run.

@@ -207,7 +207,7 @@ impl Checkout for Disk {
     }
 }
 
-fn read_strict(path: &Path) -> Option<Result<String, String>> {
+pub(crate) fn read_strict(path: &Path) -> Option<Result<String, String>> {
     if !path.is_symlink() && !path.exists() {
         return None;
     }

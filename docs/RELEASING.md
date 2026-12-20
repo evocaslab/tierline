@@ -9,8 +9,8 @@ crates.io or PyPI is skipped and the GitHub release is updated in place. One exc
 publish-age cooldown in `.cargo/config.toml`); release the next patch instead.
 
 The `verify` job also proves the development flow ([dev-flow](dev-flow.md), `scripts/release/proof.sh`): it needs a
-green scheduled `nightly` run and a `nightly` record on `main` no older than 36 hours. Check before tagging with
-`gh run list --workflow nightly.yml --limit 1`.
+green scheduled run of the `tierline` workflow (its `nightly` job) and a `nightly` record on `main` no older than
+36 hours. Check before tagging with `gh run list --workflow tierline.yml --event schedule --limit 1`.
 
 Nothing publishes from a branch or from `main`: the workflow starts only when a `v*` tag is pushed.
 
