@@ -8,7 +8,7 @@ use super::{FlowError, invalid, seconds, table, text};
 use crate::select::pattern;
 
 const SELECT_KEYS: [&str; 5] = ["full-on", "unmapped", "mode", "zones", "narrow"];
-const NARROW_KEYS: [&str; 1] = ["cargo"];
+const NARROW_KEYS: [&str; 2] = ["cargo", "mode"];
 const ZONE_KEYS: [&str; 3] = ["hooks", "needs", "safe"];
 const PERIODIC_KEYS: [&str; 5] = ["command", "cadence", "max-age", "blocks", "covers"];
 const CADENCES: [&str; 4] = ["merge", "daily", "weekly", "monthly"];
@@ -98,8 +98,8 @@ impl Zones {
     }
 }
 
-/// `full-on`, the zones and `narrow.cargo`.
-type Select = (Vec<String>, Zones, Vec<String>);
+/// `full-on`, the zones, `narrow.cargo` and `narrow.mode == "enforce"`.
+type Select = (Vec<String>, Zones, Vec<String>, bool);
 
 pub(super) fn select(value: &Value) -> Result<Select, FlowError> {
     let row = table(value, "select", &SELECT_KEYS)?;
@@ -113,14 +113,18 @@ pub(super) fn select(value: &Value) -> Result<Select, FlowError> {
         }
     }
     let enforce = mode.as_deref() == Some("enforce");
-    let narrow = match row.get("narrow") {
-        None => Vec::new(),
+    let (narrow, narrow_enforce) = match row.get("narrow") {
+        None => (Vec::new(), false),
         Some(value) => {
             let narrow = table(value, "select.narrow", &NARROW_KEYS)?;
-            strings(narrow.get("cargo"), "select.narrow.cargo")?
+            let narrow_mode = choice(narrow, "mode", "select.narrow", &["shadow", "enforce"])?;
+            (
+                strings(narrow.get("cargo"), "select.narrow.cargo")?,
+                narrow_mode.as_deref() == Some("enforce"),
+            )
         }
     };
-    Ok((full_on, Zones { enforce, zones }, narrow))
+    Ok((full_on, Zones { enforce, zones }, narrow, narrow_enforce))
 }
 
 fn zone(value: &Value, name: &str) -> Result<Zone, FlowError> {
@@ -252,6 +256,10 @@ mod tests {
                 "select.narrow has unknown keys: pytest",
             ),
             (
+                "[select.narrow]\nmode = \"on\"",
+                "select.narrow: mode must be one of shadow, enforce",
+            ),
+            (
                 "[select.narrow]\ncargo = \"a\"",
                 "select.narrow.cargo must be a list of strings",
             ),
@@ -288,5 +296,19 @@ mod tests {
                 "{content}"
             );
         }
+    }
+
+    #[test]
+    fn narrow_mode_defaults_to_shadow_and_accepts_enforce() {
+        let default = parse("kind = \"tool\"\n[select.narrow]\ncargo = [\"test\"]\n").unwrap();
+        assert!(!default.narrow_enforce);
+        let shadow =
+            parse("kind = \"tool\"\n[select.narrow]\ncargo = [\"test\"]\nmode = \"shadow\"\n")
+                .unwrap();
+        assert!(!shadow.narrow_enforce);
+        let enforce =
+            parse("kind = \"tool\"\n[select.narrow]\ncargo = [\"test\"]\nmode = \"enforce\"\n")
+                .unwrap();
+        assert!(enforce.narrow_enforce);
     }
 }

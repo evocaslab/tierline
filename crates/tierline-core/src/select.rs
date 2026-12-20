@@ -111,6 +111,8 @@ pub struct Request<'a> {
     pub zones: &'a Zones,
     /// `[select.narrow] cargo`: the ids of the hooks to narrow to workspace packages.
     pub narrow: &'a [String],
+    /// `[select.narrow] mode = "enforce"`: emit narrowed package commands instead of whole-workspace commands.
+    pub narrow_enforce: bool,
     /// The `Cargo.toml` files of the checkout; none are needed without `narrow`.
     pub manifests: &'a [Manifest],
     /// The stages of the gate, in the order to run them.
@@ -155,7 +157,7 @@ pub struct Selection {
     /// Hooks an enforced zone would skip; they still run.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub would_skip: Vec<String>,
-    /// Hooks that need only some workspace packages; the commands run them whole.
+    /// Hooks that need only some workspace packages; `command` runs them narrowed only when `narrow_enforce` is set.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub narrowed: Vec<Narrowed>,
     /// Argument vectors, to run in order; none when nothing has to run.
@@ -353,6 +355,20 @@ pub(crate) fn staged<'a>(
     Ok(out)
 }
 
+/// Wrap `command` with `TIERLINE_PACKAGES` when `packages` is non-empty.
+#[must_use]
+pub fn narrowed_command(command: Vec<String>, packages: &[String]) -> Vec<String> {
+    if packages.is_empty() {
+        return command;
+    }
+    let mut wrapped = vec![
+        "env".to_owned(),
+        format!("{}={}", crate::run::PACKAGES_VARIABLE, packages.join(" ")),
+    ];
+    wrapped.extend(command);
+    wrapped
+}
+
 /// The calls that run the ids of `hooks`, pairs of (id, stage): the stages in the asked order.
 pub(crate) fn commands(
     runner: Runner,
@@ -372,6 +388,40 @@ pub(crate) fn commands(
             Runner::Prek if !ids.is_empty() => command.push(call(runner, stage, &ids)),
             Runner::Prek => {}
             Runner::PreCommit => command.extend(ids.iter().map(|id| call(runner, stage, &[id]))),
+        }
+    }
+    command
+}
+
+/// Like [`commands`], but hooks listed in `narrowed` get their own command wrapped with `TIERLINE_PACKAGES`.
+fn commands_with_narrow(
+    runner: Runner,
+    stages: &[&str],
+    hooks: &[(&str, &str)],
+    narrowed: &[Narrowed],
+) -> Vec<Vec<String>> {
+    if narrowed.is_empty() {
+        return commands(runner, stages, hooks);
+    }
+    let mut command = Vec::new();
+    for stage in stages {
+        let mut whole: Vec<(&str, &str)> = Vec::new();
+        let mut narrow_calls: Vec<(&str, &[String])> = Vec::new();
+        let mut seen: Vec<&str> = Vec::new();
+        for &(id, at) in hooks {
+            if at != *stage || seen.contains(&id) {
+                continue;
+            }
+            seen.push(id);
+            if let Some(found) = narrowed.iter().find(|n| n.id == id) {
+                narrow_calls.push((id, &found.args));
+            } else {
+                whole.push((id, *stage));
+            }
+        }
+        command.extend(commands(runner, &[stage], &whole));
+        for (id, args) in narrow_calls {
+            command.push(narrowed_command(call(runner, stage, &[id]), args));
         }
     }
     command
@@ -565,7 +615,6 @@ fn selective(request: &Request<'_>, config: &Config) -> Selection {
         .filter(|(hook, ..)| runs(&hook.id))
         .map(|&(hook, stage, _)| (hook.id.as_str(), stage))
         .collect();
-    let command = commands(request.runner, request.stages, &picked);
     out.narrowed = narrow::narrowed(
         request,
         out.selected
@@ -573,6 +622,11 @@ fn selective(request: &Request<'_>, config: &Config) -> Selection {
             .chain(&out.unknown)
             .map(|p| p.id.as_str()),
     );
+    let command = if request.narrow_enforce {
+        commands_with_narrow(request.runner, request.stages, &picked, &out.narrowed)
+    } else {
+        commands(request.runner, request.stages, &picked)
+    };
     out.skipped = skipped;
     out.command = command;
     out
