@@ -26,7 +26,7 @@ records as tier `nightly` in the `refs/notes/tierline` notes and pushes. The rel
 --records`, and a tag is refused unless `t2`, `t4`, `release`, `model`, `deferred` and `periodic` are `ok`. Its other
 conditions are printed and not judged: `t0` is the hook of a developer's clone and `time` needs commit runs that are
 only recorded there. Before a first release
-(or after a failed night) run the gate again with `just q-nightly` or wait for the next scheduled run.
+(or after a failed night) start the nightly job with `gh workflow run tierline.yml` or wait for the schedule.
 
 A release is a `v*` tag cut by `just release-cut` ([RELEASING](RELEASING.md)). A refusal at commit or landing is fixed
 at its cause, never bypassed.

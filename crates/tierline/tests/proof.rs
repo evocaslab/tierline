@@ -193,7 +193,10 @@ fn t4_needs_a_recent_green_nightly() {
         "proof t4: fail: the latest green nightly.yml run is old",
     );
     fixture.write(".git/nightly.json", "[]");
-    says(&fixture, "proof t4: unknown: no finished scheduled run");
+    says(
+        &fixture,
+        "proof t4: unknown: no finished scheduled or manual run",
+    );
     let done = fixture.run(&["proof"]);
     let found = lines(&done.stdout);
     assert!(
@@ -434,11 +437,20 @@ fn model_needs_the_linked_page() {
 }
 
 #[test]
-fn t4_counts_only_scheduled_runs() {
+fn t4_counts_a_run_by_hand_and_says_so() {
     let fixture = proven();
     let by_hand = nightly("success", 3600).replace("\"schedule\"", "\"workflow_dispatch\"");
     fixture.write(".git/nightly.json", &by_hand);
-    not_ok(&fixture, "t4", "a run by hand");
+    let (found, _) = prove(&fixture);
+    assert!(
+        found
+            .iter()
+            .any(|line| line.starts_with("proof t4: ok") && line.contains("started by hand")),
+        "{found:#?}"
+    );
+    let pushed = nightly("success", 3600).replace("\"schedule\"", "\"push\"");
+    fixture.write(".git/nightly.json", &pushed);
+    not_ok(&fixture, "t4", "a run on push");
     let unnamed = nightly("success", 3600).replace("\"event\":\"schedule\",", "");
     fixture.write(".git/nightly.json", &unnamed);
     not_ok(&fixture, "t4", "a run with no event");
