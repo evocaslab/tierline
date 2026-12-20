@@ -282,6 +282,7 @@ pub(crate) fn choose(
         full_on: &file.full_on,
         zones: &file.zones,
         narrow: &file.narrow,
+        narrow_enforce: file.narrow_enforce,
         manifests: &manifests,
         stages,
         runner,
@@ -300,6 +301,7 @@ fn reorder(
     stages: &[&str],
     runner: Runner,
     ranking: &Ranking,
+    narrow_enforce: bool,
 ) {
     if ranking.is_empty() {
         return;
@@ -313,7 +315,17 @@ fn reorder(
     );
     if plan.steps.iter().all(|step| step.hook.is_some()) {
         plan.fail_first(ranking);
-        selection.command = plan.steps.into_iter().map(|step| step.command).collect();
+        selection.command = plan
+            .steps
+            .into_iter()
+            .map(|step| {
+                if narrow_enforce {
+                    select::narrowed_command(step.command, &step.packages)
+                } else {
+                    step.command
+                }
+            })
+            .collect();
     }
 }
 
@@ -323,6 +335,7 @@ pub(crate) fn select(args: &SelectArgs) -> Result<ExitCode, Failure> {
     let files = files_of(&disk)?;
 
     file.zones.enforce &= !args.shadow;
+    file.narrow_enforce &= !args.shadow;
     let chosen = choose(
         &disk,
         &file,
@@ -341,6 +354,7 @@ pub(crate) fn select(args: &SelectArgs) -> Result<ExitCode, Failure> {
             &stages,
             args.runner.runner(),
             &ranking,
+            file.narrow_enforce,
         );
     }
     let answer = Answer {
