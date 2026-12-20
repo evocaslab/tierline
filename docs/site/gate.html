@@ -8,7 +8,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="Run only the hooks a change needs, fail-first, side by side and in shards.">
     <link rel="canonical" href="https://docs.evocaslab.com/tierline/gate.html">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="tierline">
+    <meta property="og:title" content="tierline: running the gate">
+    <meta property="og:description" content="Run only the hooks a change needs, fail-first, side by side and in shards.">
+    <meta property="og:url" content="https://docs.evocaslab.com/tierline/gate.html">
     <title>tierline: running the gate</title>
+    <script type="module" src="share.js"></script>
+    <script type="module" src="search.js"></script>
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="layout.css">
     <link rel="stylesheet" href="ui.css">
@@ -18,8 +25,14 @@
   </head>
   <body>
     <a class="skip" href="#main">Skip to the content</a>
-    <svg class="sprite" aria-hidden="true" focusable="false"><symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6c-2-1.5-5-2-8-1.5v14c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5v-14c-3-.5-6 0-8 1.5zM12 6v14"/></symbol><symbol id="i-bot" viewBox="0 0 24 24"><path d="M6 9h12v10H6zM12 9V5M10 13h.01M14 13h.01"/></symbol><symbol id="i-box" viewBox="0 0 24 24"><path d="M12 3l8 4v10l-8 4-8-4V7zM4 7l8 4 8-4M12 11v10"/></symbol><symbol id="i-break" viewBox="0 0 24 24"><path d="M13 3L5 13h6l-1 8 8-10h-6z"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="M5 13l4 4 10-10"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 7v5l3 2"/></symbol><symbol id="i-code" viewBox="0 0 24 24"><path d="M9 7l-5 5 5 5M15 7l5 5-5 5"/></symbol><symbol id="i-cross" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol><symbol id="i-dash" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol><symbol id="i-desktop" viewBox="0 0 24 24"><path d="M3 5h18v11H3zM9 20h6M12 16v4"/></symbol><symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol><symbol id="i-globe" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M3 12h18M12 3c4 4 4 14 0 18c-4-4-4-14 0-18"/></symbol><symbol id="i-hook" viewBox="0 0 24 24"><path d="M13 4v10a4 4 0 0 1-8 0v-2M13 4h4"/></symbol><symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 4l9 5-9 5-9-5zM3 14l9 5 9-5"/></symbol><symbol id="i-library" viewBox="0 0 24 24"><path d="M5 4v16M10 4v16M14 5l5 14"/></symbol><symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></symbol><symbol id="i-notes" viewBox="0 0 24 24"><path d="M7 3h7l4 4v14H7zM14 3v4h4M10 12h5M10 16h5"/></symbol><symbol id="i-page" viewBox="0 0 24 24"><path d="M5 4h14v16H5zM5 9h14"/></symbol><symbol id="i-phone" viewBox="0 0 24 24"><path d="M8 3h8v18H8zM11 18h2"/></symbol><symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></symbol><symbol id="i-question" viewBox="0 0 24 24"><path d="M9 9a3 3 0 1 1 4 2.8c-.8.3-1 .9-1 1.7M12 18h.01"/></symbol><symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 4l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/></symbol><symbol id="i-tag" viewBox="0 0 24 24"><path d="M4 12V4h8l8 8-8 8zM8 8h.01"/></symbol><symbol id="i-terminal" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM7 9l3 3-3 3M13 15h4"/></symbol><symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"/></symbol><symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4l9 16H3zM12 10v4M12 17h.01"/></symbol></svg>
+    <svg class="sprite" aria-hidden="true" focusable="false"><symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6c-2-1.5-5-2-8-1.5v14c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5v-14c-3-.5-6 0-8 1.5zM12 6v14"/></symbol><symbol id="i-bot" viewBox="0 0 24 24"><path d="M6 9h12v10H6zM12 9V5M10 13h.01M14 13h.01"/></symbol><symbol id="i-box" viewBox="0 0 24 24"><path d="M12 3l8 4v10l-8 4-8-4V7zM4 7l8 4 8-4M12 11v10"/></symbol><symbol id="i-break" viewBox="0 0 24 24"><path d="M13 3L5 13h6l-1 8 8-10h-6z"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="M5 13l4 4 10-10"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 7v5l3 2"/></symbol><symbol id="i-code" viewBox="0 0 24 24"><path d="M9 7l-5 5 5 5M15 7l5 5-5 5"/></symbol><symbol id="i-cross" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol><symbol id="i-dash" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol><symbol id="i-desktop" viewBox="0 0 24 24"><path d="M3 5h18v11H3zM9 20h6M12 16v4"/></symbol><symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol><symbol id="i-globe" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M3 12h18M12 3c4 4 4 14 0 18c-4-4-4-14 0-18"/></symbol><symbol id="i-hook" viewBox="0 0 24 24"><path d="M13 4v10a4 4 0 0 1-8 0v-2M13 4h4"/></symbol><symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 4l9 5-9 5-9-5zM3 14l9 5 9-5"/></symbol><symbol id="i-library" viewBox="0 0 24 24"><path d="M5 4v16M10 4v16M14 5l5 14"/></symbol><symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></symbol><symbol id="i-notes" viewBox="0 0 24 24"><path d="M7 3h7l4 4v14H7zM14 3v4h4M10 12h5M10 16h5"/></symbol><symbol id="i-page" viewBox="0 0 24 24"><path d="M5 4h14v16H5zM5 9h14"/></symbol><symbol id="i-phone" viewBox="0 0 24 24"><path d="M8 3h8v18H8zM11 18h2"/></symbol><symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></symbol><symbol id="i-question" viewBox="0 0 24 24"><path d="M9 9a3 3 0 1 1 4 2.8c-.8.3-1 .9-1 1.7M12 18h.01"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><path d="M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14M16 16l4 4"/></symbol><symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4M5 12v8h14v-8"/></symbol><symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 4l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/></symbol><symbol id="i-tag" viewBox="0 0 24 24"><path d="M4 12V4h8l8 8-8 8zM8 8h.01"/></symbol><symbol id="i-terminal" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM7 9l3 3-3 3M13 15h4"/></symbol><symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"/></symbol><symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4l9 16H3zM12 10v4M12 17h.01"/></symbol></svg>
     <header>
+      <div class="top">
+        <p class="crumb"><a href="https://docs.evocaslab.com/">EvoCASLab docs</a>
+          <span aria-hidden="true">&rsaquo;</span> tierline</p>
+        <button type="button" id="share" hidden><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-share"/></svg>Share</button>
+        <span id="share-status" role="status"></span>
+      </div>
       <img src="logo.svg" alt="" width="56" height="56">
       <p class="brand"><a href="index.html">tierline</a> <span>Every gate tier wired, timed and checked.</span></p>
       <nav aria-label="Site">
@@ -32,9 +45,16 @@
         <li><a href="method.html"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-book"/></svg>The method</a></li>
         <li><a href="tiers.html"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-layers"/></svg>Gate tiers</a></li>
         <li><a href="https://github.com/evocaslab/tierline"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-code"/></svg>Source</a></li>
+        <li id="search-item" hidden><button type="button" id="search-open" aria-expanded="false" aria-controls="search"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-search"/></svg>Search</button></li>
         </ul>
       </nav>
     </header>
+    <div id="search" class="search" role="search" hidden>
+      <label for="search-input">Search these docs</label>
+      <input type="search" id="search-input" autocomplete="off">
+      <p id="search-status" role="status"></p>
+      <ul id="search-results"></ul>
+    </div>
     <div class="page">
     <nav class="toc" aria-labelledby="toc-title">
       <p id="toc-title">On this page</p>
@@ -51,7 +71,7 @@
     <main id="main" tabindex="-1">
 <h1>Running the gate</h1>
 <p><code>tierline select</code> and <code>tierline run</code>: which hooks run, in what order and side by side. Overview: <a href="https://github.com/evocaslab/tierline/blob/main/README.md">README</a>.</p>
-<h2 id="run-only-the-hooks-a-change-needs"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-page"/></svg>Run only the hooks a change needs</h2>
+<h2 id="run-only-the-hooks-a-change-needs"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-page"/></svg>Run only the hooks a change needs <a class="anchor" href="#run-only-the-hooks-a-change-needs" aria-label="Link to Run only the hooks a change needs">#</a></h2>
 <p><code>tierline select [DIR] --base REF</code> reads <code>.pre-commit-config.yaml</code> and the changes since <code>merge-base(REF, HEAD)</code>, work
 not yet committed included, and prints which hooks they concern. It runs none of them. <code>DIR</code> is the root of the
 checkout.</p>
@@ -84,7 +104,7 @@ a hook config, <code>dev-flow.toml</code>, <code>.gitmodules</code>, a lockfile 
 <p>A zoned hook is skipped only when every changed path is named by some zone (<code>needs</code> or <code>safe</code>) and none matches the
 <code>needs</code> of a zone of that hook. An <code>always_run</code> hook, a symlink and a submodule are never skipped, and a full run
 ignores zones. <code>select --shadow</code> reports only, whatever the file says.</p>
-<h3 id="from-shadow-to-enforce">From shadow to enforce</h3>
+<h3 id="from-shadow-to-enforce">From shadow to enforce <a class="anchor" href="#from-shadow-to-enforce" aria-label="Link to From shadow to enforce">#</a></h3>
 <p>A zone is enforced on evidence. While zones only report, <code>run --base</code> keeps in its record the name of the zone map and
 the hooks the map would have skipped; a caller with its own runner saves the answer of <code>select</code> and gives it to
 <code>record add --selection FILE</code>, with the results in <code>--hooks</code>. Then:</p>
@@ -122,7 +142,7 @@ on the default branch within <code>max-age</code>, or its newest record there is
 <p>Version 0.3.3 and older refuse a <code>dev-flow.toml</code> with <code>[select]</code>; 0.4.0 takes only <code>full-on</code> (<code>narrow</code> and zones need 0.5.0 or newer). The manifest of a remote hook is not read (no
 network): set <code>stages</code> in the config for a hook that does not belong to every stage. A hook that reads files outside
 its <code>files</code> needs a <code>full-on</code> entry or a wider pattern, and a periodic full run catches what slips through.</p>
-<h2 id="gate-scopes-by-path"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-page"/></svg>Gate scopes by path</h2>
+<h2 id="gate-scopes-by-path"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-page"/></svg>Gate scopes by path <a class="anchor" href="#gate-scopes-by-path" aria-label="Link to Gate scopes by path">#</a></h2>
 <p><code>tierline plan [DIR] --base REF [--json]</code> reads the files committed since the merge base and names the gate they need.
 It runs nothing.</p>
 <div class="code"><div class="code-bar"><span>TOML</span><ui-copy data-target="#code-9"><button type="button" aria-label="Copy the TOML code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-9"><span class="k">[[gate.scopes]]</span><span class="w">        </span><span class="c1"># narrowest first: the first scope that matches a path takes it</span>
@@ -133,7 +153,7 @@ It runs nothing.</p>
 workflows, hook configs, <code>dev-flow.toml</code>, <code>.cargo/</code> and the root build and lint files, whatever the globs say. It is
 an error when the full gate is needed and <code>T2</code> names no command. Uncommitted changes are not read. An empty diff has
 no command.</p>
-<h2 id="run-the-gate"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-page"/></svg>Run the gate</h2>
+<h2 id="run-the-gate"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-page"/></svg>Run the gate <a class="anchor" href="#run-the-gate" aria-label="Link to Run the gate">#</a></h2>
 <p><code>tierline run [DIR] --tier T</code> runs the hooks of the <code>pre-commit</code> and <code>pre-push</code> stages (<code>--stage</code> picks others),
 one <code>prek run --all-files &lt;id&gt;</code> call each, fail-first, and records what each did on <code>HEAD</code>.</p>
 <div class="code"><div class="code-bar"><span>Shell</span><ui-copy data-target="#code-10"><button type="button" aria-label="Copy the Shell code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-10">tierline<span class="w"> </span>run<span class="w"> </span>--tier<span class="w"> </span>landing<span class="w">                        </span><span class="c1"># every hook; stop at the first red</span>
@@ -160,7 +180,7 @@ way is recorded as skipped. Each shard counts its own time against twice the lim
 <li>One call runs one hook, so the <code>priority</code> of <code>prek</code> has no effect here. Hooks that rewrite files can make a
 hook that runs beside them report changed files: put them in one lock group, or run without shards.</li>
 </ul>
-<h2 id="fail-first-order"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-page"/></svg>Fail-first order</h2>
+<h2 id="fail-first-order"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-page"/></svg>Fail-first order <a class="anchor" href="#fail-first-order" aria-label="Link to Fail-first order">#</a></h2>
 <p><code>run</code> (by default) and <code>select</code> and <code>shard</code> (with <code>--order fail-first</code>) put first the hooks that are likely
 to fail soonest for the least time, from the per-hook results of the tier records:</p>
 <ol>
@@ -170,7 +190,7 @@ first. A hook never seen passing counts as the slowest one.</li>
 </ol>
 <p>Equal hooks keep the order of the config, and without per-hook results (or with <code>--order config</code>) nothing
 moves. <code>select</code> then prints one command for each hook; <code>shard</code> orders the hooks inside each shard.</p>
-<h2 id="hooks-that-must-not-run-side-by-side"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-page"/></svg>Hooks that must not run side by side</h2>
+<h2 id="hooks-that-must-not-run-side-by-side"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-page"/></svg>Hooks that must not run side by side <a class="anchor" href="#hooks-that-must-not-run-side-by-side" aria-label="Link to Hooks that must not run side by side">#</a></h2>
 <p>Hooks that share a build folder or another resource go into one shard:</p>
 <div class="code"><div class="code-bar"><span>TOML</span><ui-copy data-target="#code-11"><button type="button" aria-label="Copy the TOML code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-11"><span class="k">[run.locks]</span>
 <span class="n">cargo</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"clippy"</span><span class="p">,</span><span class="w"> </span><span class="s2">"cargo-test"</span><span class="p">]</span></code></pre></div>
@@ -181,7 +201,7 @@ worktree, of any tier. The one that waits says who holds it, and <code>lock e2e:
 <p>The wait counts against no limit and is left out of the recorded seconds. The locks are files under the git
 folder the worktrees share (<code>tierline/locks/</code>); the system frees those of a run that dies. Separate clones do not see
 each other, and a hook that itself calls <code>run</code> for a lock it holds waits for ever.</p>
-<h2 id="split-the-hooks-into-shards"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-page"/></svg>Split the hooks into shards</h2>
+<h2 id="split-the-hooks-into-shards"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-page"/></svg>Split the hooks into shards <a class="anchor" href="#split-the-hooks-into-shards" aria-label="Link to Split the hooks into shards">#</a></h2>
 <p><code>tierline shard [DIR]</code> splits the hooks of <code>.pre-commit-config.yaml</code> into shards that can run side by side, from times
 you measured. It runs no hook. <code>FILE</code> of <code>--times</code> is JSON lines, one per hook id:</p>
 <div class="code"><div class="code-bar"><span>JSON</span><ui-copy data-target="#code-13"><button type="button" aria-label="Copy the JSON code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-13"><span class="p">{</span><span class="nt">"hook"</span><span class="p">:</span><span class="s2">"clippy"</span><span class="p">,</span><span class="nt">"s"</span><span class="p">:</span><span class="mf">310.5</span><span class="p">,</span><span class="nt">"cores"</span><span class="p">:</span><span class="mi">8</span><span class="p">}</span>
@@ -211,7 +231,13 @@ or break each other, and order holds only inside a shard.</p>
     </main>
     </div>
     <footer>
-      <p>MIT or Apache-2.0. <a href="https://github.com/evocaslab/tierline/blob/main/CHANGELOG.md">Changelog</a></p>
+      <ul>
+        <li><a href="https://github.com/evocaslab/tierline/blob/main/LICENSE">Licence: MIT or Apache-2.0</a></li>
+        <li><a href="https://github.com/evocaslab/.github/blob/main/SECURITY.md">Security policy</a></li>
+        <li><a href="https://github.com/evocaslab/tierline/blob/main/CHANGELOG.md">Changelog</a></li>
+        <li><a href="https://github.com/evocaslab/tierline/releases">Releases</a></li>
+        <li><a href="https://docs.evocaslab.com/">Back to all projects</a></li>
+      </ul>
     </footer>
   </body>
 </html>

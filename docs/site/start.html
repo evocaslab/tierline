@@ -8,7 +8,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="Install tierline, set up a repository and read its commands and rules.">
     <link rel="canonical" href="https://docs.evocaslab.com/tierline/start.html">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="tierline">
+    <meta property="og:title" content="tierline: get started">
+    <meta property="og:description" content="Install tierline, set up a repository and read its commands and rules.">
+    <meta property="og:url" content="https://docs.evocaslab.com/tierline/start.html">
     <title>tierline: get started</title>
+    <script type="module" src="share.js"></script>
+    <script type="module" src="search.js"></script>
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="layout.css">
     <link rel="stylesheet" href="ui.css">
@@ -18,8 +25,14 @@
   </head>
   <body>
     <a class="skip" href="#main">Skip to the content</a>
-    <svg class="sprite" aria-hidden="true" focusable="false"><symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6c-2-1.5-5-2-8-1.5v14c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5v-14c-3-.5-6 0-8 1.5zM12 6v14"/></symbol><symbol id="i-bot" viewBox="0 0 24 24"><path d="M6 9h12v10H6zM12 9V5M10 13h.01M14 13h.01"/></symbol><symbol id="i-box" viewBox="0 0 24 24"><path d="M12 3l8 4v10l-8 4-8-4V7zM4 7l8 4 8-4M12 11v10"/></symbol><symbol id="i-break" viewBox="0 0 24 24"><path d="M13 3L5 13h6l-1 8 8-10h-6z"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="M5 13l4 4 10-10"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 7v5l3 2"/></symbol><symbol id="i-code" viewBox="0 0 24 24"><path d="M9 7l-5 5 5 5M15 7l5 5-5 5"/></symbol><symbol id="i-cross" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol><symbol id="i-dash" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol><symbol id="i-desktop" viewBox="0 0 24 24"><path d="M3 5h18v11H3zM9 20h6M12 16v4"/></symbol><symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol><symbol id="i-globe" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M3 12h18M12 3c4 4 4 14 0 18c-4-4-4-14 0-18"/></symbol><symbol id="i-hook" viewBox="0 0 24 24"><path d="M13 4v10a4 4 0 0 1-8 0v-2M13 4h4"/></symbol><symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 4l9 5-9 5-9-5zM3 14l9 5 9-5"/></symbol><symbol id="i-library" viewBox="0 0 24 24"><path d="M5 4v16M10 4v16M14 5l5 14"/></symbol><symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></symbol><symbol id="i-notes" viewBox="0 0 24 24"><path d="M7 3h7l4 4v14H7zM14 3v4h4M10 12h5M10 16h5"/></symbol><symbol id="i-page" viewBox="0 0 24 24"><path d="M5 4h14v16H5zM5 9h14"/></symbol><symbol id="i-phone" viewBox="0 0 24 24"><path d="M8 3h8v18H8zM11 18h2"/></symbol><symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></symbol><symbol id="i-question" viewBox="0 0 24 24"><path d="M9 9a3 3 0 1 1 4 2.8c-.8.3-1 .9-1 1.7M12 18h.01"/></symbol><symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 4l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/></symbol><symbol id="i-tag" viewBox="0 0 24 24"><path d="M4 12V4h8l8 8-8 8zM8 8h.01"/></symbol><symbol id="i-terminal" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM7 9l3 3-3 3M13 15h4"/></symbol><symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"/></symbol><symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4l9 16H3zM12 10v4M12 17h.01"/></symbol></svg>
+    <svg class="sprite" aria-hidden="true" focusable="false"><symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6c-2-1.5-5-2-8-1.5v14c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5v-14c-3-.5-6 0-8 1.5zM12 6v14"/></symbol><symbol id="i-bot" viewBox="0 0 24 24"><path d="M6 9h12v10H6zM12 9V5M10 13h.01M14 13h.01"/></symbol><symbol id="i-box" viewBox="0 0 24 24"><path d="M12 3l8 4v10l-8 4-8-4V7zM4 7l8 4 8-4M12 11v10"/></symbol><symbol id="i-break" viewBox="0 0 24 24"><path d="M13 3L5 13h6l-1 8 8-10h-6z"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="M5 13l4 4 10-10"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 7v5l3 2"/></symbol><symbol id="i-code" viewBox="0 0 24 24"><path d="M9 7l-5 5 5 5M15 7l5 5-5 5"/></symbol><symbol id="i-cross" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol><symbol id="i-dash" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol><symbol id="i-desktop" viewBox="0 0 24 24"><path d="M3 5h18v11H3zM9 20h6M12 16v4"/></symbol><symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol><symbol id="i-globe" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M3 12h18M12 3c4 4 4 14 0 18c-4-4-4-14 0-18"/></symbol><symbol id="i-hook" viewBox="0 0 24 24"><path d="M13 4v10a4 4 0 0 1-8 0v-2M13 4h4"/></symbol><symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 4l9 5-9 5-9-5zM3 14l9 5 9-5"/></symbol><symbol id="i-library" viewBox="0 0 24 24"><path d="M5 4v16M10 4v16M14 5l5 14"/></symbol><symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></symbol><symbol id="i-notes" viewBox="0 0 24 24"><path d="M7 3h7l4 4v14H7zM14 3v4h4M10 12h5M10 16h5"/></symbol><symbol id="i-page" viewBox="0 0 24 24"><path d="M5 4h14v16H5zM5 9h14"/></symbol><symbol id="i-phone" viewBox="0 0 24 24"><path d="M8 3h8v18H8zM11 18h2"/></symbol><symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></symbol><symbol id="i-question" viewBox="0 0 24 24"><path d="M9 9a3 3 0 1 1 4 2.8c-.8.3-1 .9-1 1.7M12 18h.01"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><path d="M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14M16 16l4 4"/></symbol><symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4M5 12v8h14v-8"/></symbol><symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 4l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/></symbol><symbol id="i-tag" viewBox="0 0 24 24"><path d="M4 12V4h8l8 8-8 8zM8 8h.01"/></symbol><symbol id="i-terminal" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM7 9l3 3-3 3M13 15h4"/></symbol><symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"/></symbol><symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4l9 16H3zM12 10v4M12 17h.01"/></symbol></svg>
     <header>
+      <div class="top">
+        <p class="crumb"><a href="https://docs.evocaslab.com/">EvoCASLab docs</a>
+          <span aria-hidden="true">&rsaquo;</span> tierline</p>
+        <button type="button" id="share" hidden><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-share"/></svg>Share</button>
+        <span id="share-status" role="status"></span>
+      </div>
       <img src="logo.svg" alt="" width="56" height="56">
       <p class="brand"><a href="index.html">tierline</a> <span>Every gate tier wired, timed and checked.</span></p>
       <nav aria-label="Site">
@@ -32,9 +45,16 @@
         <li><a href="method.html"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-book"/></svg>The method</a></li>
         <li><a href="tiers.html"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-layers"/></svg>Gate tiers</a></li>
         <li><a href="https://github.com/evocaslab/tierline"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-code"/></svg>Source</a></li>
+        <li id="search-item" hidden><button type="button" id="search-open" aria-expanded="false" aria-controls="search"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-search"/></svg>Search</button></li>
         </ul>
       </nav>
     </header>
+    <div id="search" class="search" role="search" hidden>
+      <label for="search-input">Search these docs</label>
+      <input type="search" id="search-input" autocomplete="off">
+      <p id="search-status" role="status"></p>
+      <ul id="search-results"></ul>
+    </div>
     <div class="page">
     <nav class="toc" aria-labelledby="toc-title">
       <p id="toc-title">On this page</p>
@@ -48,10 +68,15 @@
     </nav>
     <main id="main" tabindex="-1">
 <h1>Get started</h1>
-<h2 id="install"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-download"/></svg>Install</h2>
-<p>The <a href="https://pypi.org/project/evocaslab-tierline/">PyPI package</a> <code>evocaslab-tierline</code> holds the compiled binary:</p>
-<div class="code"><div class="code-bar"><span>Shell</span><ui-copy data-target="#code-1"><button type="button" aria-label="Copy the Shell code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-1">uv<span class="w"> </span>tool<span class="w"> </span>install<span class="w"> </span>evocaslab-tierline</code></pre></div>
-<p>Or build it from crates.io with <code>cargo install --locked evocaslab-tierline</code>.</p>
+<h2 id="install"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-download"/></svg>Install <a class="anchor" href="#install" aria-label="Link to Install">#</a></h2>
+<p>You need <code>git</code>, and <a href="https://docs.astral.sh/uv/">uv</a>. The
+<a href="https://pypi.org/project/evocaslab-tierline/">PyPI package</a> <code>evocaslab-tierline</code> holds the compiled binary, for Linux
+(x86-64 and arm64), macOS (Intel and Apple silicon) and Windows (x86-64):</p>
+<div class="code"><div class="code-bar"><span>Shell</span><ui-copy data-target="#code-1"><button type="button" aria-label="Copy the Shell code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-1">uv<span class="w"> </span>tool<span class="w"> </span>install<span class="w"> </span>evocaslab-tierline
+tierline<span class="w"> </span>--version<span class="w">    </span><span class="c1"># proves it works: prints the version</span></code></pre></div>
+<p>Or build it from crates.io with <code>cargo install --locked evocaslab-tierline</code>; that needs Rust 1.100 or newer.
+The setup under <a href="#start-a-repository">Start a repository</a> also needs <a href="https://just.systems/">just</a> and
+<a href="https://prek.j178.dev/">prek</a> (or <a href="https://pre-commit.com/">pre-commit</a>).</p>
 <p>Each <a href="https://github.com/evocaslab/tierline/releases">release</a> also carries the wheels, the sdist, <code>SHA256SUMS</code> and
 build-provenance attestations.</p>
 <p>As a prek hook, built from the pinned release tag (the repository ships <code>.pre-commit-hooks.yaml</code>, hook <code>id: tierline</code>):</p>
@@ -71,7 +96,7 @@ With <code>pre-commit</code>, use the <code>local</code> form, with the version 
 <span class="w">        </span><span class="nt">entry</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">tierline check</span>
 <span class="w">        </span><span class="nt">additional_dependencies</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">"evocaslab-tierline==0.5.0"</span><span class="p p-Indicator">]</span>
 <span class="w">        </span><span class="nt">pass_filenames</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">false</span></code></pre></div>
-<h2 id="start-a-repository"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-spark"/></svg>Start a repository</h2>
+<h2 id="start-a-repository"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-spark"/></svg>Start a repository <a class="anchor" href="#start-a-repository" aria-label="Link to Start a repository">#</a></h2>
 <p><code>tierline init</code> writes the smallest setup that passes <code>tierline check</code> into a git repository:</p>
 <div class="code"><div class="code-bar"><span>Shell</span><ui-copy data-target="#code-4"><button type="button" aria-label="Copy the Shell code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-4">git<span class="w"> </span>init<span class="w"> </span>-b<span class="w"> </span>main<span class="w"> </span>demo<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nb">cd</span><span class="w"> </span>demo
 tierline<span class="w"> </span>init<span class="w">                 </span><span class="c1"># --kind tool (default), library, desktop-app or notes</span>
@@ -87,13 +112,13 @@ gate <code>q-check</code> and a <code>release</code> recipe, <code>.github/workf
 <code>.justfile</code> or <code>.pre-commit-config.yml</code>) is there, it lists them and writes nothing. The hook and the workflow pin the
 version of the binary that wrote them, so that version has to be on PyPI for them to install. The deployed kinds
 (<code>web-app</code>, <code>bot</code>, <code>client-app</code>, <code>static-site</code>) need a smoke recipe and a <code>deploy-*</code> tag, and are set up by hand.</p>
-<h3 id="without-the-house-rules">Without the house rules</h3>
+<h3 id="without-the-house-rules">Without the house rules <a class="anchor" href="#without-the-house-rules" aria-label="Link to Without the house rules">#</a></h3>
 <p><code>tierline init --profile standard</code> writes a smaller setup: a short <code>AGENTS.md</code>, <code>dev-flow.toml</code>, the hook, the
 <code>justfile</code> and the workflow, with no <code>docs/dev-flow.md</code> and no model. The default, <code>evocaslab</code>, writes the full set.
 A repository can also turn rules off itself, in <code>dev-flow.toml</code> (<code>--skip</code> adds to the list):</p>
 <div class="code"><div class="code-bar"><span>TOML</span><ui-copy data-target="#code-5"><button type="button" aria-label="Copy the TOML code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-5"><span class="k">[check]</span>
 <span class="n">skip</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"agents"</span><span class="p">,</span><span class="w"> </span><span class="s2">"diagram"</span><span class="p">]</span></code></pre></div>
-<h2 id="use"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-terminal"/></svg>Use</h2>
+<h2 id="use"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-terminal"/></svg>Use <a class="anchor" href="#use" aria-label="Link to Use">#</a></h2>
 <div class="code"><div class="code-bar"><span>Shell</span><ui-copy data-target="#code-6"><button type="button" aria-label="Copy the Shell code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-6">tierline<span class="w"> </span>init<span class="w"> </span><span class="o">[</span>DIR<span class="o">]</span><span class="w"> </span><span class="o">[</span>--kind<span class="w"> </span>K<span class="o">]</span><span class="w">         </span><span class="c1"># the smallest setup that passes check, into a repository without one</span>
 tierline<span class="w"> </span>ci<span class="w"> </span><span class="o">[</span>DIR<span class="o">]</span><span class="w">                      </span><span class="c1"># write .github/workflows/tierline.yml from dev-flow.toml</span>
 tierline<span class="w"> </span>ci<span class="w"> </span>--check<span class="w">                    </span><span class="c1"># write nothing, exit 1 when that workflow is not current</span>
@@ -180,7 +205,7 @@ hooks, periodic tiers), <code>run</code>, fail-first order, locks and shards.</l
 <li><a href="limits.html">Time limits</a>: a loaded machine, waits that do not count, a caller with its own
 limits.</li>
 </ul>
-<h2 id="use-with-ai-agents"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-bot"/></svg>Use with AI agents</h2>
+<h2 id="use-with-ai-agents"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-bot"/></svg>Use with AI agents <a class="anchor" href="#use-with-ai-agents" aria-label="Link to Use with AI agents">#</a></h2>
 <p>A coding agent can check a repository with <code>tierline check --json</code> (each object carries <code>schema_version</code>);
 <code>tierline agent-help</code> prints the commands, the exit codes and the JSON shapes. The skill <a href="https://github.com/evocaslab/tierline/blob/main/skills/tierline/SKILL.md"><code>skills/tierline/SKILL.md</code></a> (it needs <code>tierline</code> 0.1.0 or newer on <code>PATH</code>):</p>
 <div class="code"><div class="code-bar"><span>Shell</span><ui-copy data-target="#code-7"><button type="button" aria-label="Copy the Shell code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-7">npx<span class="w"> </span>skills<span class="w"> </span>add<span class="w"> </span>evocaslab/tierline</code></pre></div>
@@ -188,7 +213,13 @@ limits.</li>
     </main>
     </div>
     <footer>
-      <p>MIT or Apache-2.0. <a href="https://github.com/evocaslab/tierline/blob/main/CHANGELOG.md">Changelog</a></p>
+      <ul>
+        <li><a href="https://github.com/evocaslab/tierline/blob/main/LICENSE">Licence: MIT or Apache-2.0</a></li>
+        <li><a href="https://github.com/evocaslab/.github/blob/main/SECURITY.md">Security policy</a></li>
+        <li><a href="https://github.com/evocaslab/tierline/blob/main/CHANGELOG.md">Changelog</a></li>
+        <li><a href="https://github.com/evocaslab/tierline/releases">Releases</a></li>
+        <li><a href="https://docs.evocaslab.com/">Back to all projects</a></li>
+      </ul>
     </footer>
   </body>
 </html>
