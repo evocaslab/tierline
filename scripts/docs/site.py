@@ -305,7 +305,11 @@ def markdown(text: str, source: str) -> str:
     parser.add_render_rule("fence", fence)
     tokens = parser.parse(text)
     decorate(tokens, source)
-    html = parser.renderer.render(tokens, parser.options, {})
+    renderer = parser.renderer
+    if not isinstance(renderer, RendererHTML):
+        message = "the Markdown parser has no HTML renderer"
+        raise typer.BadParameter(message)
+    html = renderer.render(tokens, parser.options, {})
     # A wide table or code block scrolls by itself and takes the keyboard focus, so it can be scrolled without a mouse.
     html = html.replace("<table>", '<div class="scroll" tabindex="0" role="group" aria-label="Table"><table>')
     html = html.replace("</table>", "</table></div>")
