@@ -437,3 +437,61 @@ fn a_fixer_fails_without_fix_and_when_it_never_settles() {
         "{done:?}"
     );
 }
+
+#[test]
+fn fix_runs_declared_commands_before_tier_checks() {
+    let flow = "[fix]\nT0 = [\"echo formatted >code.txt\"]\n";
+    let repo = Repo::new(&["format"], flow);
+    repo.repo.write("code.txt", "raw\n");
+    repo.repo.commit("code", "2030-01-02T00:00:00Z");
+    let outside = repo.outside();
+    let home = outside.display().to_string();
+    let path = format!(
+        "{}:{}",
+        outside.join("bin").display(),
+        std::env::var("PATH").unwrap()
+    );
+    let calls = outside.join("calls").display().to_string();
+    let done = repo.repo.run_with(
+        &["run", "--tier", "T0", "--fix"],
+        &[
+            ("HOME", &home),
+            ("XDG_CONFIG_HOME", &home),
+            ("PATH", &path),
+            ("CALLS", &calls),
+            ("TIERLINE_GRACE", "0.2"),
+            ("SKIP", ""),
+            ("PREK_SKIP", ""),
+        ],
+    );
+    assert_eq!(code(&done), 0, "{done:?}");
+    // the declared fix command formatted code.txt before `format` ran, so `format` passed on the first call
+    assert_eq!(repo.calls(), ["format"]);
+    let out = String::from_utf8_lossy(&done.stdout);
+    assert!(out.contains("fix: echo formatted >code.txt"), "{out}");
+    assert!(out.contains("fixed: code.txt"), "{out}");
+}
+
+#[test]
+fn fix_without_declared_commands_is_a_clean_noop_before_checks() {
+    let repo = Repo::new(&["a"], "");
+    let done = repo.run(&["--fix"]);
+    assert_eq!(code(&done), 0, "{done:?}");
+    assert_eq!(repo.calls(), ["a"]);
+    let out = String::from_utf8_lossy(&done.stdout);
+    assert!(
+        out.contains("fix: no fix commands declared for landing"),
+        "{out}"
+    );
+}
+
+#[test]
+fn failing_fix_command_reports_clearly() {
+    let flow = "[fix]\nlanding = [\"exit 7\"]\n";
+    let repo = Repo::new(&["a"], flow);
+    let done = repo.run(&["--fix"]);
+    assert_eq!(code(&done), 1, "{done:?}");
+    assert_eq!(repo.calls(), Vec::<String>::new());
+    let err = String::from_utf8_lossy(&done.stderr);
+    assert!(err.contains("fix command failed (exit 7): exit 7"), "{err}");
+}

@@ -13,6 +13,7 @@ use clap::Args;
 use serde::Serialize;
 use tierline_core::budget;
 use tierline_core::check::Checkout as _;
+use tierline_core::flow::FlowFile;
 use tierline_core::record::{self, DEFAULT_REF, HookResult, HookRun, Shadow, Standing};
 use tierline_core::run::{Lane, PACKAGES_VARIABLE, Plan, Sharding, Step, lanes, plan};
 use tierline_core::select::{Mode, Selection};
@@ -33,7 +34,7 @@ use crate::waits::Waits;
 /// The exit code of a run stopped at twice the limit of its tier.
 const STOPPED: u8 = 3;
 
-#[derive(Debug, Args)]
+#[derive(Debug, Clone, Args)]
 #[expect(
     clippy::struct_excessive_bools,
     reason = "each one is a switch of the command line"
@@ -69,8 +70,8 @@ pub(crate) struct RunArgs {
     /// Run every hook even after one failed.
     #[arg(long)]
     keep_going: bool,
-    /// A hook that fails and rewrote files runs once more, and passes if it then passes and changes nothing. The
-    /// changed paths are listed. Hooks run one after another, so no shards.
+    /// Run declared safe `[fix]` commands for the tier before checks (no-op if none); also rerun any hook
+    /// that fails and rewrote files, passing if it then passes clean. Hooks run one after another, so no shards.
     #[arg(long, conflicts_with_all = ["shards", "budget"])]
     fix: bool,
     /// Print the plan as one JSON object and run nothing.
@@ -667,10 +668,97 @@ fn keep(
     Ok(true)
 }
 
+fn resolve_tier<'a>(tier: &'a str, file: &FlowFile) -> &'a str {
+    if file.periodic.contains_key(tier) {
+        return tier;
+    }
+    match tier {
+        "T0" => "commit",
+        "T1" => "push",
+        "T2" => "landing",
+        "T3" => "after-merge",
+        "T4" => "nightly",
+        other => other,
+    }
+}
+
+fn shell_command(line: &str) -> Vec<String> {
+    #[cfg(unix)]
+    {
+        vec!["sh".to_owned(), "-c".to_owned(), line.to_owned()]
+    }
+    #[cfg(not(unix))]
+    {
+        vec!["cmd".to_owned(), "/C".to_owned(), line.to_owned()]
+    }
+}
+
+/// Run declared `[fix]` commands for the tier before the tier's hooks.
+fn run_fix_commands(
+    disk: &Disk,
+    args: &RunArgs,
+    file: &FlowFile,
+) -> Result<BTreeSet<String>, Failure> {
+    let commands = file.fix_commands(&args.tier);
+    if commands.is_empty() {
+        output::line(&format!("fix: no fix commands declared for {}", args.tier));
+        return Ok(BTreeSet::new());
+    }
+    let (limit, load_fair) = limit_for(&args.tier, &args.dir)?;
+    let waits = Waits::default();
+    let mut fixed = BTreeSet::new();
+    let mut spent = 0.0;
+    for cmd in commands {
+        output::line(&tierline_core::text::printable(&format!("fix: {cmd}")));
+        let before = fix::snapshot(disk)?;
+        let caller = Caller {
+            spent: (spent > 0.0).then_some(spent),
+            cwd: Some(disk.root.clone()),
+            ..Caller::default()
+        };
+        let done = limited::run(
+            &shell_command(cmd),
+            &args.tier,
+            limit,
+            &caller,
+            load_fair,
+            &waits,
+            &[],
+        )?;
+        spent += done.counted;
+        let after = fix::snapshot(disk)?;
+        fixed.extend(fix::changed(disk, &before, &after)?);
+        if done.end == limited::End::Limit {
+            return Err(Failure {
+                message: format!(
+                    "stopped: fix command over twice the {} time limit of {limit} s: {}",
+                    args.tier,
+                    tierline_core::text::printable(cmd)
+                ),
+                code: STOPPED,
+            });
+        }
+        if done.code != 0 {
+            return Err(Failure {
+                message: format!(
+                    "fix command failed (exit {}): {}",
+                    done.code,
+                    tierline_core::text::printable(cmd)
+                ),
+                code: 1,
+            });
+        }
+    }
+    Ok(fixed)
+}
+
 pub(crate) fn run(args: &RunArgs) -> Result<ExitCode, Failure> {
     let disk = select::checkout_at(&args.dir)?;
-    ledger::known_tier(&disk, &args.tier)?;
     let file = flow_of(&disk.root)?;
+    let mut args = args.clone();
+    args.tier = resolve_tier(&args.tier, &file).to_owned();
+    let args = &args;
+    ledger::known_tier(&disk, &args.tier)?;
     let files = select::files_of(&disk)?;
     let stages = select::stage_names(&args.stages);
     let chosen = select::choose(
@@ -710,7 +798,13 @@ pub(crate) fn run(args: &RunArgs) -> Result<ExitCode, Failure> {
         map,
         would_skip: chosen.selection.would_skip.clone(),
     });
-    let ran = execute_all(&disk, args, &order, file.locks)?;
+    let pre_fixed = if args.fix {
+        run_fix_commands(&disk, args, &file)?
+    } else {
+        BTreeSet::new()
+    };
+    let mut ran = execute_all(&disk, args, &order, file.locks)?;
+    ran.fixed.extend(pre_fixed);
     // a run that waits for its turn is not slow
     let run_s = (started.elapsed().as_secs_f64() - ran.waited_s).max(0.0);
     if let Some(path) = &args.hooks_log {

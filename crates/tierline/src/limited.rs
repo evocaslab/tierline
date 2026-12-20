@@ -49,6 +49,9 @@ pub(crate) struct Caller {
     /// Write the output to a log and show it with a prefix.
     #[arg(skip)]
     pub capture: Option<Capture>,
+    /// Working directory for the command, when not the current process directory.
+    #[arg(skip)]
+    pub cwd: Option<PathBuf>,
 }
 
 fn from_zero(text: &str) -> Result<f64, &'static str> {
@@ -262,6 +265,9 @@ pub(crate) fn run(
     let mut clock = Clock::new(caller, limit, load_fair, waits);
     let mut warned = false;
     let mut command: Command = platform::command(program, rest)?;
+    if let Some(cwd) = &caller.cwd {
+        command.current_dir(cwd);
+    }
     let mut tail = capture(&mut command, caller)?;
     for (name, value) in variables {
         match value {
