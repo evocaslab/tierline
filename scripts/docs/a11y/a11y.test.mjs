@@ -146,6 +146,26 @@ test("the logo moves only for a reader who has not asked for less motion, and st
   }
 });
 
+test("search finds a section, keeps the query in the address and every result resolves", async () => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto(`${origin}/index.html`, { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: "Search" }).click();
+  await page.getByRole("searchbox").fill("install");
+  await page.getByRole("status").filter({ hasText: "Results:" }).waitFor();
+  assert.equal(new URL(page.url()).searchParams.get("q"), "install");
+  assert.deepEqual(await violations(page), []);
+  const { default: index } = await import(`${SITE}search-index.js`);
+  assert.ok(index.length > 0, "an empty index");
+  for (const [, url] of index) {
+    const [file, anchor] = url.split("#");
+    const html = await readFile(join(SITE, file), "utf8");
+    assert.ok(!anchor || html.includes(`id="${anchor}"`), `no anchor for ${url}`);
+  }
+  await page.locator("#search-results a").first().click();
+  await context.close();
+});
+
 test("every page has a preview title and a link on each heading; share copies the page's address", async () => {
   const context = await browser.newContext();
   await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin });

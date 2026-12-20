@@ -75,6 +75,7 @@ ICONS: Final = {
     "phone": "M8 3h8v18H8zM11 18h2",
     "play": "M8 5l11 7-11 7z",
     "question": "M9 9a3 3 0 1 1 4 2.8c-.8.3-1 .9-1 1.7M12 18h.01",
+    "search": "M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14M16 16l4 4",
     "share": "M12 15V4M8 8l4-4 4 4M5 12v8h14v-8",
     "spark": "M12 4l2 6 6 2-6 2-2 6-2-6-6-2 6-2z",
     "tag": "M4 12V4h8l8 8-8 8zM8 8h.01",
@@ -405,7 +406,22 @@ def menu(current: Page | None, base: str) -> str:
         here = ' aria-current="page"' if page == current else ""
         items.append(f'        <li><a href="{base}{page.file}"{here}>{icon(page.icon)}{page.menu}</a></li>')
     items.append(f'        <li><a href="{REPOSITORY}">{icon("code")}Source</a></li>')
+    if current:
+        items.append(
+            '        <li id="search-item" hidden><button type="button" id="search-open" aria-expanded="false"'
+            f' aria-controls="search">{icon("search")}Search</button></li>'
+        )
     return "\n".join(items)
+
+
+# The box `search.js` opens under the header.
+SEARCH: Final = """
+    <div id="search" class="search" role="search" hidden>
+      <label for="search-input">Search these docs</label>
+      <input type="search" id="search-input" autocomplete="off">
+      <p id="search-status" role="status"></p>
+      <ul id="search-results"></ul>
+    </div>"""
 
 
 @dataclass(frozen=True)
@@ -423,6 +439,7 @@ class Frame:
 def frame(parts: Frame) -> str:
     base = parts.base
     share = ""
+    searching = SEARCH if parts.current else ""
     if parts.current:
         share = (
             f'\n        <button type="button" id="share" hidden>{icon("share")}Share</button>'
@@ -449,7 +466,8 @@ def frame(parts: Frame) -> str:
     {sprite()}
     <header>
       <div class="top">
-        <p class="crumb"><a href="{DOCS_ROOT}">EvoCASLab docs</a>
+        <p class="crumb"><a href="{DOCS_ROOT}"><img
+          src="{base}evocaslab.svg" alt="" width="20" height="20">EvoCASLab docs</a>
           <span aria-hidden="true">&rsaquo;</span> tierline</p>{share}
       </div>
       <img src="{base}logo.svg" alt="" width="56" height="56">
@@ -459,7 +477,7 @@ def frame(parts: Frame) -> str:
 {menu(parts.current, base)}
         </ul>
       </nav>
-    </header>
+    </header>{searching}
     <div class="page">
 {contents(parts.content)}    <main id="main" tabindex="-1">
 {anchored(parts.content)}
@@ -495,7 +513,7 @@ def preview(title: str, description: str) -> str:
 
 
 def render(page: Page) -> str:
-    scripts = [name for name in (page.script, "share.js") if name]
+    scripts = [name for name in (page.script, "share.js", "search.js") if name]
     tags = "".join(f'\n    <script type="module" src="{name}"></script>' for name in scripts)
     head = (
         f'    <meta name="description" content="{page.description}">\n'
@@ -537,6 +555,28 @@ def sitemap() -> str:
     )
 
 
+def plain(html: str) -> str:
+    """The words of a piece of a page: no markup and no copy buttons."""
+    words = re.sub(r'(?s)<div class="code-bar">.*?</ui-copy></div>', " ", html)
+    words = escaping.unescape(re.sub(r"<[^>]+>", " ", words))
+    return " ".join(words.split())
+
+
+def search_index() -> str:
+    """What `search.js` looks through: a title, an address and the text of every section of every page."""
+    entries = list[tuple[str, str, str]]()
+    for page in PAGES:
+        anchor, title = "", page.menu
+        for part in re.split(r'(?s)(<h[23] id="[^"]+"[^>]*>.*?</h[23]>)', body(page)):
+            heading = re.match(r'(?s)<h[23] id="([^"]+)"', part)
+            if heading:
+                anchor, title = f"#{heading[1]}", f"{page.menu} \u203a {plain(part)}"
+            elif text := plain(part):
+                entries.append((title, f"{page.file}{anchor}", text))
+    rows = ",\n".join(json.dumps(entry, ensure_ascii=False) for entry in entries)
+    return f"// Written by scripts/docs/site.py for search.js. Do not edit.\nexport default [\n{rows},\n];\n"
+
+
 def tidy(text: str) -> str:
     """What the whitespace hooks accept, so a generated file stays as written."""
     return "\n".join(line.rstrip() for line in text.rstrip().splitlines()) + "\n"
@@ -545,6 +585,7 @@ def tidy(text: str) -> str:
 def outputs() -> dict[Path, str]:
     files = {SITE / page.file: tidy(render(page)) for page in PAGES}
     files[SITE / "404.html"] = tidy(not_found())
+    files[SITE / "search-index.js"] = tidy(search_index())
     files[SITE / "llms.txt"] = tidy(llms())
     files[SITE / "sitemap.xml"] = tidy(sitemap())
     files[SITE / "favicon.svg"] = tidy((ROOT / "brand/favicon.svg").read_text(encoding="utf-8"))

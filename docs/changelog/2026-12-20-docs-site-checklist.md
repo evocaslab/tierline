@@ -5,6 +5,7 @@
 - The docs site's first screen names the reader, the install command and a recorded run.
 - Headings have links; pages have a share button, a link to the other EvoCASLab docs, footer links (licence, security
   policy, releases) and a link preview.
+- The site has its own search over every page (no third-party request) and the EvoCASLab mark in the breadcrumb.
 - The README lists what to install first and the `tierline --version` proof step.
 
 ## Tests

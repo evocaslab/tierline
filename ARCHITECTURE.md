@@ -59,7 +59,9 @@ fetches and pushes the ref.
 - `crates/tierline/tests/`: a fixture repository that passes every rule; each test breaks one thing.
 - `docs/site/`: the static docs site, committed. `scripts/docs/site.py` writes its pages from `docs/site-src/`, the
   README and `docs/methodology/`, and renders the Atlas diagrams; a hook fails when they are stale. `data.js` holds
-  recorded runs, written and compared by `tests/docs_site.rs`; `share.js` (share and heading links) is hand-written. `scripts/docs/a11y/` runs axe on every page.
+  recorded runs, written and compared by `tests/docs_site.rs`; `share.js`
+  (share and heading links) and `search.js` (search over `search-index.js`, which `site.py` writes) are hand-written.
+  `scripts/docs/a11y/` runs axe on every page.
 
 ## Invariants
 
