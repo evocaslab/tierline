@@ -325,6 +325,58 @@ repos:
     );
 }
 
+fn config_edit(head: &str, base: Option<&str>) -> Selection {
+    select(&Request {
+        config: Some(head),
+        base_config: base,
+        files: &[],
+        changes: &[Change::file(".pre-commit-config.yaml")],
+        full: None,
+        full_on: &[],
+        zones: &Zones::default(),
+        periodic: &BTreeMap::new(),
+        narrow: &[],
+        narrow_enforce: false,
+        manifests: &[],
+        stages: &["pre-commit"],
+        runner: Runner::Prek,
+    })
+}
+
+#[test]
+fn an_added_hook_is_forced_and_unreadable_or_missing_base_forces_full() {
+    let base = "
+repos:
+  - repo: local
+    hooks:
+      - {id: py, entry: ruff, files: '\\.py$'}
+";
+    let head = "
+repos:
+  - repo: local
+    hooks:
+      - {id: py, entry: ruff, files: '\\.py$'}
+      - {id: docs, entry: md, files: ^docs/}
+";
+    let found = config_edit(head, Some(base));
+    assert_eq!(found.mode, Mode::Selective);
+    assert_eq!(ids(&found.selected), ["docs"]);
+    assert_eq!(found.skipped, ["py"]);
+
+    let found = config_edit(head, Some("repos: [unclosed"));
+    assert_eq!(found.mode, Mode::Full);
+    assert!(found.reason.is_some());
+
+    let found = config_edit(head, None);
+    assert_eq!(found.mode, Mode::Full);
+    assert!(
+        found
+            .reason
+            .unwrap()
+            .contains("without readable base config")
+    );
+}
+
 fn periodic_record(
     ts: &str,
     result: &str,
