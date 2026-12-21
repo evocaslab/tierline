@@ -352,10 +352,8 @@ pub(super) fn check(repo: &Repo<'_>) -> Vec<Finding> {
         ));
     }
     // a skip at landing needs a later run that blocks what the skip could have broken
-    if let Some(Ok(flow)) = &repo.flow
-        && flow.zones.enforce
-    {
-        out.extend(flow.zones.unbacked(&flow.periodic).iter().map(|hook| {
+    if let Some(Ok(flow)) = &repo.flow {
+        out.extend(flow.zones.unbacked_enforced(&flow.periodic).iter().map(|hook| {
             Finding::fail(
                 RULE,
                 format!(
