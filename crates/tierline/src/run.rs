@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Instant;
+use std::time::{Duration, Instant, SystemTime};
 
 use clap::Args;
 use serde::Serialize;
@@ -177,8 +177,122 @@ fn fix_timeout_for(tier: &str, dir: &Path) -> Result<std::time::Duration, Failur
     }
 }
 
+/// How long a remembered pass is kept.
+const CACHE_MAX_AGE: Duration = Duration::from_hours(14 * 24);
+
+/// Files handed to one `git hash-object` call.
+const HASH_CHUNK: usize = 400;
+
+/// The opt-in result cache of hooks (`TIERLINE_HOOK_CACHE=1`): a pass is remembered as an empty marker file, named by
+/// a key of the hook call and of the whole content of the checkout (the hook config and every tracked or untracked
+/// file), so any edit is a miss. A failure is never remembered. Nothing here may fail a run: a cache that cannot be
+/// opened or written is no cache.
+struct HookCache {
+    dir: PathBuf,
+    /// The content id of the checkout and the hook config.
+    base: String,
+}
+
+impl HookCache {
+    /// The cache, when `TIERLINE_HOOK_CACHE=1`, the run does not rewrite files and the checkout can be read.
+    fn open(disk: &Disk, args: &RunArgs, files: &Files) -> Option<Self> {
+        if args.fix || std::env::var("TIERLINE_HOOK_CACHE").ok().as_deref() != Some("1") {
+            return None;
+        }
+        let dir = Self::folder()?;
+        std::fs::create_dir_all(&dir).ok()?;
+        Self::prune(&dir);
+        let mut text = files.config.clone().unwrap_or_default();
+        let mut names: Vec<&str> = files.all.iter().map(String::as_str).collect();
+        names.sort_unstable();
+        for chunk in names.chunks(HASH_CHUNK) {
+            let mut call = vec!["hash-object", "--"];
+            call.extend(chunk);
+            let (code, out) = disk.git(&call);
+            let ids: Vec<&str> = out.lines().collect();
+            // a listed file that is gone, or any other surprise: no cache for this run
+            if code != 0 || ids.len() != chunk.len() {
+                return None;
+            }
+            for (name, id) in chunk.iter().zip(ids) {
+                text.extend(["\0", name, "\0", id]);
+            }
+        }
+        let base = Self::hash(disk, &dir, &text)?;
+        Some(Self { dir, base })
+    }
+
+    /// `TIERLINE_HOOK_CACHE_DIR`, else `$XDG_STATE_HOME/tierline/hook-cache`, else under `$HOME/.local/state`.
+    fn folder() -> Option<PathBuf> {
+        if let Some(dir) = std::env::var_os("TIERLINE_HOOK_CACHE_DIR").filter(|dir| !dir.is_empty())
+        {
+            return Some(PathBuf::from(dir));
+        }
+        let state = std::env::var_os("XDG_STATE_HOME")
+            .filter(|dir| !dir.is_empty())
+            .map(PathBuf::from)
+            .or_else(|| {
+                std::env::var_os("HOME")
+                    .filter(|dir| !dir.is_empty())
+                    .map(|home| PathBuf::from(home).join(".local/state"))
+            })?;
+        Some(state.join("tierline/hook-cache"))
+    }
+
+    /// Remove markers older than [`CACHE_MAX_AGE`]; what cannot be read or removed stays.
+    fn prune(dir: &Path) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        let now = SystemTime::now();
+        for entry in entries.filter_map(Result::ok) {
+            let old = entry
+                .metadata()
+                .and_then(|meta| meta.modified())
+                .is_ok_and(|time| {
+                    now.duration_since(time)
+                        .is_ok_and(|age| age > CACHE_MAX_AGE)
+                });
+            if old {
+                let _kept = std::fs::remove_file(entry.path()).is_err();
+            }
+        }
+    }
+
+    /// The git object id of the text, written to a scratch file in the cache folder.
+    fn hash(disk: &Disk, dir: &Path, text: &str) -> Option<String> {
+        let mut scratch = tempfile::NamedTempFile::new_in(dir).ok()?;
+        std::io::Write::write_all(&mut scratch, text.as_bytes()).ok()?;
+        let path = scratch.path().to_str()?.to_owned();
+        let (code, out) = disk.git(&["hash-object", "--", &path]);
+        (code == 0).then(|| out.trim().to_owned())
+    }
+
+    /// The key of a hook call; none for a call that is not one hook.
+    fn key(&self, disk: &Disk, step: &Step) -> Option<String> {
+        let hook = step.hook.as_deref()?;
+        let text = format!(
+            "{}\0{hook}\0{}\0{}",
+            self.base,
+            step.command.join("\0"),
+            step.packages.join("\0")
+        );
+        Self::hash(disk, &self.dir, &text)
+    }
+
+    fn hit(&self, key: &str) -> bool {
+        self.dir.join(key).is_file()
+    }
+
+    fn store(&self, key: &str) {
+        let _lost = std::fs::File::create(self.dir.join(key)).is_err();
+    }
+}
+
 /// What every shard of a run shares.
 struct Gate<'a> {
+    /// The hook result cache, when it is on.
+    cache: Option<HookCache>,
     args: &'a RunArgs,
     disk: &'a Disk,
     interrupts: &'a Interrupts,
@@ -191,6 +305,35 @@ struct Gate<'a> {
     locks: Locks,
     /// The checkout, as a run that waits for a lock of this one names it.
     checkout: String,
+}
+
+impl Gate<'_> {
+    /// The cache key of a step, and whether a pass of it is remembered (then the line saying so is shown).
+    fn lookup(&self, step: &Step, name: &str) -> (Option<String>, bool) {
+        let key = self
+            .cache
+            .as_ref()
+            .and_then(|cache| cache.key(self.disk, step));
+        let known = self
+            .cache
+            .as_ref()
+            .zip(key.as_deref())
+            .is_some_and(|(cache, key)| cache.hit(key));
+        if known {
+            let short: String = key.iter().flat_map(|key| key.chars().take(12)).collect();
+            output::line(&tierline_core::text::printable(&format!(
+                "{name}: cached (unchanged {short})"
+            )));
+        }
+        (key, known)
+    }
+
+    /// Remember a pass under its key.
+    fn remember(&self, key: Option<&str>) {
+        if let Some((cache, key)) = self.cache.as_ref().zip(key) {
+            cache.store(key);
+        }
+    }
 }
 
 /// The log of one call, and the prefix its lines are shown with.
@@ -362,40 +505,52 @@ fn execute(gate: &Gate<'_>, shard: usize, steps: &[Step]) -> Result<Ran, Failure
         }
         if let Some(held) = held {
             ran.waited_s += held.waited_s;
-            let (done, rewrote) = call_hook(gate, shard, step, spent, &waits, &mut ran.fixed)?;
-            if rewrote {
-                stale = at;
-            }
-            if done.code == 127 {
-                gate.cancel.store(true, Ordering::SeqCst);
-                return Err(Failure::usage(format!(
-                    "cannot run {}",
-                    step.command.join(" ")
-                )));
-            }
-            spent += done.counted;
-            // what another shard's failure cut short did not end by itself
-            if done.end != limited::End::Cancelled {
+            let (key, known) = gate.lookup(step, &name);
+            if known {
                 ran.count += 1;
-                ran.stopped = done.end == limited::End::Limit;
-                result = if done.code == 0 {
-                    HookResult::Pass
-                } else {
-                    ran.failed.push(name.clone());
-                    HookResult::Fail
-                };
-                seconds = Some(done.wall);
-            }
-            if done.end == limited::End::Limit || (result == HookResult::Fail && !args.keep_going) {
-                gate.cancel.store(true, Ordering::SeqCst);
-            }
-            if done.end == limited::End::Limit {
-                output::error(&format!(
-                    "stopped: over twice the {} time limit of {} s, in {}",
-                    args.tier,
-                    gate.limit,
-                    tierline_core::text::printable(&name)
-                ));
+                result = HookResult::Pass;
+                seconds = Some(0.0);
+            } else {
+                let (done, rewrote) = call_hook(gate, shard, step, spent, &waits, &mut ran.fixed)?;
+                if rewrote {
+                    stale = at;
+                }
+                if done.code == 127 {
+                    gate.cancel.store(true, Ordering::SeqCst);
+                    return Err(Failure::usage(format!(
+                        "cannot run {}",
+                        step.command.join(" ")
+                    )));
+                }
+                spent += done.counted;
+                // what another shard's failure cut short did not end by itself
+                if done.end != limited::End::Cancelled {
+                    ran.count += 1;
+                    ran.stopped = done.end == limited::End::Limit;
+                    result = if done.code == 0 {
+                        HookResult::Pass
+                    } else {
+                        ran.failed.push(name.clone());
+                        HookResult::Fail
+                    };
+                    seconds = Some(done.wall);
+                }
+                if done.end == limited::End::Limit
+                    || (result == HookResult::Fail && !args.keep_going)
+                {
+                    gate.cancel.store(true, Ordering::SeqCst);
+                }
+                if done.end == limited::End::Limit {
+                    output::error(&format!(
+                        "stopped: over twice the {} time limit of {} s, in {}",
+                        args.tier,
+                        gate.limit,
+                        tierline_core::text::printable(&name)
+                    ));
+                }
+                if result == HookResult::Pass {
+                    gate.remember(key.as_deref());
+                }
             }
         }
         if let Some(id) = &step.hook {
@@ -436,10 +591,12 @@ fn execute_all(
     args: &RunArgs,
     shards: &[&[Step]],
     locks: BTreeMap<String, Vec<String>>,
+    cache: Option<HookCache>,
 ) -> Result<Ran, Failure> {
     let (limit, load_fair) = limit_for(&args.tier, &args.dir)?;
     let interrupts = Interrupts::watch()?;
     let gate = Gate {
+        cache,
         args,
         disk,
         interrupts: &interrupts,
@@ -794,7 +951,8 @@ pub(crate) fn run(args: &RunArgs) -> Result<ExitCode, Failure> {
         would_skip: chosen.selection.would_skip.clone(),
         zone_modes: chosen.selection.zone_modes.clone(),
     });
-    let mut ran = execute_all(&disk, args, &order, file.locks)?;
+    let cache = HookCache::open(&disk, args, &files);
+    let mut ran = execute_all(&disk, args, &order, file.locks, cache)?;
     ran.fixed.extend(pre_fixed);
     // a run that waits for its turn is not slow
     let run_s = (started.elapsed().as_secs_f64() - ran.waited_s).max(0.0);
