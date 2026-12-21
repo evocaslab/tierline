@@ -377,11 +377,7 @@ pub fn parse(content: &str) -> Result<FlowFile, FlowError> {
     let locks = data.get("run").map(locks).transpose()?.unwrap_or_default();
     let gate = section(&data, "gate", gate::gate)?;
     let check = section(&data, "check", check_section)?;
-    let fix = data
-        .get("fix")
-        .map(|value| fix_section(value, &periodic))
-        .transpose()?
-        .unwrap_or_default();
+    let fix = fix_section(data.get("fix"), &periodic)?;
     Ok(FlowFile {
         tiers: parsed_tiers,
         locks,
@@ -472,9 +468,12 @@ fn check_section(value: &Value) -> Result<Check, FlowError> {
 }
 
 fn fix_section(
-    value: &Value,
+    value: Option<&Value>,
     periodic: &BTreeMap<String, Periodic>,
 ) -> Result<BTreeMap<String, Vec<String>>, FlowError> {
+    let Some(value) = value else {
+        return Ok(BTreeMap::new());
+    };
     let Value::Table(tiers) = value else {
         return invalid("fix must be a table");
     };
