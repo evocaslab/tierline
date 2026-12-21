@@ -8,14 +8,31 @@ use super::{FlowError, invalid, seconds, table, text};
 use crate::select::pattern;
 
 const SELECT_KEYS: [&str; 5] = ["full-on", "unmapped", "mode", "zones", "narrow"];
-const NARROW_KEYS: [&str; 1] = ["cargo"];
-const ZONE_KEYS: [&str; 3] = ["hooks", "needs", "safe"];
+const NARROW_KEYS: [&str; 2] = ["cargo", "mode"];
+const ZONE_KEYS: [&str; 7] = [
+    "hooks",
+    "needs",
+    "safe",
+    "mode",
+    "requires-periodic",
+    "max-age",
+    "extra-inputs",
+];
 const PERIODIC_KEYS: [&str; 5] = ["command", "cadence", "max-age", "blocks", "covers"];
 const CADENCES: [&str; 4] = ["merge", "daily", "weekly", "monthly"];
 const BLOCKS: [&str; 3] = ["release", "deploy", "nothing"];
 
+/// Whether a zone skips hooks (`Enforce`) or only reports them (`Shadow`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ZoneMode {
+    /// Report `would_skip`; still run the hooks.
+    Shadow,
+    /// Skip cleared hooks.
+    Enforce,
+}
+
 /// The zones of `[select]`: which paths a zoned hook looks at.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Zones {
     /// `mode = "enforce"`: a zoned hook really is skipped; the default only reports it.
     pub enforce: bool,
@@ -24,7 +41,7 @@ pub struct Zones {
 }
 
 /// One `[select.zones.<name>]`.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Zone {
     /// The hook ids; empty means the zone name is the hook id.
     pub hooks: Vec<String>,
@@ -32,6 +49,14 @@ pub struct Zone {
     pub needs: Vec<String>,
     /// Patterns of paths known to be of no concern to any check of this zone.
     pub safe: Vec<String>,
+    /// Per-zone mode override; `None` inherits `[select] mode`.
+    pub mode: Option<ZoneMode>,
+    /// Name of a periodic/nightly tier whose recent green run on this host is required to skip hooks in this zone.
+    pub requires_periodic: Option<String>,
+    /// Optional per-zone override for the maximum age of the periodic record, in seconds.
+    pub max_age_s: Option<f64>,
+    /// Additional patterns that force this zone's hooks to run even when their own `files:` filter does not match.
+    pub extra_inputs: Vec<String>,
 }
 
 /// One `[periodic.<name>]`: a tier that runs on a clock rather than on each change.
@@ -82,6 +107,73 @@ impl Zones {
             .collect()
     }
 
+    /// Whether `zone` skips hooks (`true`) or only reports them (`false`).
+    #[must_use]
+    pub fn zone_enforced(&self, zone: &Zone) -> bool {
+        match zone.mode {
+            Some(ZoneMode::Enforce) => true,
+            Some(ZoneMode::Shadow) => false,
+            None => self.enforce,
+        }
+    }
+
+    /// The effective mode (`"enforce"` or `"shadow"`) of each zone, by zone name.
+    #[must_use]
+    pub fn modes(&self) -> BTreeMap<String, String> {
+        self.zones
+            .iter()
+            .map(|(name, zone)| {
+                let mode = if self.zone_enforced(zone) {
+                    "enforce"
+                } else {
+                    "shadow"
+                };
+                (name.clone(), mode.to_owned())
+            })
+            .collect()
+    }
+
+    /// Whether every zone is in enforce mode (or the global default when there are no zones).
+    #[must_use]
+    pub fn enforces_all(&self) -> bool {
+        if self.zones.is_empty() {
+            return self.enforce;
+        }
+        self.zones.values().all(|zone| self.zone_enforced(zone))
+    }
+
+    /// Force every zone into shadow mode without changing the zone map id.
+    pub fn force_shadow(&mut self) {
+        self.enforce = false;
+        for zone in self.zones.values_mut() {
+            zone.mode = Some(ZoneMode::Shadow);
+        }
+    }
+
+    /// The hook ids of enforced zones that no periodic tier backs up: none that covers them blocks a release or a deploy.
+    #[must_use]
+    pub fn unbacked_enforced(&self, periodic: &BTreeMap<String, Periodic>) -> Vec<&str> {
+        let backs = |id: &str| {
+            periodic.values().any(|tier| {
+                matches!(tier.blocks.as_str(), "release" | "deploy")
+                    && (tier.covers.is_empty() || tier.covers.iter().any(|one| one == id))
+            })
+        };
+        let ids: BTreeSet<&str> = self
+            .zones
+            .iter()
+            .filter(|(_, zone)| self.zone_enforced(zone))
+            .flat_map(|(name, zone)| {
+                if zone.hooks.is_empty() {
+                    vec![name.as_str()]
+                } else {
+                    zone.hooks.iter().map(String::as_str).collect()
+                }
+            })
+            .collect();
+        ids.into_iter().filter(|id| !backs(id)).collect()
+    }
+
     /// The zoned hooks that no periodic tier backs up: none that covers them blocks a release or a deploy.
     #[must_use]
     pub fn unbacked(&self, periodic: &BTreeMap<String, Periodic>) -> Vec<&str> {
@@ -98,8 +190,8 @@ impl Zones {
     }
 }
 
-/// `full-on`, the zones and `narrow.cargo`.
-type Select = (Vec<String>, Zones, Vec<String>);
+/// `full-on`, the zones, `narrow.cargo` and `narrow.mode == "enforce"`.
+type Select = (Vec<String>, Zones, Vec<String>, bool);
 
 pub(super) fn select(value: &Value) -> Result<Select, FlowError> {
     let row = table(value, "select", &SELECT_KEYS)?;
@@ -113,14 +205,18 @@ pub(super) fn select(value: &Value) -> Result<Select, FlowError> {
         }
     }
     let enforce = mode.as_deref() == Some("enforce");
-    let narrow = match row.get("narrow") {
-        None => Vec::new(),
+    let (narrow, narrow_enforce) = match row.get("narrow") {
+        None => (Vec::new(), false),
         Some(value) => {
             let narrow = table(value, "select.narrow", &NARROW_KEYS)?;
-            strings(narrow.get("cargo"), "select.narrow.cargo")?
+            let narrow_mode = choice(narrow, "mode", "select.narrow", &["shadow", "enforce"])?;
+            (
+                strings(narrow.get("cargo"), "select.narrow.cargo")?,
+                narrow_mode.as_deref() == Some("enforce"),
+            )
         }
     };
-    Ok((full_on, Zones { enforce, zones }, narrow))
+    Ok((full_on, Zones { enforce, zones }, narrow, narrow_enforce))
 }
 
 fn zone(value: &Value, name: &str) -> Result<Zone, FlowError> {
@@ -129,10 +225,35 @@ fn zone(value: &Value, name: &str) -> Result<Zone, FlowError> {
     if needs.is_empty() {
         return invalid(format!("{name}.needs must name at least one pattern"));
     }
+    let mode = match choice(row, "mode", name, &["shadow", "enforce"])?.as_deref() {
+        Some("shadow") => Some(ZoneMode::Shadow),
+        Some("enforce") => Some(ZoneMode::Enforce),
+        _ => None,
+    };
+    let requires_periodic = match row.get("requires-periodic") {
+        None => None,
+        Some(value) => {
+            text(value, &format!("{name}.requires-periodic"))?;
+            value.as_str().map(str::to_owned)
+        }
+    };
+    let max_age_s = match row.get("max-age") {
+        None => None,
+        Some(value) => {
+            if requires_periodic.is_none() {
+                return invalid(format!("{name}.max-age requires {name}.requires-periodic"));
+            }
+            Some(seconds(Some(value), &format!("{name}.max-age"))?)
+        }
+    };
     Ok(Zone {
         hooks: strings(row.get("hooks"), &format!("{name}.hooks"))?,
         needs,
         safe: patterns(row, "safe", name)?,
+        mode,
+        requires_periodic,
+        max_age_s,
+        extra_inputs: patterns(row, "extra-inputs", name)?,
     })
 }
 
@@ -252,6 +373,10 @@ mod tests {
                 "select.narrow has unknown keys: pytest",
             ),
             (
+                "[select.narrow]\nmode = \"on\"",
+                "select.narrow: mode must be one of shadow, enforce",
+            ),
+            (
                 "[select.narrow]\ncargo = \"a\"",
                 "select.narrow.cargo must be a list of strings",
             ),
@@ -288,5 +413,59 @@ mod tests {
                 "{content}"
             );
         }
+    }
+
+    #[test]
+    fn narrow_mode_defaults_to_shadow_and_accepts_enforce() {
+        let default = parse("kind = \"tool\"\n[select.narrow]\ncargo = [\"test\"]\n").unwrap();
+        assert!(!default.narrow_enforce);
+        let shadow =
+            parse("kind = \"tool\"\n[select.narrow]\ncargo = [\"test\"]\nmode = \"shadow\"\n")
+                .unwrap();
+        assert!(!shadow.narrow_enforce);
+        let enforce =
+            parse("kind = \"tool\"\n[select.narrow]\ncargo = [\"test\"]\nmode = \"enforce\"\n")
+                .unwrap();
+        assert!(enforce.narrow_enforce);
+    }
+
+    #[test]
+    fn per_zone_mode_periodic_and_extra_inputs_are_parsed_and_validated() {
+        let file = parse(
+            "kind = \"tool\"\n[select]\nmode = \"shadow\"\n\
+             [select.zones.web]\nneeds = [\"^web/\"]\nmode = \"enforce\"\n\
+             requires-periodic = \"nightly\"\nmax-age = 129600\n\
+             extra-inputs = [\"^shared/\"]\n\
+             [select.zones.docs]\nneeds = [\"^docs/\"]\n",
+        )
+        .unwrap();
+        let web = &file.zones.zones["web"];
+        let docs = &file.zones.zones["docs"];
+        assert!(file.zones.zone_enforced(web));
+        assert!(!file.zones.zone_enforced(docs));
+        assert!(!file.zones.enforces_all());
+        assert_eq!(web.requires_periodic.as_deref(), Some("nightly"));
+        assert_eq!(web.max_age_s, Some(129_600.0));
+        assert_eq!(web.extra_inputs, ["^shared/"]);
+        assert_eq!(
+            parse("kind = \"tool\"\n[select.zones.web]\nneeds = [\"^web/\"]\nmode = \"bad\"\n"),
+            Err(FlowError::Invalid(
+                "select.zones.web: mode must be one of shadow, enforce".to_owned()
+            ))
+        );
+        assert_eq!(
+            parse("kind = \"tool\"\n[select.zones.web]\nneeds = [\"^web/\"]\nmax-age = 60\n"),
+            Err(FlowError::Invalid(
+                "select.zones.web.max-age requires select.zones.web.requires-periodic".to_owned()
+            ))
+        );
+        assert_eq!(
+            parse(
+                "kind = \"tool\"\n[select.zones.web]\nneeds = [\"^web/\"]\nextra-inputs = [\"(\"]\n"
+            ),
+            Err(FlowError::Invalid(
+                "select.zones.web.extra-inputs 1 is not a valid regex: (".to_owned()
+            ))
+        );
     }
 }

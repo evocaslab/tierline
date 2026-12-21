@@ -2,7 +2,7 @@
 # The release's proof of the development flow: `tierline proof --records`, judged by the conditions a CI checkout
 # can show.
 # Usage: scripts/release/proof.sh
-# Fetches and merges refs/notes/tierline of origin, reads the scheduled nightly runs with `gh` (GH_TOKEN with `actions: read`),
+# Fetches and merges refs/notes/tierline of origin, reads main's nightly runs with `gh` (GH_TOKEN with `actions: read`),
 # prints every condition and exits 1 unless each required one is `ok`. Not required: `t0` (the hook of a developer's
 # clone) and `time` (commit runs are recorded only there).
 set -euo pipefail
@@ -15,7 +15,7 @@ git fetch --quiet origin +refs/notes/tierline:refs/notes/remotes/origin/tierline
 cargo run --locked --quiet --package evocaslab-tierline -- record merge refs/notes/remotes/origin/tierline >&2
 runs="$(mktemp)"
 trap 'rm -f "${runs}"' EXIT
-gh run list --workflow nightly.yml --event schedule --status completed \
+gh run list --workflow tierline.yml --branch main --status completed \
     --json conclusion,createdAt,event,workflowName >"${runs}"
 
 # Exit 1 is `not all ok`, judged below; anything else is a broken run.

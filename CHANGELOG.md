@@ -2,6 +2,35 @@
 
 Released versions. What is not released yet is in `docs/changelog/`, one file per landed branch.
 
+## [0.6.0] - 2026-12-20
+
+Breaking: the Rust API of `evocaslab-tierline-core` has new public fields (`flow::FlowFile` `tiers`, `gate` and
+`check`; `record::Record` `shadow`), so code that builds these structs literally stops compiling; add the fields. Older
+releases refuse a `dev-flow.toml` with `[gate]` or `[check]`.
+
+### Added
+
+- `tierline run --fix`: a hook that rewrote files runs once more and passes if it then passes and changes nothing; the
+  changed paths are listed.
+- `tierline ci [DIR] [--check]` writes `.github/workflows/tierline.yml` from `dev-flow.toml` (a `landing` job and a
+  scheduled `nightly` job); `proof` counts that `nightly` job.
+- `tierline plan [DIR] --base REF [--json]` picks the narrowest safe `[[gate.scopes]]` for the diff since a base,
+  and the full gate on an unmapped or protected path. It only reports.
+- `tierline shadow` says per zoned hook whether the shadow-mode records allow `mode = "enforce"`; `check` refuses
+  `enforce` for a zoned hook that no blocking periodic tier covers.
+- `tierline init --profile standard`: a setup without the house documents and the Atlas model.
+- `[check] skip` in `dev-flow.toml` and `--skip`: rules to leave out.
+- The docs site: its own search, heading links, a share button, highlighted and copyable code blocks, `llms.txt`,
+  `sitemap.xml`, a `404.html`, and reference pages moved from the README.
+
+### Changed
+
+- `proof` counts a nightly run of the main branch started by hand (`workflow_dispatch`) as well as a scheduled one,
+  and `t4` warns when no scheduled run is in the saved record. Save the runs with
+  `gh run list --branch main --status completed`.
+- `proof` judges a `release-cut` recipe as it does `release`, when the justfile has no `release`.
+- `check` no longer calls the dev-flow model old after a workflow commit that leaves its structure alone.
+
 ## [0.5.0] - 2026-12-18
 
 Breaking: the Rust API of `evocaslab-tierline-core` has new public fields (on `flow::FlowFile`, `record::Record`,

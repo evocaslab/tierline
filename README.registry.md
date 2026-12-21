@@ -5,8 +5,8 @@
 
 <p align="center">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/evocaslab/tierline/v0.5.0/brand/generated/animated-dark.svg">
-  <img src="https://raw.githubusercontent.com/evocaslab/tierline/v0.5.0/brand/generated/animated.svg" alt="tierline: every gate tier wired, timed and checked" height="100">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/evocaslab/tierline/v0.6.0/brand/generated/animated-dark.svg">
+  <img src="https://raw.githubusercontent.com/evocaslab/tierline/v0.6.0/brand/generated/animated.svg" alt="tierline: every gate tier wired, timed and checked" height="100">
 </picture>
 </p>
 
@@ -22,6 +22,11 @@
 
 A command-line check of a repository's development flow: tiers from the commit to the periodic run, their time
 budgets and the gate wiring.
+
+Status: alpha. Before 1.0 a minor release can break the command line or the config format
+([versioning](https://github.com/evocaslab/tierline/blob/v0.6.0/docs/RELEASING.md#which-number-to-bump)). Why it works this way: [decision records](https://github.com/evocaslab/tierline/blob/v0.6.0/docs/decisions).
+[Contributing](https://github.com/evocaslab/.github/blob/main/CONTRIBUTING.md) ·
+[Security policy](https://github.com/evocaslab/tierline/security/policy).
 
 ## In plain words
 
@@ -60,13 +65,18 @@ verifying that every check station is wired up, finishes on time, and has not be
 
 ## Install
 
-The [PyPI package](https://pypi.org/project/evocaslab-tierline/) `evocaslab-tierline` holds the compiled binary:
+You need `git`, and [uv](https://docs.astral.sh/uv/). The
+[PyPI package](https://pypi.org/project/evocaslab-tierline/) `evocaslab-tierline` holds the compiled binary, for Linux
+(x86-64 and arm64), macOS (Intel and Apple silicon) and Windows (x86-64):
 
 ```bash
 uv tool install evocaslab-tierline
+tierline --version    # proves it works: prints the version
 ```
 
-Or build it from crates.io with `cargo install --locked evocaslab-tierline`.
+Or build it from crates.io with `cargo install --locked evocaslab-tierline`; that needs Rust 1.100 or newer.
+The setup under [Start a repository](#start-a-repository) also needs [just](https://just.systems/) and
+[prek](https://prek.j178.dev/) (or [pre-commit](https://pre-commit.com/)).
 
 Each [release](https://github.com/evocaslab/tierline/releases) also carries the wheels, the sdist, `SHA256SUMS` and
 build-provenance attestations.
@@ -76,7 +86,7 @@ As a prek hook, built from the pinned release tag (the repository ships `.pre-co
 ```yaml
 repos:
   - repo: https://github.com/evocaslab/tierline
-    rev: v0.5.0
+    rev: v0.6.0
     hooks:
       - id: tierline
 ```
@@ -92,7 +102,7 @@ repos:
         name: dev-flow
         language: python
         entry: tierline check
-        additional_dependencies: ["evocaslab-tierline==0.5.0"]
+        additional_dependencies: ["evocaslab-tierline==0.6.0"]
         pass_filenames: false
 ```
 
@@ -110,7 +120,7 @@ just q-check                  # runs tierline run --tier landing
 ```
 
 The generated `q-check` needs `tierline` and `prek` on PATH, even if you use `pre-commit` for commits.
-Keep any project-specific fixers before the [gate](https://github.com/evocaslab/tierline/blob/v0.5.0/docs/reference/gate.md#run-the-gate) and coverage reports after it in the recipe.
+Keep any project-specific fixers before the [gate](https://github.com/evocaslab/tierline/blob/v0.6.0/docs/reference/gate.md#run-the-gate) and coverage reports after it in the recipe.
 
 `tierline init` writes `AGENTS.md`, `dev-flow.toml`, `.pre-commit-config.yaml` (the `dev-flow` hook), a `justfile` with the landing
 gate `q-check` and a `release` recipe, `.github/workflows/dev-flow.yml`, `docs/dev-flow.md` and a small model in
@@ -119,16 +129,30 @@ gate `q-check` and a `release` recipe, `.github/workflows/dev-flow.yml`, `docs/d
 version of the binary that wrote them, so that version has to be on PyPI for them to install. The deployed kinds
 (`web-app`, `bot`, `client-app`, `static-site`) need a smoke recipe and a `deploy-*` tag, and are set up by hand.
 
+### Without the house rules
+
+`tierline init --profile standard` writes a smaller setup: a short `AGENTS.md`, `dev-flow.toml`, the hook, the
+`justfile` and the workflow, with no `docs/dev-flow.md` and no model. The default, `evocaslab`, writes the full set.
+A repository can also turn rules off itself, in `dev-flow.toml` (`--skip` adds to the list):
+
+```toml
+[check]
+skip = ["agents", "diagram"]
+```
+
 ## Use
 
 ```bash
 tierline init [DIR] [--kind K]         # the smallest setup that passes check, into a repository without one
+tierline ci [DIR]                      # write .github/workflows/tierline.yml from dev-flow.toml
+tierline ci --check                    # write nothing, exit 1 when that workflow is not current
 tierline check [DIR]                   # one line per broken rule, exit 1; --warn, --json, --skip RULE
 tierline check --base origin/main --required-file rules.json   # also judge the changelog and the required checks
 tierline check --format ommascore      # one check-result/1 record per rule, for `ommascore verdict`
 tierline select --base origin/main     # the hooks the changes need, and the commands that run them (JSON)
 tierline shard --times times.jsonl --budget 420 --cores 16   # split the hooks into shards by their measured time
 tierline run --tier landing                            # run the gate hook by hook, record the result
+tierline run --tier push --fix                         # a fixer's changes are no failure; lists the changed files
 tierline record add --tier landing --result pass       # a tier record as a git note on HEAD
 tierline record check HEAD --tier landing              # exit 0 when the records prove a pass of the tree
 tierline record merge refs/notes/remotes/origin/tierline   # join the fetched records with the local ones
@@ -152,30 +176,37 @@ tierline agent-help                    # one page for agents: commands, exit cod
 | `tiers` | each tier names a recipe, hook or workflow that exists; no e2e run (`e2e`, `playwright test`, a `playwright-hook.sh`-style script) is in the landing tier unless the hook selects its files |
 | `release` | a shipping repo has its release recipe and tag; a deployed one a smoke recipe too |
 | `changelog` | a changelog rule, and with `--base` an entry for a user-visible change |
-| `diagram` | the dev-flow model exists, is current (by commit dates, pin-only commits aside, or by the hook of `[diagram] current-by`) and passes `atlas check` (unknown without the binary) |
+| `diagram` | the dev-flow model exists, is current (by commit dates, commits that only move pins or leave the workflow structure alone aside, or by the hook of `[diagram] current-by`) and passes `atlas check` (unknown without the binary) |
 | `ci` | the workflows exist and the required checks are jobs of the landing tier |
 | `no-vendored` | no copied check script, and no script or config whose header comment says it is a copy |
 | `wiring` | the hook that runs the check exists, can fail (no `--warn`) and pins the `tool` version of `dev-flow.toml`, and a CI job runs it (no `SKIP`), or a CI job or a landing recipe calls `tierline run --tier landing` |
 
 The method behind the rules, what each command enforces, and the formats of the files `proof` and `stats` read:
-[the development flow](https://github.com/evocaslab/tierline/blob/v0.5.0/docs/methodology/dev-flow.md) and [the gate tiers](https://github.com/evocaslab/tierline/blob/v0.5.0/docs/methodology/gate-tiers.md).
+[the development flow](https://github.com/evocaslab/tierline/blob/v0.6.0/docs/methodology/dev-flow.md) and [the gate tiers](https://github.com/evocaslab/tierline/blob/v0.6.0/docs/methodology/gate-tiers.md).
 
 Everything works offline. `--required-file` takes the JSON of GitHub's "rules for a branch", fetched by the caller.
 `TIERLINE_ATLAS_BIN` names the atlas binary.
 
+`tierline ci` writes a GitHub Actions workflow with two jobs: `landing` runs the `T2` command of `[tiers]` on a push
+to `main`, a pull request and by hand; `nightly` runs the command of the scheduled `[periodic.<name>]` tier (daily,
+weekly or monthly; `merge` is not a clock) on its schedule and by hand, then pushes the tier records
+(`refs/notes/tierline`). Only that job has `contents: write`. A tier that is absent or `"none"` gives no job. The tools
+of the commands are the repository's own composite action `.github/actions/tierline-setup/action.yml` (input `tier`),
+called when the file exists. A command with `${{` or a line break is refused, and so is a second scheduled tier.
+
 The longer reference:
 
-- [Running the gate](https://github.com/evocaslab/tierline/blob/v0.5.0/docs/reference/gate.md): run only the hooks a change needs (`select`, zones, narrowed cargo
+- [Running the gate](https://github.com/evocaslab/tierline/blob/v0.6.0/docs/reference/gate.md): run only the hooks a change needs (`select`, zones, narrowed cargo
   hooks, periodic tiers), `run`, fail-first order, locks and shards.
-- [Tier records and verdicts](https://github.com/evocaslab/tierline/blob/v0.5.0/docs/reference/records.md): records as git notes, what counts as proof, and
+- [Tier records and verdicts](https://github.com/evocaslab/tierline/blob/v0.6.0/docs/reference/records.md): records as git notes, what counts as proof, and
   `check --format ommascore`.
-- [Time limits](https://github.com/evocaslab/tierline/blob/v0.5.0/docs/reference/time-limits.md): a loaded machine, waits that do not count, a caller with its own
+- [Time limits](https://github.com/evocaslab/tierline/blob/v0.6.0/docs/reference/time-limits.md): a loaded machine, waits that do not count, a caller with its own
   limits.
 
 ## Use with AI agents
 
 A coding agent can check a repository with `tierline check --json` (each object carries `schema_version`);
-`tierline agent-help` prints the commands, the exit codes and the JSON shapes. The skill [`skills/tierline/SKILL.md`](https://github.com/evocaslab/tierline/blob/v0.5.0/skills/tierline/SKILL.md) (it needs `tierline` 0.1.0 or newer on `PATH`):
+`tierline agent-help` prints the commands, the exit codes and the JSON shapes. The skill [`skills/tierline/SKILL.md`](https://github.com/evocaslab/tierline/blob/v0.6.0/skills/tierline/SKILL.md) (it needs `tierline` 0.1.0 or newer on `PATH`):
 
 ```bash
 npx skills add evocaslab/tierline
@@ -213,20 +244,21 @@ just release-check   # on a clean main: the tag equals the `version` in Cargo.to
   current and axe finds no WCAG 2.2 AA fault (needs Node and Chrome or Chromium).
 - The page "Try it" shows recorded runs in `data.js`, which a test compares with the program; rewrite it with
   `TIERLINE_WRITE_DOCS=1 cargo test --locked -p evocaslab-tierline --test docs_site`.
-- Rules for changes: [AGENTS.md](https://github.com/evocaslab/tierline/blob/v0.5.0/AGENTS.md). The flow: [docs/dev-flow.md](https://github.com/evocaslab/tierline/blob/v0.5.0/docs/dev-flow.md).
+- Rules for changes: [AGENTS.md](https://github.com/evocaslab/tierline/blob/v0.6.0/AGENTS.md). The flow: [docs/dev-flow.md](https://github.com/evocaslab/tierline/blob/v0.6.0/docs/dev-flow.md).
 - The `uses` badges at the top are claims that dossier checks: each tool is run by a hook or the `ci` workflow, which
   also has [OmmaScore](https://github.com/evocaslab/ommascore) give its `strict@1` verdict on the flow and dossier
   checks.
 - The second badge row is real results: the `fmt`, `clippy` and `test` jobs of the `ci` workflow on `main`, and
   the Rust line coverage the `Pages` workflow measures with `cargo llvm-cov` and publishes as `coverage.json`. The
   `ruff` and `basedpyright` jobs check only the repo's Python helper scripts.
-- The `nightly` workflow runs `just q-nightly` (the full gate) once a day and records the result in the
+- The `tierline` workflow is what `tierline ci` writes from this repo's `dev-flow.toml`: the gate on `main` and pull
+  requests, and a `nightly` job that runs `just q-nightly` (the full gate) once a day and records the result in the
   `refs/notes/tierline` notes; the release workflow refuses a tag whose records do not prove it.
-- Layout: [ARCHITECTURE.md](https://github.com/evocaslab/tierline/blob/v0.5.0/ARCHITECTURE.md). Releasing: [docs/RELEASING.md](https://github.com/evocaslab/tierline/blob/v0.5.0/docs/RELEASING.md).
+- Layout: [ARCHITECTURE.md](https://github.com/evocaslab/tierline/blob/v0.6.0/ARCHITECTURE.md). Releasing: [docs/RELEASING.md](https://github.com/evocaslab/tierline/blob/v0.6.0/docs/RELEASING.md).
 
 ## Needs
 
-Tools and network, generated from [needs.yaml](https://github.com/evocaslab/tierline/blob/v0.5.0/needs.yaml).
+Tools and network, generated from [needs.yaml](https://github.com/evocaslab/tierline/blob/v0.6.0/needs.yaml).
 
 <!-- needs:begin (generated by needs render; do not edit) -->
 | Need | Contexts | Level | Why |
@@ -252,4 +284,4 @@ Tools and network, generated from [needs.yaml](https://github.com/evocaslab/tier
 
 ## License
 
-MIT or Apache-2.0, at your option: [LICENSE](https://github.com/evocaslab/tierline/blob/v0.5.0/LICENSE).
+MIT or Apache-2.0, at your option: [LICENSE](https://github.com/evocaslab/tierline/blob/v0.6.0/LICENSE).

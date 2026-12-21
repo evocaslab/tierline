@@ -8,14 +8,31 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="Tier records as git notes, what counts as proof, and a verdict over several checks.">
     <link rel="canonical" href="https://docs.evocaslab.com/tierline/records.html">
-    <link rel="icon" href="favicon.svg" type="image/svg+xml">
-    <link rel="stylesheet" href="style.css">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="tierline">
+    <meta property="og:title" content="tierline: tier records and verdicts">
+    <meta property="og:description" content="Tier records as git notes, what counts as proof, and a verdict over several checks.">
+    <meta property="og:url" content="https://docs.evocaslab.com/tierline/records.html">
     <title>tierline: tier records and verdicts</title>
+    <script type="module" src="share.js"></script>
+    <script type="module" src="search.js"></script>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="layout.css">
+    <link rel="stylesheet" href="ui.css">
+    <link rel="stylesheet" href="code.css">
+    <link rel="stylesheet" href="style.css">
+    <script defer src="ui.js"></script>
   </head>
   <body>
     <a class="skip" href="#main">Skip to the content</a>
-    <svg class="sprite" aria-hidden="true" focusable="false"><symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6c-2-1.5-5-2-8-1.5v14c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5v-14c-3-.5-6 0-8 1.5zM12 6v14"/></symbol><symbol id="i-bot" viewBox="0 0 24 24"><path d="M6 9h12v10H6zM12 9V5M10 13h.01M14 13h.01"/></symbol><symbol id="i-box" viewBox="0 0 24 24"><path d="M12 3l8 4v10l-8 4-8-4V7zM4 7l8 4 8-4M12 11v10"/></symbol><symbol id="i-break" viewBox="0 0 24 24"><path d="M13 3L5 13h6l-1 8 8-10h-6z"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="M5 13l4 4 10-10"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 7v5l3 2"/></symbol><symbol id="i-code" viewBox="0 0 24 24"><path d="M9 7l-5 5 5 5M15 7l5 5-5 5"/></symbol><symbol id="i-cross" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol><symbol id="i-dash" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol><symbol id="i-desktop" viewBox="0 0 24 24"><path d="M3 5h18v11H3zM9 20h6M12 16v4"/></symbol><symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol><symbol id="i-globe" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M3 12h18M12 3c4 4 4 14 0 18c-4-4-4-14 0-18"/></symbol><symbol id="i-hook" viewBox="0 0 24 24"><path d="M13 4v10a4 4 0 0 1-8 0v-2M13 4h4"/></symbol><symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 4l9 5-9 5-9-5zM3 14l9 5 9-5"/></symbol><symbol id="i-library" viewBox="0 0 24 24"><path d="M5 4v16M10 4v16M14 5l5 14"/></symbol><symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></symbol><symbol id="i-notes" viewBox="0 0 24 24"><path d="M7 3h7l4 4v14H7zM14 3v4h4M10 12h5M10 16h5"/></symbol><symbol id="i-page" viewBox="0 0 24 24"><path d="M5 4h14v16H5zM5 9h14"/></symbol><symbol id="i-phone" viewBox="0 0 24 24"><path d="M8 3h8v18H8zM11 18h2"/></symbol><symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></symbol><symbol id="i-question" viewBox="0 0 24 24"><path d="M9 9a3 3 0 1 1 4 2.8c-.8.3-1 .9-1 1.7M12 18h.01"/></symbol><symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 4l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/></symbol><symbol id="i-tag" viewBox="0 0 24 24"><path d="M4 12V4h8l8 8-8 8zM8 8h.01"/></symbol><symbol id="i-terminal" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM7 9l3 3-3 3M13 15h4"/></symbol><symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"/></symbol><symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4l9 16H3zM12 10v4M12 17h.01"/></symbol></svg>
+    <svg class="sprite" aria-hidden="true" focusable="false"><symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6c-2-1.5-5-2-8-1.5v14c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5v-14c-3-.5-6 0-8 1.5zM12 6v14"/></symbol><symbol id="i-bot" viewBox="0 0 24 24"><path d="M6 9h12v10H6zM12 9V5M10 13h.01M14 13h.01"/></symbol><symbol id="i-box" viewBox="0 0 24 24"><path d="M12 3l8 4v10l-8 4-8-4V7zM4 7l8 4 8-4M12 11v10"/></symbol><symbol id="i-break" viewBox="0 0 24 24"><path d="M13 3L5 13h6l-1 8 8-10h-6z"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="M5 13l4 4 10-10"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 7v5l3 2"/></symbol><symbol id="i-code" viewBox="0 0 24 24"><path d="M9 7l-5 5 5 5M15 7l5 5-5 5"/></symbol><symbol id="i-cross" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol><symbol id="i-dash" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol><symbol id="i-desktop" viewBox="0 0 24 24"><path d="M3 5h18v11H3zM9 20h6M12 16v4"/></symbol><symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol><symbol id="i-globe" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M3 12h18M12 3c4 4 4 14 0 18c-4-4-4-14 0-18"/></symbol><symbol id="i-hook" viewBox="0 0 24 24"><path d="M13 4v10a4 4 0 0 1-8 0v-2M13 4h4"/></symbol><symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 4l9 5-9 5-9-5zM3 14l9 5 9-5"/></symbol><symbol id="i-library" viewBox="0 0 24 24"><path d="M5 4v16M10 4v16M14 5l5 14"/></symbol><symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></symbol><symbol id="i-notes" viewBox="0 0 24 24"><path d="M7 3h7l4 4v14H7zM14 3v4h4M10 12h5M10 16h5"/></symbol><symbol id="i-page" viewBox="0 0 24 24"><path d="M5 4h14v16H5zM5 9h14"/></symbol><symbol id="i-phone" viewBox="0 0 24 24"><path d="M8 3h8v18H8zM11 18h2"/></symbol><symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></symbol><symbol id="i-question" viewBox="0 0 24 24"><path d="M9 9a3 3 0 1 1 4 2.8c-.8.3-1 .9-1 1.7M12 18h.01"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><path d="M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14M16 16l4 4"/></symbol><symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4M5 12v8h14v-8"/></symbol><symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 4l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/></symbol><symbol id="i-tag" viewBox="0 0 24 24"><path d="M4 12V4h8l8 8-8 8zM8 8h.01"/></symbol><symbol id="i-terminal" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM7 9l3 3-3 3M13 15h4"/></symbol><symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"/></symbol><symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4l9 16H3zM12 10v4M12 17h.01"/></symbol></svg>
     <header>
+      <div class="top">
+        <p class="crumb"><a href="https://docs.evocaslab.com/">EvoCASLab docs</a>
+          <span aria-hidden="true">&rsaquo;</span> tierline</p>
+        <button type="button" id="share" hidden><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-share"/></svg>Share</button>
+        <span id="share-status" role="status"></span>
+      </div>
       <img src="logo.svg" alt="" width="56" height="56">
       <p class="brand"><a href="index.html">tierline</a> <span>Every gate tier wired, timed and checked.</span></p>
       <nav aria-label="Site">
@@ -28,9 +45,16 @@
         <li><a href="method.html"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-book"/></svg>The method</a></li>
         <li><a href="tiers.html"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-layers"/></svg>Gate tiers</a></li>
         <li><a href="https://github.com/evocaslab/tierline"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-code"/></svg>Source</a></li>
+        <li id="search-item" hidden><button type="button" id="search-open" aria-expanded="false" aria-controls="search"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-search"/></svg>Search</button></li>
         </ul>
       </nav>
     </header>
+    <div id="search" class="search" role="search" hidden>
+      <label for="search-input">Search these docs</label>
+      <input type="search" id="search-input" autocomplete="off">
+      <p id="search-status" role="status"></p>
+      <ul id="search-results"></ul>
+    </div>
     <div class="page">
     <nav class="toc" aria-labelledby="toc-title">
       <p id="toc-title">On this page</p>
@@ -42,22 +66,19 @@
     <main id="main" tabindex="-1">
 <h1>Tier records and verdicts</h1>
 <p>Records of tier runs as git notes, and the flow check as input of a verdict. Overview: <a href="https://github.com/evocaslab/tierline/blob/main/README.md">README</a>.</p>
-<h2 id="tier-records-as-git-notes"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-page"/></svg>Tier records as git notes</h2>
+<h2 id="tier-records-as-git-notes"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-page"/></svg>Tier records as git notes <a class="anchor" href="#tier-records-as-git-notes" aria-label="Link to Tier records as git notes">#</a></h2>
 <p>A record says that a tier passed or failed on a commit and its tree, so that a run made on one machine can be checked
 on another. Records are JSON lines (<code>tier-record/1</code>) in the notes of <code>refs/notes/tierline</code> (<code>--ref</code> names another).</p>
-<pre tabindex="0"><code class="language-bash">tierline record add --tier landing --result pass --run-s 312.5 --deferred docs   # HEAD; prints the line
-tierline record add --tier landing --result pass --hooks hooks.jsonl             # with each hook's result
-tierline record check HEAD --tier landing                  # one JSON object; exit 0 only for a proven full pass
-tierline record check HEAD --tier landing --allow-deferred # a selective pass is enough
-</code></pre>
-<pre tabindex="0"><code class="language-json">{&quot;schema&quot;:&quot;tier-record/1&quot;,&quot;commit&quot;:&quot;&lt;sha&gt;&quot;,&quot;tree&quot;:&quot;&lt;sha&gt;&quot;,&quot;tier&quot;:&quot;landing&quot;,&quot;result&quot;:&quot;pass&quot;,&quot;tool&quot;:&quot;tierline &lt;version&gt;&quot;,&quot;ts&quot;:&quot;2026-12-17T10:00:00Z&quot;,&quot;run_s&quot;:312.5,&quot;deferred&quot;:[&quot;docs&quot;]}
-</code></pre>
+<div class="code"><div class="code-bar"><span>Shell</span><ui-copy data-target="#code-1"><button type="button" aria-label="Copy the Shell code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-1">tierline<span class="w"> </span>record<span class="w"> </span>add<span class="w"> </span>--tier<span class="w"> </span>landing<span class="w"> </span>--result<span class="w"> </span>pass<span class="w"> </span>--run-s<span class="w"> </span><span class="m">312</span>.5<span class="w"> </span>--deferred<span class="w"> </span>docs<span class="w">   </span><span class="c1"># HEAD; prints the line</span>
+tierline<span class="w"> </span>record<span class="w"> </span>add<span class="w"> </span>--tier<span class="w"> </span>landing<span class="w"> </span>--result<span class="w"> </span>pass<span class="w"> </span>--hooks<span class="w"> </span>hooks.jsonl<span class="w">             </span><span class="c1"># with each hook's result</span>
+tierline<span class="w"> </span>record<span class="w"> </span>check<span class="w"> </span>HEAD<span class="w"> </span>--tier<span class="w"> </span>landing<span class="w">                  </span><span class="c1"># one JSON object; exit 0 only for a proven full pass</span>
+tierline<span class="w"> </span>record<span class="w"> </span>check<span class="w"> </span>HEAD<span class="w"> </span>--tier<span class="w"> </span>landing<span class="w"> </span>--allow-deferred<span class="w"> </span><span class="c1"># a selective pass is enough</span></code></pre></div>
+<div class="code"><div class="code-bar"><span>JSON</span><ui-copy data-target="#code-2"><button type="button" aria-label="Copy the JSON code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-2"><span class="p">{</span><span class="nt">"schema"</span><span class="p">:</span><span class="s2">"tier-record/1"</span><span class="p">,</span><span class="nt">"commit"</span><span class="p">:</span><span class="s2">"&lt;sha&gt;"</span><span class="p">,</span><span class="nt">"tree"</span><span class="p">:</span><span class="s2">"&lt;sha&gt;"</span><span class="p">,</span><span class="nt">"tier"</span><span class="p">:</span><span class="s2">"landing"</span><span class="p">,</span><span class="nt">"result"</span><span class="p">:</span><span class="s2">"pass"</span><span class="p">,</span><span class="nt">"tool"</span><span class="p">:</span><span class="s2">"tierline &lt;version&gt;"</span><span class="p">,</span><span class="nt">"ts"</span><span class="p">:</span><span class="s2">"2026-12-17T10:00:00Z"</span><span class="p">,</span><span class="nt">"run_s"</span><span class="p">:</span><span class="mf">312.5</span><span class="p">,</span><span class="nt">"deferred"</span><span class="p">:[</span><span class="s2">"docs"</span><span class="p">]}</span></code></pre></div>
 <p>Give <code>--deferred</code> the <code>skipped</code> hooks of a <code>select</code> run; without it the record claims that the whole gate ran. No
 machine name is written unless <code>--machine</code> gives one. tierline runs no network command, so fetch and push are yours:</p>
-<pre tabindex="0"><code class="language-bash">git fetch origin +refs/notes/tierline:refs/notes/remotes/origin/tierline
-tierline record merge refs/notes/remotes/origin/tierline
-git push origin refs/notes/tierline                       # rejected: fetch, merge and push again
-</code></pre>
+<div class="code"><div class="code-bar"><span>Shell</span><ui-copy data-target="#code-3"><button type="button" aria-label="Copy the Shell code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-3">git<span class="w"> </span>fetch<span class="w"> </span>origin<span class="w"> </span>+refs/notes/tierline:refs/notes/remotes/origin/tierline
+tierline<span class="w"> </span>record<span class="w"> </span>merge<span class="w"> </span>refs/notes/remotes/origin/tierline
+git<span class="w"> </span>push<span class="w"> </span>origin<span class="w"> </span>refs/notes/tierline<span class="w">                       </span><span class="c1"># rejected: fetch, merge and push again</span></code></pre></div>
 <p>The fetch fails while the remote has no records: push first. What counts as proof:</p>
 <ul>
 <li>A record counts for every commit with the same tree, and for no other tree.</li>
@@ -85,18 +106,23 @@ commit of the default branch with a green full run (a pass of <code>landing</cod
 covers all before it, the commits after it are listed as open, and it fails when an open one is older than 36 hours or
 a run after the green one failed. It adds <code>periodic</code> when a <code>[periodic.&lt;name&gt;]</code> tier blocks a release or a
 deploy.</p>
-<h2 id="a-verdict-over-the-flow-and-other-checks"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-check"/></svg>A verdict over the flow and other checks</h2>
+<h2 id="a-verdict-over-the-flow-and-other-checks"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-check"/></svg>A verdict over the flow and other checks <a class="anchor" href="#a-verdict-over-the-flow-and-other-checks" aria-label="Link to A verdict over the flow and other checks">#</a></h2>
 <p><code>tierline check --format ommascore</code> (since 0.3.1) prints one
 <a href="https://github.com/evocaslab/ommascore"><code>check-result/1</code></a> record per rule, named <code>dev-flow-&lt;rule&gt;</code>, with the outcome
 <code>pass</code>, <code>fail</code>, <code>unknown</code> or <code>n-a</code>, weight 50 and confidence 100. The subject is <code>origin</code>'s <code>owner/name</code>, else the
 folder name; <code>--subject NAME</code> sets it. The exit code is that of a plain <code>check</code>. tierline does not judge the records:
 <a href="https://github.com/evocaslab/ommascore">OmmaScore</a> does, together with those of any other checker of that subject.</p>
-<pre tabindex="0"><code class="language-bash">tierline check --format ommascore . | ommascore verdict --policy strict@1
-</code></pre>
+<div class="code"><div class="code-bar"><span>Shell</span><ui-copy data-target="#code-4"><button type="button" aria-label="Copy the Shell code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-4">tierline<span class="w"> </span>check<span class="w"> </span>--format<span class="w"> </span>ommascore<span class="w"> </span>.<span class="w"> </span><span class="p">|</span><span class="w"> </span>ommascore<span class="w"> </span>verdict<span class="w"> </span>--policy<span class="w"> </span>strict@1</code></pre></div>
     </main>
     </div>
     <footer>
-      <p>MIT or Apache-2.0. <a href="https://github.com/evocaslab/tierline/blob/main/CHANGELOG.md">Changelog</a></p>
+      <ul>
+        <li><a href="https://github.com/evocaslab/tierline/blob/main/LICENSE">Licence: MIT or Apache-2.0</a></li>
+        <li><a href="https://github.com/evocaslab/.github/blob/main/SECURITY.md">Security policy</a></li>
+        <li><a href="https://github.com/evocaslab/tierline/blob/main/CHANGELOG.md">Changelog</a></li>
+        <li><a href="https://github.com/evocaslab/tierline/releases">Releases</a></li>
+        <li><a href="https://docs.evocaslab.com/">Back to all projects</a></li>
+      </ul>
     </footer>
   </body>
 </html>

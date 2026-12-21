@@ -85,6 +85,13 @@ fn run_on(program: &Path, args: &[OsString], cwd: &Path, index: Option<&Path>) -
     }
 }
 
+impl Disk {
+    /// [`Checkout::git`] on another index file, so that the caller's index is left alone.
+    pub(crate) fn git_on(&self, index: &Path, args: &[&str]) -> (i32, String) {
+        run_on(Path::new("git"), &git_args(args), &self.root, Some(index))
+    }
+}
+
 /// `TIERLINE_ATLAS_BIN` (empty: none), else `evocaslab-atlas` on `PATH` (`atlas` is an unrelated database tool).
 fn atlas_binary() -> Option<PathBuf> {
     if let Some(named) = std::env::var_os("TIERLINE_ATLAS_BIN") {
@@ -200,7 +207,7 @@ impl Checkout for Disk {
     }
 }
 
-fn read_strict(path: &Path) -> Option<Result<String, String>> {
+pub(crate) fn read_strict(path: &Path) -> Option<Result<String, String>> {
     if !path.is_symlink() && !path.exists() {
         return None;
     }

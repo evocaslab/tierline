@@ -1,0 +1,13 @@
+# This repo's development flow: its kind, the pinned checker and the command of each tier.
+kind = "@KIND@"
+tool = "@VERSION@"
+
+[check]
+skip = ["agents", "diagram"]
+
+[tiers]
+T0 = "git commit"
+T1 = "none"
+T2 = "just q-check"
+T3 = "none"
+T4 = "none"

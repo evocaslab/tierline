@@ -1,5 +1,8 @@
+/* Layout (root size, page width, reading measure, the .page and .toc grid, scrolling boxes) is layout.css,
+   linked before this file; only padding, colours and components are here. */
 :root {
   color-scheme: light dark;
+  --layout-min: 62rem;
   --paper: #f6f7fb;
   --surface: #fff;
   --sunken: #e4e7f2;
@@ -29,8 +32,7 @@
 
 body {
   margin: 0 auto;
-  /* Grows with the screen up to 100rem; a phone keeps one full-width column. */
-  max-width: clamp(62rem, 80vw + 10rem, 100rem);
+  max-width: var(--layout-width);
   padding: 1rem;
   background: var(--paper);
   color: var(--ink);
@@ -44,6 +46,80 @@ header {
   gap: 0.75rem 1rem;
   padding-block-end: 0.75rem;
   border-bottom: 1px solid var(--border);
+}
+
+.top {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  font-size: 0.9rem;
+}
+
+.crumb {
+  margin: 0 auto 0 0;
+  color: var(--muted);
+}
+
+button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2rem;
+  padding-inline: 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+button[hidden] {
+  display: none;
+}
+
+.search {
+  margin-block: 0.75rem;
+}
+
+.search[hidden] {
+  display: none;
+}
+
+.search input {
+  box-sizing: border-box;
+  width: min(100%, 30rem);
+  min-height: 2.25rem;
+  padding-inline: 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+
+.search label {
+  display: flex;
+}
+
+nav button {
+  min-height: 2.25rem;
+}
+
+.anchor {
+  margin-inline-start: 0.3rem;
+  font-weight: 400;
+  text-decoration: none;
+}
+
+footer ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  padding: 0;
+  list-style: none;
 }
 
 .brand {
@@ -140,15 +216,6 @@ h2 {
   margin-block-start: 2rem;
 }
 
-/* Prose keeps a readable line length; tables, diagrams and code use the full width. */
-main p,
-main li,
-main h1,
-main h2,
-main h3 {
-  max-width: 80ch;
-}
-
 .diagram {
   margin-inline: 0;
   padding: 0.75rem;
@@ -162,6 +229,14 @@ main h3 {
   max-width: 100%;
   height: auto;
   margin-inline: auto;
+}
+
+/* On a large screen the wide diagram grows with the column, so its labels stay readable. */
+@media (min-width: 100rem) {
+  .diagram img {
+    width: 100%;
+    max-width: 90rem;
+  }
 }
 
 figcaption {
@@ -212,15 +287,10 @@ label {
 }
 
 pre {
-  overflow-x: auto;
   padding: 0.75rem 1rem;
   border-radius: 0.5rem;
   background: var(--sunken);
   white-space: pre-wrap;
-}
-
-.scroll {
-  overflow-x: auto;
 }
 
 table {
@@ -263,58 +333,30 @@ td {
   font-weight: 400;
 }
 
-main {
-  /* A wide table or code block scrolls in its own box instead of stretching the grid column. */
-  min-width: 0;
-}
-
-/* Phone and tablet: one column, no side list. */
-.toc {
-  display: none;
-}
-
-/* Wide screens: a sticky list of the page's sections beside the text. */
-@media (min-width: 64rem) {
-  .page {
-    display: grid;
-    grid-template-columns: 14rem minmax(0, 1fr);
-    gap: 2.5rem;
-    align-items: start;
+/* On a phone the header is compact, so the first screen holds the install command and the example. */
+@media (max-width: 40rem) {
+  header {
+    row-gap: 0.4rem;
   }
 
-  /* A page without a list (no `.toc` before it) keeps the whole width. */
-  .page > main:only-child {
-    grid-column: 1 / -1;
+  header img {
+    width: 40px;
+    height: 40px;
   }
 
-  .toc {
-    display: block;
-    position: sticky;
-    inset-block-start: 1rem;
-    max-height: calc(100vh - 2rem);
-    overflow-y: auto;
-    margin: 1.5rem 0 0;
+  nav a,
+  nav button {
+    min-height: 1.75rem;
     font-size: 0.9rem;
   }
 
-  .toc p {
-    margin: 0 0 0.25rem;
-    font-weight: 700;
+  h1 {
+    margin-block: 0.25rem;
+    font-size: 1.5rem;
   }
 
-  .toc ul {
-    display: block;
-    margin: 0;
-    padding: 0;
-  }
-
-  .toc a {
-    display: flex;
-    min-height: 1.75rem;
-    padding-block: 0.15rem;
-  }
-
-  .toc .level-3 {
-    padding-inline-start: 1rem;
+  pre {
+    padding: 0.5rem 0.75rem;
+    font-size: 0.8rem;
   }
 }

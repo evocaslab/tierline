@@ -6,7 +6,9 @@ Usage: tierline <COMMAND>
 Commands:
   check          Check one repo against the development flow; exit 1 with one line per broken rule
   init           Write the smallest setup that passes `check` into a git repository that has none of it
+  ci             Write .github/workflows/tierline.yml from dev-flow.toml; with --check, exit 1 when it is not current
   select         Name the hooks that the changes since a base need, and the commands that run them (one JSON object)
+  plan           Select the narrowest safe gate scope(s) for the diff since a base, and explain why
   shard          Split the hooks into shards by their measured seconds (one JSON object). Runs no hook
   run            Run the hooks of a tier one by one, stop at the first red or at twice the limit, and record the result
   record         Keep tier records as git notes: add, check, merge. Fetch and push are the caller's
@@ -57,8 +59,21 @@ Arguments:
   [DIR]  The root of a git repository [default: .]
 
 Options:
-      --kind <KIND>  The repo kind. A deployed kind also needs a smoke recipe and a `deploy-*` tag, so it is set up by hand [default: tool] [possible values: tool, library, desktop-app, notes]
-  -h, --help         Print help
+      --kind <KIND>        The repo kind. A deployed kind also needs a smoke recipe and a `deploy-*` tag, so it is set up by hand [default: tool] [possible values: tool, library, desktop-app, notes]
+      --profile <PROFILE>  `evocaslab`: the full house setup. `standard`: no house documents or model, their rules skipped [default: evocaslab] [possible values: standard, evocaslab]
+  -h, --help               Print help
+
+$ tierline ci --help
+Write .github/workflows/tierline.yml from dev-flow.toml; with --check, exit 1 when it is not current
+
+Usage: tierline ci [OPTIONS] [DIR]
+
+Arguments:
+  [DIR]  The root of the repository [default: .]
+
+Options:
+      --check  Write nothing; exit 1 when the workflow is not what dev-flow.toml gives
+  -h, --help   Print help
 
 $ tierline select --help
 Name the hooks that the changes since a base need, and the commands that run them (one JSON object)
@@ -75,6 +90,19 @@ Options:
       --shadow           Only report what the zones would skip, whatever `[select] mode` says
       --order <ORDER>    The order of the printed commands [default: config] [possible values: config, fail-first]
   -h, --help             Print help
+
+$ tierline plan --help
+Select the narrowest safe gate scope(s) for the diff since a base, and explain why
+
+Usage: tierline plan [OPTIONS] --base <BASE> [DIR]
+
+Arguments:
+  [DIR]  The top folder of the checkout [default: .]
+
+Options:
+      --base <BASE>  The base ref to diff against (`git diff --name-only <base>...HEAD`)
+      --json         Print one JSON object
+  -h, --help         Print help
 
 $ tierline shard --help
 Split the hooks into shards by their measured seconds (one JSON object). Runs no hook
@@ -114,6 +142,7 @@ Options:
       --budget <S>        Split the hooks into the fewest shards that fit in S seconds
       --order <ORDER>     The order of the hooks [default: fail-first] [possible values: config, fail-first]
       --keep-going        Run every hook even after one failed
+      --fix               Run declared `[fix]` commands for the tier first, then run hooks; a hook that fails and rewrote files runs once more, and passes if it then passes and changes nothing. The changed paths are listed. Hooks run one after another, so no shards
       --dry-run           Print the plan as one JSON object and run nothing
       --result <FILE>     Write how the run ended to this file, one JSON object
       --hooks-log <FILE>  Write one JSON line {"id","result","s"} for each hook to this file
@@ -187,7 +216,7 @@ Arguments:
   [DIR]  The checkout to prove [default: .]
 
 Options:
-      --nightly-runs <NIGHTLY_RUNS>  A saved `gh run list --event schedule --status completed --json conclusion,createdAt,event,workflowName`
+      --nightly-runs <NIGHTLY_RUNS>  A saved `gh run list --branch main --status completed --json conclusion,createdAt,event,workflowName`
       --runs <RUNS>                  Timed runs, JSON lines with `ts`, `tier`, `run_s` and optionally `repo`
       --records[=<REF>]              Judge `time` and `deferred` by the tier records of this clone's notes (`--records=REF` for another ref)
       --name <NAME>                  The repo's name in the `--runs` rows; default: the folder's name
@@ -285,6 +314,7 @@ Commands
   tierline init [DIR] [--kind tool|library|desktop-app|notes]
       Write the smallest setup that passes check into the root of a git repository. Changes no file: when one is
       there already it writes nothing and exits 1.
+  tierline ci [DIR] [--check]    Write .github/workflows/tierline.yml from dev-flow.toml; --check only compares.
   tierline check [DIR] [--json] [--warn] [--base REF] [--kind K] [--registry-kind K]
                  [--required NAME]... [--required-file FILE] [--format ommascore [--subject NAME]] [--skip RULE]...
       One line per broken rule. --skip leaves a rule out (agents, tiers, release, changelog, diagram, ci,
@@ -295,6 +325,8 @@ Commands
       included, and the commands that run them: one JSON object (below), no --json. Runs no hook. DIR is the root of
       the checkout. Default stages: pre-commit and pre-push. mode `full` with a reason when the diff cannot decide.
       [select.zones.<name>] of dev-flow.toml (hooks, needs, safe) reports `would_skip`; only mode = "enforce" skips.
+  tierline plan [DIR] --base REF [--json]
+      The narrowest safe [[gate.scopes]] of dev-flow.toml for the commits since the base; full (T2) when unsure.
   tierline shard [DIR] (--times FILE | --times-from-records N) --cores N (--shards N | --budget SECONDS) [--stage S]... [--runner R]
                  [--deferred ID...] [--order config|fail-first]
       Split the hook ids of the asked stages into shards that can run side by side, longest measured time first:
@@ -303,7 +335,7 @@ Commands
       Hooks of one [run.locks] group of dev-flow.toml share a shard.
   tierline run [DIR] --tier TIER [--base REF | --full] [--stage S]... [--runner prek|pre-commit] [--keep-going]
                [--shards N | --budget SECONDS] [--order fail-first|config]
-               [--dry-run] [--result FILE] [--hooks-log FILE] [--no-carry] [--ref REF]
+               [--fix] [--dry-run] [--result FILE] [--hooks-log FILE] [--no-carry] [--ref REF]
       Run the hooks of the gate, one call each on all files, and record the result on HEAD (tier-record/1 with
       `hooks`). Without --base every hook; with it only what `select` names, the others recorded as deferred.
       A hook narrowed by [select.narrow] gets TIERLINE_PACKAGES="--package a ..." and is recorded as deferred too.
@@ -316,6 +348,7 @@ Commands
       groups in one shard, output prefixed, the first red stops all (not with --keep-going). A hook of a
       [run.locks] group waits for any other run of the repo (all worktrees) that holds it. `select` takes
       --order fail-first too and then prints one command per hook.
+      --fix (no shards): run declared `[fix]` commands for the tier first; a rewriting hook reruns, must pass clean, so do earlier ones; the fixed tree is recorded.
   tierline record add --tier TIER --result pass|fail [--commit REF] [--deferred ID...] [--run-s S] [--ran N]
                       [--machine NAME] [--hooks FILE] [--selection FILE] [--dir DIR] [--ref REF]
       --selection: the `select` answer of this commit, kept as `shadow` (`run --base` does it itself).
@@ -357,11 +390,10 @@ Commands
       For a caller with its own limits: --limit S (instead of the file's), --spent S (counted seconds of earlier
       steps, counted against the limit), --warn-only (never stop), --keep-if-exists FILE (never stop once it exists),
       --long TEXT=S (at least S once a process of the run has TEXT in its command line; --result adds long_seen).
-  tierline backlog-files [--staged] [FILE]...
-      Fail on backlog item files (docs/backlog/B-*.md).
+  tierline backlog-files [--staged] [FILE]...    Fail on backlog item files (docs/backlog/B-*.md).
   tierline proof [DIR] [--nightly-runs FILE] [--runs FILE | --records[=REF]] [--name NAME] [--json]
       Whether the flow is really followed: t0, t2, t4, release, model, time; one line each. Exit 1 unless all are ok.
-      --nightly-runs: saved `gh run list --event schedule --status completed --json conclusion,createdAt,event,workflowName`.
+      --nightly-runs: saved `gh run list --branch main --status completed --json conclusion,createdAt,event,workflowName`.
       --runs: JSON lines with ts, tier, run_s and optionally repo. --name: this repo in those rows (the folder name).
       --records: time by the tier records (refs/notes/tierline) and add `deferred`: every commit since the last
       green full run is listed as open and at most 36 hours old. With records and no --records, `deferred` is
@@ -391,6 +423,7 @@ JSON (--json on check, budget, placement, offline, prepare, proof and stats; bac
          base is the merge base. mode is selective or full; unknown hooks run too. Run every argument vector of
          command in order, each must pass; an empty command means nothing has to run.
          "zones_map":"<16 hex>" is added when zones only report and the diff was judged.
+  plan: {"schema_version":1,"base","head","mode":"scoped|full","scope","reason","scopes","commands","explanations"}
   shadow: {"schema_version":1,"evidence":{"map","runs","days","ready","hooks":[{"hook","passed","missed":["<tree>"],"unproven","saved_s","backed","why":[]}]}}
   shard: {"schema_version":1,"budget_s":420.0,"cores":16,"makespan_s":388.0,"within_budget":true,
          "shards":[{"hooks":["clippy","ruff"],"predicted_s":388.0,"command":[["prek","run","--all-files",
@@ -416,14 +449,11 @@ JSON (--json on check, budget, placement, offline, prepare, proof and stats; bac
   A refused dev-flow.toml: one `tierline: dev-flow.toml: ...` line on stderr, exit 1.
   stats: one object: {"schema_version":1,"tags":[...],"repos":[...],"failed_stages":[...]}; repos only with --log.
   A breaking change to a shape raises schema_version.
-
 check-result/1 (check --format ommascore): one object per rule and line:
   {"subject":"owner/name","check":"dev-flow-tiers","checker":"tierline X.Y.Z","outcome":"pass","weight":50,
    "confidence":100,"evidence":"..."}
   outcome is pass, fail, unknown or n-a; unknown is not a pass. evidence is absent when there is nothing to say.
-
-Environment
-  TIERLINE_ATLAS_BIN names the atlas binary; empty means none.
+Environment: TIERLINE_ATLAS_BIN names the atlas binary; empty means none.
 
 check, select, shard, shadow, budget, backlog-files, proof, stats and record check write nothing; record add and record merge
 write only the notes ref; run writes it too, and runs the hooks. Everything works offline.

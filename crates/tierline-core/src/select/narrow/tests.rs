@@ -1,6 +1,6 @@
 use super::*;
 use crate::flow::{Zone, Zones};
-use crate::select::{Runner, select};
+use crate::select::{Mode, Runner, Selection, select};
 
 const CONFIG: &str = "repos:\n-   repo: local\n    hooks:\n    -   id: cargo-test\n        entry: cargo test --workspace\n    -   id: other\n        entry: x\n";
 
@@ -39,15 +39,36 @@ fn manifests(change: &[(&str, &str)]) -> Vec<Manifest> {
         .collect()
 }
 
+fn select_with(manifests: &[Manifest], changes: &[Change], narrow_enforce: bool) -> Selection {
+    select(&Request {
+        config: Some(CONFIG),
+        base_config: None,
+        files: &[],
+        changes,
+        full: None,
+        full_on: &[],
+        zones: &Zones::default(),
+        periodic: &BTreeMap::new(),
+        narrow: &["cargo-test".to_owned()],
+        narrow_enforce,
+        manifests,
+        stages: &["pre-commit"],
+        runner: Runner::Prek,
+    })
+}
+
 fn run(manifests: &[Manifest], changes: &[Change], zones: &Zones) -> Vec<Narrowed> {
     select(&Request {
         config: Some(CONFIG),
+        base_config: None,
         files: &[],
         changes,
         full: None,
         full_on: &[],
         zones,
+        periodic: &BTreeMap::new(),
         narrow: &["cargo-test".to_owned()],
+        narrow_enforce: false,
         manifests,
         stages: &["pre-commit"],
         runner: Runner::Prek,
@@ -144,6 +165,7 @@ fn a_path_a_zone_of_the_hook_calls_safe_does_not_widen() {
         hooks: Vec::new(),
         needs: vec!["^crates/".to_owned()],
         safe: vec!["^docs/".to_owned()],
+        ..Zone::default()
     };
     let zones = Zones {
         enforce: false,
@@ -155,4 +177,86 @@ fn a_path_a_zone_of_the_hook_calls_safe_does_not_widen() {
     ];
     let found = run(&manifests(&[]), &changes, &zones);
     assert_eq!(found[0].args, ["--package", "leaf"]);
+}
+
+#[test]
+fn enforce_mode_emits_narrowed_command_for_single_crate_diff() {
+    let found = select_with(
+        &manifests(&[]),
+        &[Change::file("crates/leaf/src/lib.rs")],
+        true,
+    );
+    assert_eq!(found.mode, Mode::Selective);
+    assert_eq!(
+        found.narrowed,
+        [Narrowed {
+            id: "cargo-test".to_owned(),
+            args: vec!["--package".to_owned(), "leaf".to_owned()],
+        }]
+    );
+    assert_eq!(
+        found.command,
+        [
+            vec!["prek", "run", "--all-files", "other"],
+            vec![
+                "env",
+                "TIERLINE_PACKAGES=--package leaf",
+                "prek",
+                "run",
+                "--all-files",
+                "cargo-test",
+            ],
+        ]
+    );
+}
+
+#[test]
+fn shadow_mode_keeps_whole_command_and_populates_narrowed() {
+    let found = select_with(
+        &manifests(&[]),
+        &[Change::file("crates/leaf/src/lib.rs")],
+        false,
+    );
+    assert_eq!(found.mode, Mode::Selective);
+    assert_eq!(
+        found.narrowed,
+        [Narrowed {
+            id: "cargo-test".to_owned(),
+            args: vec!["--package".to_owned(), "leaf".to_owned()],
+        }]
+    );
+    assert_eq!(
+        found.command,
+        [vec!["prek", "run", "--all-files", "cargo-test", "other"]]
+    );
+}
+
+#[test]
+fn workspace_root_and_unmapped_changes_fail_open_in_enforce_mode() {
+    let found = manifests(&[]);
+    for path in ["Cargo.toml", "README.md"] {
+        let selection = select_with(
+            &found,
+            &[Change::file("crates/leaf/src/lib.rs"), Change::file(path)],
+            true,
+        );
+        assert_eq!(selection.mode, Mode::Selective, "{path}");
+        assert_eq!(selection.narrowed, Vec::<Narrowed>::new(), "{path}");
+        assert_eq!(
+            selection.command,
+            [vec!["prek", "run", "--all-files", "cargo-test", "other"]],
+            "{path}"
+        );
+    }
+    let lock = select_with(
+        &found,
+        &[
+            Change::file("crates/leaf/src/lib.rs"),
+            Change::file("Cargo.lock"),
+        ],
+        true,
+    );
+    assert_eq!(lock.mode, Mode::Full);
+    assert_eq!(lock.narrowed, Vec::<Narrowed>::new());
+    assert_eq!(lock.command, [vec!["prek", "run", "--all-files"]]);
 }

@@ -3,6 +3,7 @@
 //! A file that is there but wrong is refused with a one-line message: a caller never falls back to the built-in
 //! values because of it.
 
+mod gate;
 mod zones;
 
 use std::collections::BTreeMap;
@@ -10,7 +11,9 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 use toml::{Table, Value};
 
-pub use zones::{Periodic, Zone, Zones};
+pub(crate) use gate::glob_to_regex;
+pub use gate::{Gate, GateScope};
+pub use zones::{Periodic, Zone, ZoneMode, Zones};
 
 /// The file name at the repo root.
 pub const FILE: &str = "dev-flow.toml";
@@ -29,7 +32,7 @@ pub const KINDS: [&str; 8] = [
 pub const BUDGETS: [&str; 4] = ["commit", "landing", "release", "nightly"];
 
 const TIERS: [&str; 5] = ["T0", "T1", "T2", "T3", "T4"];
-const KEYS: [&str; 13] = [
+const KEYS: [&str; 16] = [
     "kind",
     "tool",
     "tiers",
@@ -43,11 +46,15 @@ const KEYS: [&str; 13] = [
     "select",
     "periodic",
     "run",
+    "gate",
+    "check",
+    "fix",
 ];
 const OVERRIDE_KEYS: [&str; 3] = ["tier", "limit", "reason"];
 const PLACEMENT_KEYS: [&str; 3] = ["needs-merged-tree", "scope", "cacheable-by"];
 const DIAGRAM_KEYS: [&str; 1] = ["current-by"];
 const RUN_KEYS: [&str; 1] = ["locks"];
+const CHECK_KEYS: [&str; 1] = ["skip"];
 const SCOPES: [&str; 2] = ["changed-files", "all"];
 const CACHEABLE_BY: [&str; 2] = ["tree", "none"];
 
@@ -69,6 +76,8 @@ pub struct FlowFile {
     pub kind: String,
     /// The pinned version of this tool, `""` when none.
     pub tool: String,
+    /// The `[tiers]` table (`T0`..`T4`).
+    pub tiers: BTreeMap<String, String>,
     /// The `[budgets]` table.
     pub budgets: BTreeMap<String, f64>,
     /// The `[[override]]` limits.
@@ -89,10 +98,51 @@ pub struct FlowFile {
     pub zones: Zones,
     /// `[select.narrow] cargo`: the hooks to narrow to workspace packages.
     pub narrow: Vec<String>,
+    /// `[select.narrow] mode = "enforce"`: `select` emits narrowed package commands; the default (`"shadow"`) keeps whole-workspace commands.
+    pub narrow_enforce: bool,
     /// The `[periodic.<name>]` tiers by name.
     pub periodic: BTreeMap<String, Periodic>,
     /// `[run.locks]`: named groups of hook ids that never run side by side.
     pub locks: BTreeMap<String, Vec<String>>,
+    /// `[gate]` declarative path-scoped gate profiles.
+    pub gate: Gate,
+    /// `[check]` settings (`skip`).
+    pub check: Check,
+    /// `[fix]`: per-tier safe autofix commands (`tier -> [cmd, ...]`), run before tier checks under `run --fix`.
+    pub fix: BTreeMap<String, Vec<String>>,
+}
+
+impl FlowFile {
+    /// Declared safe autofix commands for `tier`, checking both `T0`..`T4` and their canonical names.
+    #[must_use]
+    pub fn fix_commands(&self, tier: &str) -> &[String] {
+        if let Some(cmds) = self.fix.get(tier) {
+            return cmds;
+        }
+        let alias = match tier {
+            "T0" => Some("commit"),
+            "T1" => Some("push"),
+            "T2" => Some("landing"),
+            "T3" => Some("after-merge"),
+            "T4" => Some("nightly"),
+            "commit" => Some("T0"),
+            "push" => Some("T1"),
+            "landing" => Some("T2"),
+            "after-merge" => Some("T3"),
+            "nightly" => Some("T4"),
+            _ => None,
+        };
+        alias
+            .and_then(|name| self.fix.get(name))
+            .map_or(&[], Vec::as_slice)
+    }
+}
+
+/// `[check]` of `dev-flow.toml`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Check {
+    /// Rules to leave out (`[check] skip`), each one of [`crate::check::RULES`].
+    pub skip: Vec<String>,
 }
 
 /// One `[placement."<action>"]` row; a key the row does not set is `None`.
@@ -243,6 +293,15 @@ fn placement(value: &Value) -> Result<BTreeMap<String, Placement>, FlowError> {
     Ok(found)
 }
 
+/// The optional `key` of the file read by `read`, the default when absent.
+fn section<T: Default>(
+    data: &Table,
+    key: &str,
+    read: impl FnOnce(&Value) -> Result<T, FlowError>,
+) -> Result<T, FlowError> {
+    Ok(data.get(key).map(read).transpose()?.unwrap_or_default())
+}
+
 /// Parse and validate the file's content.
 ///
 /// # Errors
@@ -273,8 +332,10 @@ pub fn parse(content: &str) -> Result<FlowFile, FlowError> {
             return invalid(format!("{key} must be true or false"));
         }
     }
+    let mut parsed_tiers = BTreeMap::new();
     for (name, value) in tiers {
         text(value, &format!("tiers.{name}"))?;
+        parsed_tiers.insert(name.clone(), value.as_str().unwrap_or_default().to_owned());
     }
     let mut budgets = BTreeMap::new();
     for (name, value) in budget_table {
@@ -288,16 +349,11 @@ pub fn parse(content: &str) -> Result<FlowFile, FlowError> {
         .map(overrides)
         .transpose()?
         .unwrap_or_default();
-    let mut prepare = Vec::new();
-    if let Some(value) = data.get("prepare") {
-        let Value::Array(rows) = value else {
-            return invalid("prepare must be a list of command lines");
-        };
-        for (index, row) in (1_usize..).zip(rows) {
-            text(row, &format!("prepare {index}"))?;
-            prepare.push(row.as_str().unwrap_or_default().to_owned());
-        }
-    }
+    let prepare = data
+        .get("prepare")
+        .map(prepare_lines)
+        .transpose()?
+        .unwrap_or_default();
     let placement = data
         .get("placement")
         .map(placement)
@@ -308,7 +364,7 @@ pub fn parse(content: &str) -> Result<FlowFile, FlowError> {
         .map(diagram)
         .transpose()?
         .unwrap_or_default();
-    let (full_on, zones, narrow) = data
+    let (full_on, zones, narrow, narrow_enforce) = data
         .get("select")
         .map(zones::select)
         .transpose()?
@@ -319,11 +375,19 @@ pub fn parse(content: &str) -> Result<FlowFile, FlowError> {
         .transpose()?
         .unwrap_or_default();
     let locks = data.get("run").map(locks).transpose()?.unwrap_or_default();
+    let gate = section(&data, "gate", gate::gate)?;
+    let check = section(&data, "check", check_section)?;
+    let fix = fix_section(data.get("fix"), &periodic)?;
     Ok(FlowFile {
+        tiers: parsed_tiers,
         locks,
+        gate,
+        check,
+        fix,
         full_on,
         zones,
         narrow,
+        narrow_enforce,
         periodic,
         kind: kind.to_owned(),
         tool,
@@ -341,6 +405,18 @@ pub fn parse(content: &str) -> Result<FlowFile, FlowError> {
         prepare,
         placement,
     })
+}
+
+fn prepare_lines(value: &Value) -> Result<Vec<String>, FlowError> {
+    let Value::Array(rows) = value else {
+        return invalid("prepare must be a list of command lines");
+    };
+    let mut prepare = Vec::with_capacity(rows.len());
+    for (index, row) in (1_usize..).zip(rows) {
+        text(row, &format!("prepare {index}"))?;
+        prepare.push(row.as_str().unwrap_or_default().to_owned());
+    }
+    Ok(prepare)
 }
 
 fn locks(value: &Value) -> Result<BTreeMap<String, Vec<String>>, FlowError> {
@@ -361,6 +437,63 @@ fn locks(value: &Value) -> Result<BTreeMap<String, Vec<String>>, FlowError> {
             Some(ids) if !ids.is_empty() => found.insert(name.clone(), ids),
             _ => return invalid(format!("run.locks.{name} must be a list of hook ids")),
         };
+    }
+    Ok(found)
+}
+
+fn check_section(value: &Value) -> Result<Check, FlowError> {
+    let Some(raw) = table(value, "check", &CHECK_KEYS)?.get("skip") else {
+        return Ok(Check::default());
+    };
+    let Value::Array(items) = raw else {
+        return invalid("check.skip must be a list of rule names");
+    };
+    let mut skip = Vec::with_capacity(items.len());
+    for (index, item) in (1_usize..).zip(items) {
+        let Some(rule) = item.as_str() else {
+            return invalid(format!(
+                "check.skip {index} must be one of {}",
+                crate::check::RULES.join(", ")
+            ));
+        };
+        if !crate::check::RULES.contains(&rule) {
+            return invalid(format!(
+                "check.skip: unknown rule `{rule}` (one of {})",
+                crate::check::RULES.join(", ")
+            ));
+        }
+        skip.push(rule.to_owned());
+    }
+    Ok(Check { skip })
+}
+
+fn fix_section(
+    value: Option<&Value>,
+    periodic: &BTreeMap<String, Periodic>,
+) -> Result<BTreeMap<String, Vec<String>>, FlowError> {
+    let Some(value) = value else {
+        return Ok(BTreeMap::new());
+    };
+    let Value::Table(tiers) = value else {
+        return invalid("fix must be a table");
+    };
+    let mut found = BTreeMap::new();
+    for (tier, raw) in tiers {
+        let known = TIERS.contains(&tier.as_str())
+            || crate::record::TIERS.contains(&tier.as_str())
+            || periodic.contains_key(tier);
+        if !known {
+            return invalid(format!("fix: unknown tier `{tier}`"));
+        }
+        let Value::Array(rows) = raw else {
+            return invalid(format!("fix.{tier} must be a list of command lines"));
+        };
+        let mut cmds = Vec::with_capacity(rows.len());
+        for (index, row) in (1_usize..).zip(rows) {
+            text(row, &format!("fix.{tier} {index}"))?;
+            cmds.push(row.as_str().unwrap_or_default().to_owned());
+        }
+        found.insert(tier.clone(), cmds);
     }
     Ok(found)
 }
@@ -402,6 +535,69 @@ mod tests {
                 .unwrap()
                 .load_fair
         );
+        let with_check =
+            parse("kind = \"tool\"\n[check]\nskip = [\"agents\", \"diagram\"]\n").unwrap();
+        assert_eq!(with_check.check.skip, ["agents", "diagram"]);
+        assert_eq!(
+            parse("kind = \"tool\"\n[check]\n").unwrap().check.skip,
+            Vec::<String>::new()
+        );
+        let with_fix = parse(
+            "kind = \"tool\"\n[fix]\nT0 = [\"cargo fmt\"]\nlanding = [\"ruff check --fix .\"]\n",
+        )
+        .unwrap();
+        assert_eq!(with_fix.fix_commands("T0"), ["cargo fmt"]);
+        assert_eq!(with_fix.fix_commands("commit"), ["cargo fmt"]);
+        assert_eq!(with_fix.fix_commands("T2"), ["ruff check --fix ."]);
+        assert_eq!(with_fix.fix_commands("landing"), ["ruff check --fix ."]);
+        let empty: &[String] = &[];
+        assert_eq!(with_fix.fix_commands("release"), empty);
+    }
+
+    #[test]
+    fn wrong_fix_section_is_refused() {
+        let kind = "kind = \"tool\"\n";
+        let cases = [
+            ("fix = 1", "fix must be a table"),
+            ("[fix]\nbogus = [\"x\"]", "fix: unknown tier `bogus`"),
+            (
+                "[fix]\nT0 = \"cargo fmt\"",
+                "fix.T0 must be a list of command lines",
+            ),
+            ("[fix]\nT0 = [\"\"]", "fix.T0 1 must be a non-empty string"),
+        ];
+        for (content, expected) in cases {
+            let got = why(&format!("{kind}{content}"));
+            assert!(
+                got.starts_with("dev-flow.toml: ") && got.contains(expected),
+                "{content}: {got}"
+            );
+        }
+    }
+
+    #[test]
+    fn wrong_check_section_is_refused() {
+        let kind = "kind = \"tool\"\n";
+        let cases = [
+            ("check = 1", "check must be a table"),
+            ("[check]\nx = 1", "check has unknown keys: x"),
+            (
+                "[check]\nskip = \"agents\"",
+                "check.skip must be a list of rule names",
+            ),
+            ("[check]\nskip = [1]", "check.skip 1 must be one of"),
+            (
+                "[check]\nskip = [\"bogus\"]",
+                "check.skip: unknown rule `bogus`",
+            ),
+        ];
+        for (content, expected) in cases {
+            let got = why(&format!("{kind}{content}"));
+            assert!(
+                got.starts_with("dev-flow.toml: ") && got.contains(expected),
+                "{content}: {got}"
+            );
+        }
     }
 
     #[test]

@@ -11,7 +11,7 @@ default_stages: [pre-commit]
 
 repos:
 -   repo: https://github.com/astral-sh/uv-pre-commit
-    rev: 0.13.14
+    rev: 0.13.15
     hooks:
     -   id: uv-lock
 
@@ -174,7 +174,7 @@ repos:
     # The repo's documents, the README masthead and README.registry.md (the copy PyPI and crates.io show, absolute
     # links only). A commit SHA: no released dossier version has the `registry` check yet. After a README or version
     # change: `uvx --from git+https://github.com/evocaslab/dossier@<this rev> dossier registry --write`.
-    rev: e732239f7596f1b3ad710a985354e3768950e310
+    rev: 49e7ae350c7eebc8eebed97c65e6d7022346fb9f
     hooks:
     -   id: dossier
 - repo: local
@@ -184,7 +184,7 @@ repos:
       name: no backlog item files
       entry: tierline backlog-files
       language: python
-      additional_dependencies: ["evocaslab-tierline==0.5.0"]
+      additional_dependencies: ["evocaslab-tierline==0.6.0"]
       files: ^docs/backlog/B-[^/]*\.md$
     - id: docs-site
       # The committed pages and Atlas diagrams of docs/site/ are what their sources give.
@@ -198,7 +198,7 @@ repos:
       name: dev flow
       entry: tierline check
       language: python
-      additional_dependencies: ["evocaslab-tierline==0.5.0"]
+      additional_dependencies: ["evocaslab-tierline==0.6.0"]
       pass_filenames: false
       always_run: true
     - id: needs-lint
@@ -225,3 +225,16 @@ repos:
       additional_dependencies: ["evocaslab-needs==0.1.2"]
       files: ^(needs\.yaml|README\.md)$
       pass_filenames: false
+
+-   repo: local
+    hooks:
+    -   id: docs-layout
+        # docs/site/layout.css is a pinned copy of evocaslab/ui's src/static/layout.css: change it there, copy again,
+        # then `shasum -a 256 docs/site/layout.css > docs/site/layout.css.sha256`.
+        # ui.css, ui.js and code.css are byte copies of src/static/ at commit 79cec736e87ea8a941dc73430ccac39fecbce4b9
+        # (their digests are its src/static/manifest.json); ui.sha256 holds them.
+        name: docs site files of evocaslab/ui unchanged
+        entry: shasum -a 256 --check --quiet docs/site/layout.css.sha256 docs/site/ui.sha256
+        language: system
+        pass_filenames: false
+        always_run: true

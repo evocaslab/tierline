@@ -66,7 +66,9 @@ current-by = "model-current" # a hook that fails when the model is out of date
 
 `check` (`diagram`) asks the model to be no older than the hooks and workflows, by commit dates. A commit that only
 moves pins does not count: an action's SHA or version tag with its version comment (`uses:`), a hook `rev`, and the
-versions in `additional_dependencies`. A change of the model that is staged counts as newer than every commit, so the
+versions in `additional_dependencies`. Nor does a workflow edit that leaves its structure alone (names, comments,
+`with:` options, cache steps, `retention-days`); triggers, jobs, `needs:`, `if:`, `continue-on-error:`, actions and
+`run:` commands are the structure. A change of the model that is staged counts as newer than every commit, so the
 commit that changes the flow can carry it. A repo whose hooks
 change often and whose model is generated or compared by its own hook names that hook in `current-by`: the hook must
 exist in a commit or landing stage, and the dates are then not compared.
@@ -94,7 +96,7 @@ repository with tier records. Each is `ok`, `fail` or `unknown`, and `unknown` i
 | --- | --- |
 | `t0` | commit-stage hooks are configured; the installed pre-commit hook is executable and runs `hook-impl` |
 | `t2` | `just q-check` exists |
-| `t4` | every daily workflow named "nightly" has a green scheduled run no older than 36 hours (`--nightly-runs`) |
+| `t4` | every daily workflow named "nightly", or the `nightly` job of the `tierline.yml` that `tierline ci` writes, has a green run, scheduled or started by hand, no older than 36 hours (`--nightly-runs`) |
 | `release` | `just release` (or `release-cut`) runs the gate before anything else, or there is no such recipe and no release tag |
 | `model` | `AGENTS.md` links a `dev-flow.md` page of the repository that exists, and `docs/architecture/dev-flow/atlas.yaml` exists |
 | `time` | commit and landing each have 5 or more runs in 7 days, within budget, and no row is unreadable (`--runs` or `--records`) |

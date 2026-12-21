@@ -1,7 +1,7 @@
 # This repo's development flow: its kind, the command of each tier and the time budgets in seconds.
 kind = "tool"
 # The published version that checks this repo (the `dev-flow` hook and the CI step pin the same one).
-tool = "0.5.0"
+tool = "0.6.0"
 offline = false
 
 [tiers]
@@ -17,7 +17,8 @@ landing = 180
 release = 1800
 
 # T4: the full gate on a clock. It catches what no change triggers (a new advisory in cargo-deny, a runner update).
-# The nightly workflow runs and records it; a release needs a pass no older than 36 hours.
+# The nightly job of .github/workflows/tierline.yml (`tierline ci`) runs and records it; a release needs a pass no
+# older than 36 hours.
 [periodic.nightly]
 command = "just q-nightly"
 cadence = "daily"
