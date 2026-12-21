@@ -258,7 +258,7 @@ jobs:
       contents: write
       id-token: write
       attestations: write
-    uses: evocaslab/.github/.github/workflows/rust-cli-release.yml@fa5d64dd6b76a52efa96f9d899beb2f829a18757 # main
+    uses: evocaslab/.github/.github/workflows/rust-cli-release.yml@a4e91d449e681f01dae4a5aa90c1e1096aae0a30 # main
     with:
       bin: tierline
       package: evocaslab-tierline
