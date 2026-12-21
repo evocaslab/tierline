@@ -117,6 +117,22 @@ impl Zones {
         }
     }
 
+    /// The effective mode (`"enforce"` or `"shadow"`) of each zone, by zone name.
+    #[must_use]
+    pub fn modes(&self) -> BTreeMap<String, String> {
+        self.zones
+            .iter()
+            .map(|(name, zone)| {
+                let mode = if self.zone_enforced(zone) {
+                    "enforce"
+                } else {
+                    "shadow"
+                };
+                (name.clone(), mode.to_owned())
+            })
+            .collect()
+    }
+
     /// Whether every zone is in enforce mode (or the global default when there are no zones).
     #[must_use]
     pub fn enforces_all(&self) -> bool {

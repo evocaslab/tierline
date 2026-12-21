@@ -396,4 +396,6 @@ fn per_zone_mode_and_extra_inputs_work_end_to_end() {
     assert_eq!(answer["would_skip"], Value::Null);
     assert_eq!(ids(&answer, "selected"), ["py", "always"]);
     assert_eq!(ids(&answer, "skipped"), ["docs", "push"]);
+    assert_eq!(answer["zone_modes"]["docs"], "enforce");
+    assert_eq!(answer["zone_modes"]["py"], "shadow");
 }

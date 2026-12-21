@@ -103,7 +103,9 @@ a hook config, <code>dev-flow.toml</code>, <code>.gitmodules</code>, a lockfile 
 <span class="n">safe</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"^docs/"</span><span class="p">]</span></code></pre></div>
 <p>A zoned hook is skipped only when every changed path is named by some zone (<code>needs</code> or <code>safe</code>) and none matches the
 <code>needs</code> of a zone of that hook. An <code>always_run</code> hook, a symlink and a submodule are never skipped, and a full run
-ignores zones. <code>select --shadow</code> reports only, whatever the file says.</p>
+ignores zones. <code>select --shadow</code> reports only, whatever the file says. A zone may set its own
+<code>mode = &quot;shadow&quot; | &quot;enforce&quot;</code>, which overrides <code>[select] mode</code>; <code>select</code> prints each zone's effective mode as
+<code>zone_modes</code>.</p>
 <h3 id="from-shadow-to-enforce">From shadow to enforce <a class="anchor" href="#from-shadow-to-enforce" aria-label="Link to From shadow to enforce">#</a></h3>
 <p>A zone is enforced on evidence. While zones only report, <code>run --base</code> keeps in its record the name of the zone map and
 the hooks the map would have skipped; a caller with its own runner saves the answer of <code>select</code> and gives it to

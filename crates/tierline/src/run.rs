@@ -101,6 +101,9 @@ struct DryRun<'a> {
     steps: &'a [Step],
     deferred: Option<&'a [String]>,
     would_skip: &'a [String],
+    /// The effective mode of each configured zone.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    zone_modes: &'a BTreeMap<String, String>,
     /// With --shards or --budget: what runs side by side.
     #[serde(skip_serializing_if = "Option::is_none")]
     shards: Option<&'a [Lane]>,
@@ -548,6 +551,7 @@ fn dry_run(
         steps: &plan.steps,
         deferred: plan.deferred.as_deref(),
         would_skip: &selection.would_skip,
+        zone_modes: &selection.zone_modes,
         shards,
     })?;
     Ok(ExitCode::SUCCESS)
@@ -709,6 +713,7 @@ pub(crate) fn run(args: &RunArgs) -> Result<ExitCode, Failure> {
     let shadow = select::shadow_map(&file, &chosen.selection).map(|map| Shadow {
         map,
         would_skip: chosen.selection.would_skip.clone(),
+        zone_modes: chosen.selection.zone_modes.clone(),
     });
     let ran = execute_all(&disk, args, &order, file.locks)?;
     // a run that waits for its turn is not slow

@@ -51,7 +51,9 @@ safe = ["^docs/"]
 
 A zoned hook is skipped only when every changed path is named by some zone (`needs` or `safe`) and none matches the
 `needs` of a zone of that hook. An `always_run` hook, a symlink and a submodule are never skipped, and a full run
-ignores zones. `select --shadow` reports only, whatever the file says.
+ignores zones. `select --shadow` reports only, whatever the file says. A zone may set its own
+`mode = "shadow" | "enforce"`, which overrides `[select] mode`; `select` prints each zone's effective mode as
+`zone_modes`.
 
 ### From shadow to enforce
 
