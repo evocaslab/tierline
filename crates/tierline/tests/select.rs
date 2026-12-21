@@ -342,3 +342,58 @@ fn fail_first_prints_one_call_per_hook_with_the_failed_one_first() {
         .collect();
     assert_eq!(last, ["b", "a"]);
 }
+
+#[test]
+fn editing_one_hook_in_config_selects_only_that_hook() {
+    let repo = repo();
+    repo.replace(
+        ".pre-commit-config.yaml",
+        "entry: md",
+        "entry: markdownlint",
+    );
+    commit(&repo);
+    let answer = select(&repo, &[]);
+    assert_eq!(answer["mode"], "selective");
+    assert_eq!(ids(&answer, "selected"), ["docs", "always"]);
+    assert_eq!(ids(&answer, "skipped"), ["py", "push"]);
+}
+
+#[test]
+fn editing_a_top_level_key_in_config_forces_full() {
+    let repo = repo();
+    repo.replace(
+        ".pre-commit-config.yaml",
+        "exclude: ^vendor/",
+        "exclude: ^generated/",
+    );
+    commit(&repo);
+    let answer = select(&repo, &[]);
+    assert_eq!(answer["mode"], "full");
+    assert!(
+        answer["reason"]
+            .as_str()
+            .unwrap()
+            .contains("hook config top-level key changed")
+    );
+}
+
+#[test]
+fn per_zone_mode_and_extra_inputs_work_end_to_end() {
+    let repo = repo();
+    repo.git(&["switch", "-q", "main"]);
+    repo.write(
+        "dev-flow.toml",
+        "kind = \"tool\"\n[select]\nmode = \"shadow\"\n\
+         [select.zones.docs]\nneeds = [\"^docs/guide/\"]\nsafe = [\"^docs/\"]\nmode = \"enforce\"\n\
+         [select.zones.py]\nneeds = [\"^src/\"]\nextra-inputs = ['^docs/schema\\.md$']\n",
+    );
+    repo.commit("zones", "2030-01-01T01:00:00Z");
+    repo.git(&["switch", "-q", "-C", "work"]);
+    repo.write("docs/schema.md", "schema\n");
+    commit(&repo);
+    let answer = select(&repo, &[]);
+    assert_eq!(answer["mode"], "selective");
+    assert_eq!(answer["would_skip"], Value::Null);
+    assert_eq!(ids(&answer, "selected"), ["py", "always"]);
+    assert_eq!(ids(&answer, "skipped"), ["docs", "push"]);
+}

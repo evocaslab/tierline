@@ -42,11 +42,13 @@ fn manifests(change: &[(&str, &str)]) -> Vec<Manifest> {
 fn select_with(manifests: &[Manifest], changes: &[Change], narrow_enforce: bool) -> Selection {
     select(&Request {
         config: Some(CONFIG),
+        base_config: None,
         files: &[],
         changes,
         full: None,
         full_on: &[],
         zones: &Zones::default(),
+        periodic: &BTreeMap::new(),
         narrow: &["cargo-test".to_owned()],
         narrow_enforce,
         manifests,
@@ -58,11 +60,13 @@ fn select_with(manifests: &[Manifest], changes: &[Change], narrow_enforce: bool)
 fn run(manifests: &[Manifest], changes: &[Change], zones: &Zones) -> Vec<Narrowed> {
     select(&Request {
         config: Some(CONFIG),
+        base_config: None,
         files: &[],
         changes,
         full: None,
         full_on: &[],
         zones,
+        periodic: &BTreeMap::new(),
         narrow: &["cargo-test".to_owned()],
         narrow_enforce: false,
         manifests,
@@ -161,6 +165,7 @@ fn a_path_a_zone_of_the_hook_calls_safe_does_not_widen() {
         hooks: Vec::new(),
         needs: vec!["^crates/".to_owned()],
         safe: vec!["^docs/".to_owned()],
+        ..Zone::default()
     };
     let zones = Zones {
         enforce: false,
