@@ -13,7 +13,7 @@ use toml::{Table, Value};
 
 pub(crate) use gate::glob_to_regex;
 pub use gate::{Gate, GateScope};
-pub use zones::{Periodic, Zone, Zones};
+pub use zones::{Periodic, Zone, ZoneMode, Zones};
 
 /// The file name at the repo root.
 pub const FILE: &str = "dev-flow.toml";
