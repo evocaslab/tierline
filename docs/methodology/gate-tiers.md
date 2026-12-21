@@ -22,8 +22,10 @@ keeps daily driving smooth while still catching deep problems before they cause 
   for accidental secrets—in a few seconds so you can save your work right away.
 - **At landing:** Before your change joins the main branch, the full suite merges your branch with the latest main code
   and runs type checks, unit and integration tests, and the full build.
-- **At release:** Once your change is on the main branch, slower end-to-end checks and periodic dependency audits confirm
-  the whole project is still healthy, and only a build with passing records can be tagged and shipped.
+- **After the merge:** Slower end-to-end suites can run on the main branch without holding up daily work (or a project
+  can explicitly mark this stage `"none"` when it has none).
+- **On a schedule:** Periodic runs—such as dependency audits, drift checks, or a nightly suite—confirm the whole
+  project stays healthy on a clock and file follow-up work; a failing or stale record blocks tagging a release.
 
 **Where the analogy breaks:**
 
