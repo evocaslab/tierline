@@ -38,6 +38,16 @@ static PACKAGE: Pattern = Pattern::new(|| {
     )
 });
 
+/// A cache or retention option whose value an update may change: `retention-days`, `enable-cache`,
+/// `cache-dependency-glob`.
+static OPTION: Pattern =
+    Pattern::new(|| compile(r"^([ \t]*(?:retention-days|enable-cache|cache-dependency-glob):).*$"));
+
+/// A pinned `Swatinem/rust-cache` step line: the cache is not part of what a pin change decides.
+static RUST_CACHE: Pattern = Pattern::new(|| {
+    compile(r#"^[ \t]*(?:- )?uses:[ \t]*["']?Swatinem/rust-cache@[^\s"'#]+["']?(?:[ \t]+#.*)?$"#)
+});
+
 /// Blank `name==version` package pins in a `run:` script.
 pub(super) fn blank_run(text: &str) -> String {
     text.split('\n')
@@ -57,8 +67,13 @@ pub(super) fn workflow(text: &str) -> String {
         if !inside {
             run = RUN.captures(line).map(|found| found[1].len());
         }
+        if run.is_none() && RUST_CACHE.is_match(line) {
+            continue;
+        }
         out.push(if run.is_some() {
             PACKAGE.replace_all(line, "${1}${2}PIN").into_owned()
+        } else if OPTION.is_match(line) {
+            OPTION.replace(line, "${1} PIN").into_owned()
         } else {
             USES.replace(line, "${1}@PIN${2}").into_owned()
         });
@@ -138,6 +153,38 @@ mod tests {
         ] {
             assert_eq!(workflow(kept), kept);
         }
+    }
+
+    #[test]
+    fn cache_and_retention_options_are_exempt() {
+        assert_eq!(
+            workflow("        retention-days: 14"),
+            "        retention-days: PIN"
+        );
+        assert_eq!(workflow("  enable-cache: true"), "  enable-cache: PIN");
+        assert_eq!(
+            workflow("  cache-dependency-glob: \"**/uv.lock\""),
+            "  cache-dependency-glob: PIN"
+        );
+        assert_eq!(
+            workflow(&format!(
+                "a\n      - uses: Swatinem/rust-cache@{SHA} # v2.8.0\nb"
+            )),
+            "a\nb"
+        );
+        // Only outside a `run:` script, and only that action.
+        assert_eq!(
+            workflow("run: |\n  retention-days: 1"),
+            "run: |\n  retention-days: 1"
+        );
+        assert_eq!(
+            workflow("  name: retention-days: 1"),
+            "  name: retention-days: 1"
+        );
+        assert_eq!(
+            workflow("uses: Swatinem/other@main"),
+            "uses: Swatinem/other@main"
+        );
     }
 
     #[test]
