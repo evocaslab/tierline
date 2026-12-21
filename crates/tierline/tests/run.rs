@@ -31,6 +31,9 @@ format)
         exit 1
     fi
     ;;
+check-formatted)
+    grep -q formatted code.txt || { echo "not formatted"; exit 1; }
+    ;;
 lint)
     echo formatted >code.txt
     echo "boom lint"
@@ -88,6 +91,10 @@ impl Repo {
     }
 
     fn run(&self, more: &[&str]) -> Output {
+        self.run_tier("landing", more)
+    }
+
+    fn run_tier(&self, tier: &str, more: &[&str]) -> Output {
         let outside = self.outside();
         let home = outside.display().to_string();
         let path = format!(
@@ -96,7 +103,7 @@ impl Repo {
             std::env::var("PATH").unwrap()
         );
         let calls = outside.join("calls").display().to_string();
-        let args = [&["run", "--tier", "landing"], more].concat();
+        let args = [&["run", "--tier", tier], more].concat();
         self.repo.run_with(
             &args,
             &[
@@ -418,7 +425,7 @@ fn a_fixed_pass_reruns_what_saw_older_files_and_is_recorded_for_the_new_tree() {
     repo.repo.commit("fixed", "2030-01-03T00:00:00Z");
     let done = repo.run(&[]);
     assert_eq!(code(&done), 0, "{done:?}");
-    assert!(repo.calls().is_empty(), "{done:?}");
+    assert_eq!(repo.calls(), Vec::<String>::new(), "{done:?}");
 }
 
 #[test]
@@ -435,5 +442,52 @@ fn a_fixer_fails_without_fix_and_when_it_never_settles() {
     assert!(
         String::from_utf8_lossy(&done.stdout).contains("fixed: code.txt"),
         "{done:?}"
+    );
+}
+
+#[test]
+fn declared_fix_commands_run_before_tier_checks() {
+    let repo = Repo::new(
+        &["check-formatted"],
+        "[fix]\nT0 = [\"echo formatted >code.txt\"]\n",
+    );
+    repo.repo.write("code.txt", "raw\n");
+    repo.repo.commit("code", "2030-01-02T00:00:00Z");
+    let result = repo.outside().join("result.json");
+    let done = repo.run_tier("T0", &["--fix", "--result", result.to_str().unwrap()]);
+    assert_eq!(code(&done), 0, "{done:?}");
+    assert_eq!(repo.calls(), ["check-formatted"]);
+    let out = String::from_utf8_lossy(&done.stdout);
+    assert!(out.contains("fix: echo formatted >code.txt"), "{out}");
+    assert!(out.contains("fixed: code.txt"), "{out}");
+    let summary: Value = serde_json::from_str(&std::fs::read_to_string(result).unwrap()).unwrap();
+    assert_eq!(summary["tier"], "commit");
+    assert_eq!(summary["result"], "pass");
+    assert_eq!(summary["fixed"], json!(["code.txt"]));
+}
+
+#[test]
+fn fix_with_no_declared_commands_succeeds_cleanly_and_runs_checks() {
+    let repo = Repo::new(&["a"], "");
+    let done = repo.run(&["--fix"]);
+    assert_eq!(code(&done), 0, "{done:?}");
+    assert_eq!(repo.calls(), ["a"]);
+    let out = String::from_utf8_lossy(&done.stdout);
+    assert!(
+        out.contains("fix: no fix commands declared for landing"),
+        "{out}"
+    );
+}
+
+#[test]
+fn failing_declared_fix_command_reports_clearly() {
+    let repo = Repo::new(&["a"], "[fix]\nlanding = [\"echo bad fix >&2; exit 2\"]\n");
+    let done = repo.run(&["--fix"]);
+    assert_eq!(code(&done), 1, "{done:?}");
+    assert_eq!(repo.calls(), Vec::<String>::new(), "{done:?}");
+    let err = String::from_utf8_lossy(&done.stderr);
+    assert!(
+        err.contains("fix command failed (exit 2): echo bad fix >&2; exit 2: bad fix"),
+        "{err}"
     );
 }

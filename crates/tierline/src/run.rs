@@ -69,8 +69,9 @@ pub(crate) struct RunArgs {
     /// Run every hook even after one failed.
     #[arg(long)]
     keep_going: bool,
-    /// A hook that fails and rewrote files runs once more, and passes if it then passes and changes nothing. The
-    /// changed paths are listed. Hooks run one after another, so no shards.
+    /// Run declared `[fix]` commands for the tier first, then run hooks; a hook that fails and
+    /// rewrote files runs once more, and passes if it then passes and changes nothing. The changed
+    /// paths are listed. Hooks run one after another, so no shards.
     #[arg(long, conflicts_with_all = ["shards", "budget"])]
     fix: bool,
     /// Print the plan as one JSON object and run nothing.
@@ -149,6 +150,28 @@ fn limit_for(tier: &str, dir: &Path) -> Result<(f64, bool), Failure> {
     }
     let limit = limit_of(tier, dir)?;
     Ok((limit.seconds, limit.load_fair))
+}
+
+fn canonical_tier(tier: &str) -> &str {
+    match tier {
+        "T0" => "commit",
+        "T1" => "push",
+        "T2" => "landing",
+        "T3" => "after-merge",
+        "T4" => "nightly",
+        other => other,
+    }
+}
+
+fn fix_timeout_for(tier: &str, dir: &Path) -> Result<std::time::Duration, Failure> {
+    let (limit, _) = limit_for(tier, dir)?;
+    if limit.is_finite() {
+        Ok(std::time::Duration::from_secs_f64(
+            limit * budget::KILL_FACTOR,
+        ))
+    } else {
+        Ok(crate::checkout::tool_timeout())
+    }
 }
 
 /// What every shard of a run shares.
@@ -501,11 +524,11 @@ fn split(
 }
 
 /// Whether the records prove a full pass of `tree` for the tier.
-fn proved(disk: &Disk, args: &RunArgs, tree: &str) -> Result<bool, Failure> {
-    let text = ledger::lines(disk, &args.notes)?.unwrap_or_default();
+fn proved(disk: &Disk, tier: &str, notes: &str, tree: &str) -> Result<bool, Failure> {
+    let text = ledger::lines(disk, notes)?.unwrap_or_default();
     let records = record::parse(&text).records;
     Ok(matches!(
-        record::standing(&records, tree, &[&args.tier], now()),
+        record::standing(&records, tree, &[tier], now()),
         Standing::Passed(best) if best.deferred.as_ref().is_none_or(Vec::is_empty)
     ))
 }
@@ -532,7 +555,7 @@ fn hooks_log(path: &Path, hooks: &[HookRun]) -> Result<(), Failure> {
 }
 
 fn dry_run(
-    args: &RunArgs,
+    tier: &str,
     found: (Option<String>, Option<String>),
     selection: &Selection,
     plan: &Plan,
@@ -540,7 +563,7 @@ fn dry_run(
 ) -> Result<ExitCode, Failure> {
     json_line(&DryRun {
         schema_version: SCHEMA_VERSION,
-        tier: &args.tier,
+        tier,
         base: found.0,
         head: found.1,
         mode: selection.mode,
@@ -589,23 +612,22 @@ impl Before {
 }
 
 /// Say that the records already prove the run, when they do.
-fn carried(disk: &Disk, args: &RunArgs, before: &Before) -> Result<bool, Failure> {
+fn carried(disk: &Disk, args: &RunArgs, tier: &str, before: &Before) -> Result<bool, Failure> {
     let Some(tree) = &before.tree else {
         return Ok(false);
     };
-    if args.no_carry || !before.clean || !proved(disk, args, tree)? {
+    if args.no_carry || !before.clean || !proved(disk, tier, &args.notes, tree)? {
         return Ok(false);
     }
     output::line(&format!(
-        "run {}: carried, the records prove a full pass of tree {tree}",
-        args.tier
+        "run {tier}: carried, the records prove a full pass of tree {tree}"
     ));
     if let Some(path) = &args.result {
         summary_file(
             path,
             &Summary {
                 schema_version: SCHEMA_VERSION,
-                tier: &args.tier,
+                tier,
                 result: Outcome::Carried,
                 run_s: 0.0,
                 hooks: &[],
@@ -654,7 +676,7 @@ fn keep(
         &ledger::Entry {
             commit,
             tree,
-            tier: &args.tier,
+            tier: canonical_tier(&args.tier),
             result: if passed { "pass" } else { "fail" },
             run_s: Some(run_s),
             machine: None,
@@ -667,9 +689,60 @@ fn keep(
     Ok(true)
 }
 
+fn finish(
+    args: &RunArgs,
+    tier: &str,
+    plan: &Plan,
+    ran: &Ran,
+    run_s: f64,
+    recorded: bool,
+) -> ExitCode {
+    let (outcome, word, code) = if ran.stopped {
+        (Outcome::Stopped, "stopped", STOPPED)
+    } else if ran.failed.is_empty() {
+        (Outcome::Pass, "pass", 0)
+    } else {
+        (Outcome::Fail, "fail", 1)
+    };
+    let failed = if ran.failed.is_empty() {
+        String::new()
+    } else {
+        format!(", failed: {}", ran.failed.join(", "))
+    };
+    output::line(&tierline_core::text::printable(&format!(
+        "run {tier}: {word}, {} of {} calls in {run_s:.1} s{failed}",
+        ran.count,
+        plan.steps.len()
+    )));
+    let fixed: Vec<String> = ran.fixed.iter().cloned().collect();
+    if !fixed.is_empty() {
+        output::line(&tierline_core::text::printable(&format!(
+            "fixed: {}",
+            fixed.join(", ")
+        )));
+    }
+    if let Some(path) = &args.result {
+        summary_file(
+            path,
+            &Summary {
+                schema_version: SCHEMA_VERSION,
+                tier,
+                result: outcome,
+                run_s,
+                hooks: &ran.hooks,
+                deferred: plan.deferred.as_deref(),
+                recorded,
+                fixed: &fixed,
+            },
+        );
+    }
+    ExitCode::from(code)
+}
+
 pub(crate) fn run(args: &RunArgs) -> Result<ExitCode, Failure> {
     let disk = select::checkout_at(&args.dir)?;
-    ledger::known_tier(&disk, &args.tier)?;
+    let tier = canonical_tier(&args.tier);
+    ledger::known_tier(&disk, tier)?;
     let file = flow_of(&disk.root)?;
     let files = select::files_of(&disk)?;
     let stages = select::stage_names(&args.stages);
@@ -694,14 +767,20 @@ pub(crate) fn run(args: &RunArgs) -> Result<ExitCode, Failure> {
     let shards = split(&disk, args, &plan, &files, &stages, &file.locks)?;
     if args.dry_run {
         let found = (chosen.base, chosen.head);
-        return dry_run(args, found, &chosen.selection, &plan, shards.as_deref());
+        return dry_run(tier, found, &chosen.selection, &plan, shards.as_deref());
     }
     no_skip_variable()?;
     let started = Instant::now();
     let before = Before::of(&disk)?;
-    if carried(&disk, args, &before)? {
+    if carried(&disk, args, tier, &before)? {
         return Ok(ExitCode::SUCCESS);
     }
+    let pre_fixed = if args.fix {
+        let timeout = fix_timeout_for(tier, &args.dir)?;
+        fix::run_declared(&disk, &args.tier, file.fix_commands(&args.tier), timeout)?
+    } else {
+        BTreeSet::new()
+    };
     let order: Vec<&[Step]> = shards.as_ref().map_or_else(
         || vec![plan.steps.as_slice()],
         |shards| shards.iter().map(|lane| lane.steps.as_slice()).collect(),
@@ -710,7 +789,8 @@ pub(crate) fn run(args: &RunArgs) -> Result<ExitCode, Failure> {
         map,
         would_skip: chosen.selection.would_skip.clone(),
     });
-    let ran = execute_all(&disk, args, &order, file.locks)?;
+    let mut ran = execute_all(&disk, args, &order, file.locks)?;
+    ran.fixed.extend(pre_fixed);
     // a run that waits for its turn is not slow
     let run_s = (started.elapsed().as_secs_f64() - ran.waited_s).max(0.0);
     if let Some(path) = &args.hooks_log {
@@ -718,45 +798,5 @@ pub(crate) fn run(args: &RunArgs) -> Result<ExitCode, Failure> {
     }
     let left = (plan.deferred.as_deref(), shadow);
     let recorded = keep(&disk, args, &before, left, &ran, run_s)?;
-    let (outcome, word, code) = if ran.stopped {
-        (Outcome::Stopped, "stopped", STOPPED)
-    } else if ran.failed.is_empty() {
-        (Outcome::Pass, "pass", 0)
-    } else {
-        (Outcome::Fail, "fail", 1)
-    };
-    let failed = if ran.failed.is_empty() {
-        String::new()
-    } else {
-        format!(", failed: {}", ran.failed.join(", "))
-    };
-    output::line(&tierline_core::text::printable(&format!(
-        "run {}: {word}, {} of {} calls in {run_s:.1} s{failed}",
-        args.tier,
-        ran.count,
-        plan.steps.len()
-    )));
-    let fixed: Vec<String> = ran.fixed.iter().cloned().collect();
-    if !fixed.is_empty() {
-        output::line(&tierline_core::text::printable(&format!(
-            "fixed: {}",
-            fixed.join(", ")
-        )));
-    }
-    if let Some(path) = &args.result {
-        summary_file(
-            path,
-            &Summary {
-                schema_version: SCHEMA_VERSION,
-                tier: &args.tier,
-                result: outcome,
-                run_s,
-                hooks: &ran.hooks,
-                deferred: plan.deferred.as_deref(),
-                recorded,
-                fixed: &fixed,
-            },
-        );
-    }
-    Ok(ExitCode::from(code))
+    Ok(finish(args, tier, &plan, &ran, run_s, recorded))
 }
