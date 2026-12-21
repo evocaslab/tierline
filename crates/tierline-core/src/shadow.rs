@@ -211,6 +211,7 @@ mod tests {
             shadow: Some(Shadow {
                 map: zones().map_id(&[]),
                 would_skip: vec!["test".to_owned()],
+                zone_modes: BTreeMap::new(),
             }),
         }
     }
@@ -257,6 +258,7 @@ mod tests {
         other.shadow = Some(Shadow {
             map: "old".to_owned(),
             would_skip: vec!["test".to_owned()],
+            zone_modes: BTreeMap::new(),
         });
         let records = [narrowed, other, run("c", 3, HookResult::Skipped)];
         assert_eq!(

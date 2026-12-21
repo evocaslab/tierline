@@ -192,6 +192,9 @@ pub struct Selection {
     /// Hooks an enforced zone would skip; they still run.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub would_skip: Vec<String>,
+    /// The effective mode (`"enforce"` or `"shadow"`) of each configured zone.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub zone_modes: BTreeMap<String, String>,
     /// Hooks that need only some workspace packages; `command` runs them narrowed only when `narrow_enforce` is set.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub narrowed: Vec<Narrowed>,
@@ -590,6 +593,7 @@ fn full(request: &Request<'_>, hooks: Option<&[Hook]>, reason: String) -> Select
         reason: Some(reason),
         selected,
         command,
+        zone_modes: request.zones.modes(),
         ..Selection::default()
     }
 }
@@ -705,6 +709,7 @@ fn selective(request: &Request<'_>, config: &Config, redefined: &BTreeSet<String
             });
         }
     }
+    out.zone_modes = request.zones.modes();
     let (enforced_skipped, shadow_would_skip) = zones::cleared(request, &scoped, &forced);
     out.selected
         .retain(|picked| !enforced_skipped.contains(&picked.id));

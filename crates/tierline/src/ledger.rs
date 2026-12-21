@@ -252,6 +252,8 @@ struct SelectAnswer {
     zones_map: Option<String>,
     #[serde(default)]
     would_skip: Vec<String>,
+    #[serde(default)]
+    zone_modes: std::collections::BTreeMap<String, String>,
 }
 
 /// The shadow evidence of a saved `select` answer, which has to be about `commit`; `None` when the zones gave none.
@@ -269,6 +271,7 @@ fn shadow_of(path: &Path, commit: &str) -> Result<Option<Shadow>, Failure> {
     Ok(answer.zones_map.map(|map| Shadow {
         map,
         would_skip: answer.would_skip,
+        zone_modes: answer.zone_modes,
     }))
 }
 
