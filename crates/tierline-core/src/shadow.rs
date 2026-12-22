@@ -159,7 +159,7 @@ pub fn evidence<'a>(
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
+    use std::collections::{BTreeMap, BTreeSet};
 
     use super::{Bar, evidence};
     use crate::flow::{Periodic, Zone, Zones};
@@ -276,5 +276,30 @@ mod tests {
         changed.enforce = true;
         assert_eq!(changed.map_id(&[]), zones().map_id(&[]));
         assert_ne!(changed.map_id(&["^x".to_owned()]), zones().map_id(&[]));
+    }
+
+    #[test]
+    fn the_map_id_follows_what_decides_a_skip_besides_the_patterns() {
+        let plain = zones().map_id(&[]);
+        let edits: [fn(&mut Zone); 3] = [
+            |zone| zone.extra_inputs = vec!["^shared/".to_owned()],
+            |zone| zone.requires_periodic = Some("nightly".to_owned()),
+            |zone| zone.max_age_s = Some(3600.0),
+        ];
+        let ids: BTreeSet<String> = edits
+            .into_iter()
+            .map(|edit| {
+                let mut changed = zones();
+                changed.zones.values_mut().for_each(edit);
+                changed.map_id(&[])
+            })
+            .collect();
+        assert_eq!(ids.len(), 3);
+        assert!(!ids.contains(&plain));
+    }
+
+    #[test]
+    fn a_map_without_those_keys_keeps_its_id() {
+        assert_eq!(zones().map_id(&[]), "cbdd5f478555237a");
     }
 }
