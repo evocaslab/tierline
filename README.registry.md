@@ -256,6 +256,8 @@ just release-check   # on a clean main: the tag equals the `version` in Cargo.to
   requests, and a `nightly` job that runs `just q-nightly` (the full gate) once a day and records the result in the
   `refs/notes/tierline` notes; the release workflow refuses a tag whose records do not prove it.
 - Layout: [ARCHITECTURE.md](https://github.com/evocaslab/tierline/blob/v0.6.0/ARCHITECTURE.md). Releasing: [docs/RELEASING.md](https://github.com/evocaslab/tierline/blob/v0.6.0/docs/RELEASING.md).
+- History: [CHANGELOG.md](https://github.com/evocaslab/tierline/blob/v0.6.0/CHANGELOG.md), one note per landed branch in [docs/changelog/](https://github.com/evocaslab/tierline/blob/v0.6.0/docs/changelog).
+- Also: [user stories](https://github.com/evocaslab/tierline/blob/v0.6.0/docs/user-stories.md), the [brand page](https://github.com/evocaslab/tierline/blob/v0.6.0/docs/brand.md) and its [brand.yaml](https://github.com/evocaslab/tierline/blob/v0.6.0/brand/brand.yaml).
 
 ## Needs
 
