@@ -180,7 +180,7 @@ repos:
     # The repo's documents, the README masthead and README.registry.md (the copy PyPI and crates.io show, absolute
     # links only). A commit SHA: no released dossier version has the `registry` check yet. After a README or version
     # change: `uvx --from git+https://github.com/evocaslab/dossier@<this rev> dossier registry --write`.
-    rev: 49e7ae350c7eebc8eebed97c65e6d7022346fb9f
+    rev: ba288baf4aa5d1dd162c3d0f94720c6ad4f7a3c2
     hooks:
     -   id: dossier
 - repo: local
