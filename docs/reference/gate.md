@@ -55,6 +55,37 @@ ignores zones. `select --shadow` reports only, whatever the file says. A zone ma
 `mode = "shadow" | "enforce"`, which overrides `[select] mode`; `select` prints each zone's effective mode as
 `zone_modes`.
 
+`needs` and `safe` also accept `zone:<name>` references beside regexes, resolved from the repo's zone file
+(`structure.yaml` at the repo root by default; override with `[select] zone-file = "path.yaml"`):
+
+```yaml
+zones:
+  docs:
+    owner: docs-team   # extra keys (owner, test, generated, description) are ignored
+    paths: ["^docs/"]
+  rust:
+    paths: ["\\.rs$", "^Cargo\\."]
+```
+
+```toml
+[select]
+zone-file = "structure.yaml"
+
+[select.zones.rust]
+needs = ["zone:rust"]
+safe = ["zone:docs"]
+```
+
+File order matters: the first zone whose `paths` regex matches a path wins, and `zone:<name>` matches only paths whose
+winning zone is `<name>`. When no zone uses a `zone:` reference, the zone file is not read. With a `zone:` reference:
+
+- if the zone file is missing, unreadable or invalid, or a `zone:<name>` does not exist in it, `tierline check` fails
+  and `tierline select` never skips on it (the hook runs);
+- `tierline check` fails when a zoned entry using any `zone:` reference leaves a zone of the file out of both `needs`
+  and `safe` (entries with only regexes are unaffected);
+- `map_id` covers the resolved zone definitions from the zone file, so editing, reordering, adding or removing a zone
+  invalidates shadow evidence.
+
 ### From shadow to enforce
 
 A zone is enforced on evidence. While zones only report, `run --base` keeps in its record the name of the zone map and

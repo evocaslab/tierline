@@ -9,7 +9,7 @@ use regex::Regex;
 use serde::Serialize;
 use yaml_rust2::Yaml;
 
-use crate::flow::Zones;
+use crate::flow::{ZoneFile, Zones};
 use crate::yaml;
 
 mod narrow;
@@ -142,6 +142,9 @@ pub struct Request<'a> {
     pub full_on: &'a [String],
     /// `[select] mode` and `zones`: the zoned hooks and the paths they look at.
     pub zones: &'a Zones,
+    /// Parsed zone file (`structure.yaml` by default), when any zone uses `zone:<name>` references.
+    /// `None` when no `zone:` reference is used, or when the zone file is missing or unreadable (failing open).
+    pub zone_file: Option<&'a ZoneFile>,
     /// Dynamic freshness state for periodic tiers referenced by `[select.zones.<name>] requires-periodic`.
     pub periodic: &'a BTreeMap<String, PeriodicState>,
     /// `[select.narrow] cargo`: the ids of the hooks to narrow to workspace packages.

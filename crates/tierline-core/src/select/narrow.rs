@@ -311,7 +311,7 @@ pub(super) fn narrowed<'a>(
             let changes: Vec<&Change> = request
                 .changes
                 .iter()
-                .filter(|change| !zones::unconcerned(request.zones, id, change))
+                .filter(|change| !zones::unconcerned(request.zones, request.zone_file, id, change))
                 .collect();
             let names = workspace.affected(&changes)?;
             let args: Vec<String> = names

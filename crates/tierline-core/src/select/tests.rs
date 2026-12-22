@@ -24,6 +24,7 @@ fn run(config: &str, changes: &[Change], stages: &[&str], runner: Runner) -> Sel
         full: None,
         full_on: &["^gen/".to_owned()],
         zones: &Zones::default(),
+        zone_file: None,
         periodic: &BTreeMap::new(),
         narrow: &[],
         narrow_enforce: false,
@@ -198,6 +199,7 @@ fn a_nested_config_asks_for_everything() {
         full: None,
         full_on: &[],
         zones: &Zones::default(),
+        zone_file: None,
         periodic: &BTreeMap::new(),
         narrow: &[],
         narrow_enforce: false,
@@ -248,6 +250,7 @@ repos:
     // Even if a zone enforces skipping `py`, redefining `py` forces it to run.
     let zones = Zones {
         enforce: false,
+        source: None,
         zones: [(
             "py".to_owned(),
             Zone {
@@ -267,6 +270,7 @@ repos:
         full: None,
         full_on: &[],
         zones: &zones,
+        zone_file: None,
         periodic: &BTreeMap::new(),
         narrow: &[],
         narrow_enforce: false,
@@ -288,6 +292,7 @@ repos:
         full: None,
         full_on: &[],
         zones: &Zones::default(),
+        zone_file: None,
         periodic: &BTreeMap::new(),
         narrow: &[],
         narrow_enforce: false,
@@ -309,6 +314,7 @@ repos:
         full: None,
         full_on: &[],
         zones: &Zones::default(),
+        zone_file: None,
         periodic: &BTreeMap::new(),
         narrow: &[],
         narrow_enforce: false,
@@ -334,6 +340,7 @@ fn config_edit(head: &str, base: Option<&str>) -> Selection {
         full: None,
         full_on: &[],
         zones: &Zones::default(),
+        zone_file: None,
         periodic: &BTreeMap::new(),
         narrow: &[],
         narrow_enforce: false,
@@ -405,6 +412,7 @@ fn periodic_zones() -> Zones {
 
     Zones {
         enforce: false,
+        source: None,
         zones: [
             (
                 "web".to_owned(),
@@ -448,6 +456,7 @@ repos:
         full: None,
         full_on: &[],
         zones: &zones,
+        zone_file: None,
         periodic: &[("nightly".to_owned(), state)].into(),
         narrow: &[],
         narrow_enforce: false,
@@ -561,6 +570,7 @@ repos:
 ";
     let zones = Zones {
         enforce: false,
+        source: None,
         zones: [(
             "ship".to_owned(),
             Zone {
@@ -581,6 +591,7 @@ repos:
         full: None,
         full_on: &[],
         zones: &zones,
+        zone_file: None,
         periodic: &BTreeMap::new(),
         narrow: &[],
         narrow_enforce: false,
@@ -597,4 +608,100 @@ repos:
         }]
     );
     assert_eq!(found.skipped, ["docs"]);
+}
+
+#[test]
+fn zone_refs_match_winning_zone_and_fail_open_when_missing_or_unknown() {
+    use crate::flow::{Zone, ZoneFile, ZoneMode};
+
+    let config = "
+repos:
+  - repo: local
+    hooks:
+      - {id: docs, entry: x, files: '\\.(md|rs)$'}
+";
+    let zf = ZoneFile::parse(
+        "zones:\n  special:\n    owner: platform\n    paths: ['^docs/special/']\n  docs:\n    paths: ['^docs/']\n  rust:\n    paths: ['^src/']\n",
+    )
+    .unwrap();
+    let zones = Zones {
+        enforce: false,
+        source: None,
+        zones: [(
+            "docs".to_owned(),
+            Zone {
+                needs: vec!["zone:docs".to_owned()],
+                safe: vec!["zone:rust".to_owned(), "zone:special".to_owned()],
+                mode: Some(ZoneMode::Enforce),
+                ..Zone::default()
+            },
+        )]
+        .into(),
+    };
+    let run_with = |zf: Option<&ZoneFile>, zones: &Zones, path: &str| {
+        select(&Request {
+            config: Some(config),
+            base_config: None,
+            files: &[],
+            changes: &[Change::file(path)],
+            full: None,
+            full_on: &[],
+            zones,
+            zone_file: zf,
+            periodic: &BTreeMap::new(),
+            narrow: &[],
+            narrow_enforce: false,
+            manifests: &[],
+            stages: &["pre-commit"],
+            runner: Runner::Prek,
+        })
+    };
+
+    // File order: docs/special/a.md wins `special` (safe), NOT `docs` (needs) -> skipped.
+    assert_eq!(
+        run_with(Some(&zf), &zones, "docs/special/a.md").skipped,
+        ["docs"]
+    );
+    // docs/guide.md wins `docs` (needs) -> runs.
+    assert_eq!(
+        ids(&run_with(Some(&zf), &zones, "docs/guide.md").selected),
+        ["docs"]
+    );
+    // src/lib.rs wins `rust` (safe) -> skipped.
+    assert_eq!(run_with(Some(&zf), &zones, "src/lib.rs").skipped, ["docs"]);
+    // Missing zone file -> fails open (hook runs).
+    assert_eq!(
+        ids(&run_with(None, &zones, "src/lib.rs").selected),
+        ["docs"]
+    );
+    // Unknown zone:<name> in needs or safe -> fails open (hook runs).
+    for (needs, safe) in [
+        (
+            vec!["zone:missing".to_owned()],
+            vec!["zone:rust".to_owned()],
+        ),
+        (
+            vec!["zone:docs".to_owned()],
+            vec!["zone:missing".to_owned()],
+        ),
+    ] {
+        let bad = Zones {
+            enforce: false,
+            source: None,
+            zones: [(
+                "docs".to_owned(),
+                Zone {
+                    needs,
+                    safe,
+                    mode: Some(ZoneMode::Enforce),
+                    ..Zone::default()
+                },
+            )]
+            .into(),
+        };
+        assert_eq!(
+            ids(&run_with(Some(&zf), &bad, "src/lib.rs").selected),
+            ["docs"]
+        );
+    }
 }
