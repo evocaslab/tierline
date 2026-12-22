@@ -255,6 +255,8 @@ just release-check   # on a clean main: the tag equals the `version` in Cargo.to
   requests, and a `nightly` job that runs `just q-nightly` (the full gate) once a day and records the result in the
   `refs/notes/tierline` notes; the release workflow refuses a tag whose records do not prove it.
 - Layout: [ARCHITECTURE.md](ARCHITECTURE.md). Releasing: [docs/RELEASING.md](docs/RELEASING.md).
+- History: [CHANGELOG.md](CHANGELOG.md), one note per landed branch in [docs/changelog/](docs/changelog/).
+- Also: [user stories](docs/user-stories.md), the [brand page](docs/brand.md) and its [brand.yaml](brand/brand.yaml).
 
 ## Needs
 
