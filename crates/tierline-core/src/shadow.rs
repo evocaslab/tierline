@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
 
-use crate::flow::{Periodic, Zones};
+use crate::flow::{Periodic, ZoneFile, Zones};
 use crate::record::{HookResult, Record};
 use crate::time::timestamp;
 
@@ -67,7 +67,21 @@ pub fn evidence<'a>(
     periodic: &BTreeMap<String, Periodic>,
     bar: Bar,
 ) -> Evidence<'a> {
-    let map = zones.map_id(full_on);
+    evidence_with_zones(records, zones, full_on, periodic, None, bar)
+}
+
+/// Like [`evidence`], also incorporating the resolved zone patterns from `zone_file` when any zone uses a
+/// `zone:<name>` reference.
+#[must_use]
+pub fn evidence_with_zones<'a>(
+    records: &'a [Record],
+    zones: &'a Zones,
+    full_on: &[String],
+    periodic: &BTreeMap<String, Periodic>,
+    zone_file: Option<&ZoneFile>,
+    bar: Bar,
+) -> Evidence<'a> {
+    let map = zones.map_id_with_zones(full_on, zone_file);
     let runs: Vec<(&Record, i64, &[String])> = records
         .iter()
         .filter_map(|record| {
@@ -159,7 +173,7 @@ pub fn evidence<'a>(
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
+    use std::collections::{BTreeMap, BTreeSet};
 
     use super::{Bar, evidence};
     use crate::flow::{Periodic, Zone, Zones};
@@ -178,6 +192,7 @@ mod tests {
         };
         Zones {
             enforce: false,
+            source: None,
             zones: [("test".to_owned(), zone)].into(),
         }
     }
@@ -276,5 +291,77 @@ mod tests {
         changed.enforce = true;
         assert_eq!(changed.map_id(&[]), zones().map_id(&[]));
         assert_ne!(changed.map_id(&["^x".to_owned()]), zones().map_id(&[]));
+    }
+
+    #[test]
+    fn the_map_id_follows_what_decides_a_skip_besides_the_patterns() {
+        let plain = zones().map_id(&[]);
+        let edits: [fn(&mut Zone); 3] = [
+            |zone| zone.extra_inputs = vec!["^shared/".to_owned()],
+            |zone| zone.requires_periodic = Some("nightly".to_owned()),
+            |zone| zone.max_age_s = Some(3600.0),
+        ];
+        let ids: BTreeSet<String> = edits
+            .into_iter()
+            .map(|edit| {
+                let mut changed = zones();
+                changed.zones.values_mut().for_each(edit);
+                changed.map_id(&[])
+            })
+            .collect();
+        assert_eq!(ids.len(), 3);
+        assert!(!ids.contains(&plain));
+    }
+
+    #[test]
+    fn a_map_without_those_keys_keeps_its_id() {
+        assert_eq!(zones().map_id(&[]), "cbdd5f478555237a");
+    }
+
+    #[test]
+    fn the_map_id_covers_resolved_zone_file_patterns_when_zone_refs_are_used() {
+        use crate::flow::ZoneFile;
+
+        let zone = Zone {
+            needs: vec!["zone:rust".to_owned()],
+            safe: vec!["zone:docs".to_owned()],
+            ..Zone::default()
+        };
+        let z = Zones {
+            enforce: false,
+            source: None,
+            zones: [("test".to_owned(), zone)].into(),
+        };
+        let zf_a = ZoneFile::parse(
+            "zones:\n  rust:\n    paths: ['^src/']\n  docs:\n    paths: ['^docs/']\n",
+        )
+        .unwrap();
+        let zf_b = ZoneFile::parse(
+            "zones:\n  rust:\n    paths: ['^crates/']\n  docs:\n    paths: ['^docs/']\n",
+        )
+        .unwrap();
+        let zf_reordered = ZoneFile::parse(
+            "zones:\n  docs:\n    paths: ['^docs/']\n  rust:\n    paths: ['^src/']\n",
+        )
+        .unwrap();
+        let id_a = z.map_id_with_zones(&[], Some(&zf_a));
+        let id_b = z.map_id_with_zones(&[], Some(&zf_b));
+        let id_reordered = z.map_id_with_zones(&[], Some(&zf_reordered));
+        let id_missing = z.map_id_with_zones(&[], None);
+        assert_ne!(id_a, id_b);
+        assert_ne!(id_a, id_reordered);
+        assert_ne!(id_a, id_missing);
+
+        // Mode change still preserves the id.
+        let mut enforced = z;
+        enforced.enforce = true;
+        assert_eq!(enforced.map_id_with_zones(&[], Some(&zf_a)), id_a);
+
+        // Without any zone: ref, the zone file does not change the id.
+        let regex_only = zones();
+        assert_eq!(
+            regex_only.map_id_with_zones(&[], Some(&zf_a)),
+            regex_only.map_id_with_zones(&[], None)
+        );
     }
 }

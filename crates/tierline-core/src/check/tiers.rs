@@ -361,11 +361,80 @@ pub(super) fn check(repo: &Repo<'_>) -> Vec<Finding> {
                 ),
             )
         }));
+        out.extend(check_zone_file(repo, flow));
     }
     if out.is_empty() {
         out.push(Finding::new(RULE, State::Ok, ""));
     }
     out
+}
+
+/// Validate `zone-file` and every `zone:<name>` reference in `[select.zones]`.
+/// When no zone uses a `zone:` reference, the zone file is not read.
+fn check_zone_file(repo: &Repo<'_>, flow: &crate::flow::FlowFile) -> Vec<Finding> {
+    if !flow.zones.has_zone_refs() {
+        return Vec::new();
+    }
+    let path = flow.zones.zone_file_path();
+    let text = match repo.checkout.read_strict(path) {
+        None => {
+            return vec![Finding::fail(
+                RULE,
+                format!("[select] references `zone:` entries, but zone file `{path}` is missing"),
+            )];
+        }
+        Some(Err(error)) => {
+            return vec![Finding::fail(
+                RULE,
+                format!("[select] zone file `{path}` cannot be read: {error}"),
+            )];
+        }
+        Some(Ok(text)) => text,
+    };
+    let zf = match crate::flow::ZoneFile::parse(&text) {
+        Ok(zf) => zf,
+        Err(error) => {
+            return vec![Finding::fail(
+                RULE,
+                format!("[select] zone file `{path}` is invalid: {error}"),
+            )];
+        }
+    };
+    let mut findings = Vec::new();
+    for (zone_name, zone) in &flow.zones.zones {
+        if !zone.has_zone_refs() {
+            continue;
+        }
+        for entry in zone.needs.iter().chain(&zone.safe) {
+            if let Some(name) = crate::flow::zone_ref(entry)
+                && zf.get(name).is_none()
+            {
+                findings.push(Finding::fail(
+                    RULE,
+                    format!(
+                        "[select.zones.{zone_name}] references unknown zone `zone:{name}` (not in `{path}`)"
+                    ),
+                ));
+            }
+        }
+        for def in &zf.zones {
+            let listed = zone
+                .needs
+                .iter()
+                .chain(&zone.safe)
+                .any(|entry| crate::flow::zone_ref(entry) == Some(def.name.as_str()));
+            if !listed {
+                findings.push(Finding::fail(
+                    RULE,
+                    format!(
+                        "[select.zones.{zone_name}] leaves zone `{}` unlisted in needs or safe",
+                        def.name
+                    ),
+                ));
+            }
+        }
+    }
+    findings
 }
 
 #[cfg(test)]

@@ -7,7 +7,7 @@ use std::process::ExitCode;
 use clap::{Args, ValueEnum};
 use serde::Serialize;
 use tierline_core::check::Checkout;
-use tierline_core::flow::FlowFile;
+use tierline_core::flow::{FlowFile, ZoneFile, Zones};
 use tierline_core::order::Ranking;
 use tierline_core::record::{self, DEFAULT_REF};
 use tierline_core::run;
@@ -94,12 +94,26 @@ struct Answer {
     zones_map: Option<String>,
 }
 
+/// The parsed zone file of `disk` when any zone uses `zone:<name>` references; `None` when none are used,
+/// or when the file is missing, unreadable or invalid.
+pub(crate) fn zone_file_of(disk: &Disk, zones: &Zones) -> Option<ZoneFile> {
+    if !zones.has_zone_refs() {
+        return None;
+    }
+    let text = disk.read(zones.zone_file_path())?;
+    ZoneFile::parse(&text).ok()
+}
+
 /// The map of zones that judged this selection without skipping anything: what a record keeps as evidence.
-pub(crate) fn shadow_map(file: &FlowFile, selection: &Selection) -> Option<String> {
+pub(crate) fn shadow_map(
+    file: &FlowFile,
+    selection: &Selection,
+    zone_file: Option<&ZoneFile>,
+) -> Option<String> {
     let asked = selection.mode == Mode::Selective
         && !file.zones.enforces_all()
         && !file.zones.zones.is_empty();
-    asked.then(|| file.zones.map_id(&file.full_on))
+    asked.then(|| file.zones.map_id_with_zones(&file.full_on, zone_file))
 }
 
 /// What `git` says about the branch.
@@ -259,6 +273,7 @@ pub(crate) struct Chosen {
     pub base: Option<String>,
     pub head: Option<String>,
     pub selection: Selection,
+    pub zone_file: Option<ZoneFile>,
 }
 
 /// The current host name, from `HOSTNAME`/`HOST` or `hostname`.
@@ -368,6 +383,7 @@ pub(crate) fn choose(
         }
         _ => None,
     };
+    let zone_file = zone_file_of(disk, &file.zones);
     let periodic = periodic_states(disk, file, diff.base.as_deref());
     let selection = select::select(&Request {
         config: files.config.as_deref(),
@@ -377,6 +393,7 @@ pub(crate) fn choose(
         full,
         full_on: &file.full_on,
         zones: &file.zones,
+        zone_file: zone_file.as_ref(),
         periodic: &periodic,
         narrow: &file.narrow,
         narrow_enforce: file.narrow_enforce,
@@ -388,6 +405,7 @@ pub(crate) fn choose(
         base: diff.base,
         head: diff.head,
         selection,
+        zone_file,
     }
 }
 
@@ -460,7 +478,7 @@ pub(crate) fn select(args: &SelectArgs) -> Result<ExitCode, Failure> {
         schema_version: SCHEMA_VERSION,
         base: chosen.base,
         head: chosen.head,
-        zones_map: shadow_map(&file, &chosen.selection),
+        zones_map: shadow_map(&file, &chosen.selection, chosen.zone_file.as_ref()),
         selection: chosen.selection,
     };
     let line = serde_json::to_string(&answer).map_err(|error| Failure::usage(error.to_string()))?;

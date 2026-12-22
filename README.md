@@ -24,7 +24,7 @@ budgets and the gate wiring.
 
 Status: alpha. Before 1.0 a minor release can break the command line or the config format
 ([versioning](docs/RELEASING.md#which-number-to-bump)). Why it works this way: [decision records](docs/decisions/).
-[Contributing](https://github.com/evocaslab/.github/blob/main/CONTRIBUTING.md) ·
+[Contributing](CONTRIBUTING.md) ·
 [Security policy](https://github.com/evocaslab/tierline/security/policy).
 
 ## In plain words
@@ -152,6 +152,7 @@ tierline select --base origin/main     # the hooks the changes need, and the com
 tierline shard --times times.jsonl --budget 420 --cores 16   # split the hooks into shards by their measured time
 tierline run --tier landing                            # run the gate hook by hook, record the result
 tierline run --tier push --fix                         # a fixer's changes are no failure; lists the changed files
+TIERLINE_HOOK_CACHE=1 tierline run --tier landing      # skip a hook that passed on this very content
 tierline record add --tier landing --result pass       # a tier record as a git note on HEAD
 tierline record check HEAD --tier landing              # exit 0 when the records prove a pass of the tree
 tierline record merge refs/notes/remotes/origin/tierline   # join the fetched records with the local ones
@@ -283,4 +284,6 @@ Tools and network, generated from [needs.yaml](needs.yaml).
 
 ## License
 
-MIT or Apache-2.0, at your option: [LICENSE](LICENSE).
+Code, schemas and templates: MIT or Apache-2.0, at your option: [LICENSE](LICENSE). Documentation: CC BY 4.0. The name
+and logo are not licensed: [TRADEMARKS.md](TRADEMARKS.md). Third-party files keep their own licence
+([REUSE.toml](REUSE.toml)).

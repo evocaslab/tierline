@@ -798,3 +798,60 @@ fn a_missing_folder_is_a_usage_error() {
     assert_eq!(done.status.code(), Some(2));
     assert_eq!(lines(&done.stderr), ["tierline: nope is not a folder"]);
 }
+
+#[test]
+fn zone_refs_require_zone_file_known_zones_and_every_zone_listed() {
+    let repo = Fixture::good();
+    let flow = repo.read("dev-flow.toml");
+    let zones_toml =
+        "[select]\n[select.zones.docs]\nneeds = [\"zone:docs\"]\nsafe = [\"zone:rust\"]\n";
+
+    // Missing default structure.yaml fails check.
+    repo.write("dev-flow.toml", &format!("{flow}{zones_toml}"));
+    repo.fails_with("zone file `structure.yaml` is missing");
+
+    // Present structure.yaml with an unlisted zone (`infra`) fails check.
+    repo.write(
+        "structure.yaml",
+        "zones:\n  docs:\n    paths: ['^docs/']\n  rust:\n    paths: ['^src/']\n  infra:\n    paths: ['^infra/']\n",
+    );
+    repo.fails_with("[select.zones.docs] leaves zone `infra` unlisted in needs or safe");
+
+    // Unknown zone:<name> fails check.
+    repo.write(
+        "dev-flow.toml",
+        &format!(
+            "{flow}[select]\n[select.zones.docs]\nneeds = [\"zone:docs\"]\nsafe = [\"zone:rust\", \"zone:infra\", \"zone:nope\"]\n"
+        ),
+    );
+    repo.fails_with("[select.zones.docs] references unknown zone `zone:nope`");
+
+    // All zones listed passes check.
+    repo.write(
+        "dev-flow.toml",
+        &format!(
+            "{flow}[select]\n[select.zones.docs]\nneeds = [\"zone:docs\"]\nsafe = [\"zone:rust\", \"zone:infra\"]\n"
+        ),
+    );
+    repo.passes();
+
+    // Custom zone-file override works.
+    repo.write(
+        "zones/custom.yaml",
+        "zones:\n  docs:\n    paths: ['^docs/']\n",
+    );
+    repo.write(
+        "dev-flow.toml",
+        &format!(
+            "{flow}[select]\nzone-file = \"zones/custom.yaml\"\n[select.zones.docs]\nneeds = [\"zone:docs\"]\n"
+        ),
+    );
+    repo.passes();
+
+    // Regex-only zone entry is unaffected even when structure.yaml is present with other zones.
+    repo.write(
+        "dev-flow.toml",
+        &format!("{flow}[select]\n[select.zones.docs]\nneeds = [\"^docs/\"]\n"),
+    );
+    repo.passes();
+}
