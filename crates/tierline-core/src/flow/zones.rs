@@ -76,13 +76,33 @@ pub struct Periodic {
 
 impl Zones {
     /// A name of the map: the same while `full_on` and the zones are the same. `mode` is not part of it, so
-    /// switching to `enforce` keeps the evidence gathered in shadow mode.
+    /// switching to `enforce` keeps the evidence gathered in shadow mode. `extra-inputs`, `requires-periodic` and
+    /// `max-age` are part of it where set, since loosening one skips what the evidence never covered.
     #[must_use]
     pub fn map_id(&self, full_on: &[String]) -> String {
         let zones: Vec<_> = self
             .zones
             .iter()
-            .map(|(name, zone)| (name, &zone.hooks, &zone.needs, &zone.safe))
+            .map(|(name, zone)| {
+                let mut entry = vec![
+                    serde_json::json!(name),
+                    serde_json::json!(zone.hooks),
+                    serde_json::json!(zone.needs),
+                    serde_json::json!(zone.safe),
+                ];
+                // only where set, so a map without these keys keeps the id its evidence was recorded under
+                if !zone.extra_inputs.is_empty()
+                    || zone.requires_periodic.is_some()
+                    || zone.max_age_s.is_some()
+                {
+                    entry.push(serde_json::json!([
+                        zone.extra_inputs,
+                        zone.requires_periodic,
+                        zone.max_age_s
+                    ]));
+                }
+                entry
+            })
             .collect();
         let text = serde_json::json!([full_on, zones]).to_string();
         // FNV-1a, 64 bit: tells maps apart, it is no signature
