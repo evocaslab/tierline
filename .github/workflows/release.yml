@@ -263,6 +263,8 @@ jobs:
       bin: tierline
       package: evocaslab-tierline
       binstall-check: true
+      # This repo is public: never the RUNNER repository variable, which may name a self-hosted runner.
+      runs-on: ubuntu-latest
 
   github-release:
     needs: [attest, publish-pypi]
