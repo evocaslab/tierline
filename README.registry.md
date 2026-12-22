@@ -25,7 +25,7 @@ budgets and the gate wiring.
 
 Status: alpha. Before 1.0 a minor release can break the command line or the config format
 ([versioning](https://github.com/evocaslab/tierline/blob/v0.6.0/docs/RELEASING.md#which-number-to-bump)). Why it works this way: [decision records](https://github.com/evocaslab/tierline/blob/v0.6.0/docs/decisions).
-[Contributing](https://github.com/evocaslab/.github/blob/main/CONTRIBUTING.md) ·
+[Contributing](https://github.com/evocaslab/tierline/blob/v0.6.0/CONTRIBUTING.md) ·
 [Security policy](https://github.com/evocaslab/tierline/security/policy).
 
 ## In plain words
@@ -284,4 +284,6 @@ Tools and network, generated from [needs.yaml](https://github.com/evocaslab/tier
 
 ## License
 
-MIT or Apache-2.0, at your option: [LICENSE](https://github.com/evocaslab/tierline/blob/v0.6.0/LICENSE).
+Code, schemas and templates: MIT or Apache-2.0, at your option: [LICENSE](https://github.com/evocaslab/tierline/blob/v0.6.0/LICENSE). Documentation: CC BY 4.0. The name
+and logo are not licensed: [TRADEMARKS.md](https://github.com/evocaslab/tierline/blob/v0.6.0/TRADEMARKS.md). Third-party files keep their own licence
+([REUSE.toml](https://github.com/evocaslab/tierline/blob/v0.6.0/REUSE.toml)).
