@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use regex::Regex;
 
 use super::{Change, Hook, PeriodicState, Request, Verdict, pattern};
-use crate::flow::{Zone, Zones};
+use crate::flow::{Zone, ZoneFile, Zones, zone_ref};
 use crate::record::{CLOCK_SKEW, HookResult, Record};
 use crate::time::timestamp;
 
@@ -97,9 +97,77 @@ pub(super) fn extra_input_match(zones: &Zones, id: &str, changes: &[Change]) -> 
     unknown.map(Verdict::Unknown)
 }
 
+/// Pre-compiled zone definitions in file order. `None` when the zone file is missing, unreadable, or has an
+/// untrusted regex.
+type CompiledZones<'a> = Vec<(&'a str, Vec<Regex>)>;
+
+fn compile_zone_file(zone_file: Option<&ZoneFile>) -> Option<CompiledZones<'_>> {
+    let zf = zone_file?;
+    let mut compiled = Vec::with_capacity(zf.zones.len());
+    for zone in &zf.zones {
+        let mut regexes = Vec::with_capacity(zone.paths.len());
+        for source in &zone.paths {
+            regexes.push(pattern(source).ok()?);
+        }
+        compiled.push((zone.name.as_str(), regexes));
+    }
+    Some(compiled)
+}
+
+fn winner<'a>(compiled: &[(&'a str, Vec<Regex>)], path: &str) -> Option<&'a str> {
+    compiled
+        .iter()
+        .find(|(_, regexes)| regexes.iter().any(|re| re.is_match(path)))
+        .map(|(name, _)| *name)
+}
+
+fn has_zone(compiled: &[(&str, Vec<Regex>)], name: &str) -> bool {
+    compiled.iter().any(|(known, _)| *known == name)
+}
+
+/// Whether `source` matches `path` for the purpose of marking a path "known".
+/// Unresolvable `zone:<name>` references and untrusted regexes never make a path known.
+fn entry_matches_known(source: &str, compiled: Option<&CompiledZones<'_>>, path: &str) -> bool {
+    if let Some(name) = zone_ref(source) {
+        return compiled
+            .is_some_and(|zones| has_zone(zones, name) && winner(zones, path) == Some(name));
+    }
+    pattern(source).is_ok_and(|regex| regex.is_match(path))
+}
+
+/// Whether `source` matches `path` for the purpose of a zone's `needs`.
+/// Unresolvable `zone:<name>` references and untrusted regexes count as matching (failing open).
+fn entry_matches_need(source: &str, compiled: Option<&CompiledZones<'_>>, path: &str) -> bool {
+    if let Some(name) = zone_ref(source) {
+        return compiled
+            .is_none_or(|zones| !has_zone(zones, name) || winner(zones, path) == Some(name));
+    }
+    match pattern(source) {
+        Ok(regex) => regex.is_match(path),
+        Err(_) => true,
+    }
+}
+
+/// Whether any `zone:<name>` reference in `own` cannot be resolved against `compiled`.
+fn has_unresolved_ref(own: &[&Zone], compiled: Option<&CompiledZones<'_>>) -> bool {
+    own.iter()
+        .flat_map(|zone| zone.needs.iter().chain(&zone.safe))
+        .any(|source| {
+            let Some(name) = zone_ref(source) else {
+                return false;
+            };
+            compiled.is_none_or(|zones| !has_zone(zones, name))
+        })
+}
+
 /// Whether the zones say the hook `id`, which has a zone, need not see this one change.
-pub(super) fn unconcerned(zones: &Zones, id: &str, change: &Change) -> bool {
-    let trusted = |source: &String| pattern(source).ok();
+pub(super) fn unconcerned(
+    zones: &Zones,
+    zone_file: Option<&ZoneFile>,
+    id: &str,
+    change: &Change,
+) -> bool {
+    let compiled = compile_zone_file(zone_file);
     let own: Vec<&Zone> = zones
         .zones
         .iter()
@@ -107,18 +175,18 @@ pub(super) fn unconcerned(zones: &Zones, id: &str, change: &Change) -> bool {
         .map(|(_, zone)| zone)
         .collect();
     !own.is_empty()
+        && !has_unresolved_ref(&own, compiled.as_ref())
         && !change.symlink
         && !change.submodule
         && zones
             .zones
             .values()
             .flat_map(|zone| zone.needs.iter().chain(&zone.safe))
-            .filter_map(trusted)
-            .any(|one| one.is_match(&change.path))
+            .any(|source| entry_matches_known(source, compiled.as_ref(), &change.path))
         && own
             .iter()
             .flat_map(|zone| &zone.needs)
-            .all(|source| trusted(source).is_some_and(|one| !one.is_match(&change.path)))
+            .all(|source| !entry_matches_need(source, compiled.as_ref(), &change.path))
 }
 
 /// Whether the zone is about the hook `id`.
@@ -154,11 +222,7 @@ pub(super) fn cleared(
     if request.changes.is_empty() {
         return (Vec::new(), Vec::new());
     }
-    let known: Vec<Regex> = zones
-        .values()
-        .flat_map(|zone| zone.needs.iter().chain(&zone.safe))
-        .filter_map(|source| pattern(source).ok())
-        .collect();
+    let compiled = compile_zone_file(request.zone_file);
     let mut enforced: Vec<String> = Vec::new();
     let mut would_skip: Vec<String> = Vec::new();
     for (hook, ..) in scoped {
@@ -175,6 +239,7 @@ pub(super) fn cleared(
             || forced.contains(&hook.id)
             || enforced.contains(&hook.id)
             || would_skip.contains(&hook.id)
+            || has_unresolved_ref(&own, compiled.as_ref())
         {
             continue;
         }
@@ -184,19 +249,17 @@ pub(super) fn cleared(
         {
             continue;
         }
-        // a pattern that cannot be trusted counts as one that matches
-        let needs: Vec<Option<Regex>> = own
-            .iter()
-            .flat_map(|zone| &zone.needs)
-            .map(|source| pattern(source).ok())
-            .collect();
         let clear = request.changes.iter().all(|change| {
             !change.symlink
                 && !change.submodule
-                && known.iter().any(|one| one.is_match(&change.path))
-                && needs
+                && zones
+                    .values()
+                    .flat_map(|zone| zone.needs.iter().chain(&zone.safe))
+                    .any(|source| entry_matches_known(source, compiled.as_ref(), &change.path))
+                && own
                     .iter()
-                    .all(|one| one.as_ref().is_some_and(|one| !one.is_match(&change.path)))
+                    .flat_map(|zone| &zone.needs)
+                    .all(|source| !entry_matches_need(source, compiled.as_ref(), &change.path))
         });
         if clear {
             if own.iter().all(|zone| request.zones.zone_enforced(zone)) {

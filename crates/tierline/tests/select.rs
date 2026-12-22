@@ -399,3 +399,38 @@ fn per_zone_mode_and_extra_inputs_work_end_to_end() {
     assert_eq!(answer["zone_modes"]["docs"], "enforce");
     assert_eq!(answer["zone_modes"]["py"], "shadow");
 }
+
+#[test]
+fn zone_refs_resolve_from_structure_yaml_and_fail_open_when_missing() {
+    let repo = repo();
+    repo.git(&["switch", "-q", "main"]);
+    repo.write(
+        "dev-flow.toml",
+        "kind = \"tool\"\n[select]\nmode = \"enforce\"\n\
+         [select.zones.docs]\nneeds = [\"zone:docs\"]\nsafe = [\"zone:src\"]\n",
+    );
+    repo.write(
+        "structure.yaml",
+        "zones:\n  src:\n    owner: team\n    paths: ['^src/', '^docs/generated/']\n  docs:\n    paths: ['^docs/']\n",
+    );
+    repo.commit("zone-file", "2030-01-01T01:00:00Z");
+    repo.git(&["switch", "-q", "-C", "work"]);
+    repo.write("docs/generated/api.md", "api\n");
+    commit(&repo);
+
+    // The hook's `files` filter takes the path, but the first matching zone is `src`, which is safe: skipped.
+    let answer = select(&repo, &[]);
+    assert_eq!(answer["mode"], "selective");
+    assert!(
+        ids(&answer, "skipped").iter().any(|id| id == "docs"),
+        "{answer}"
+    );
+
+    // Without the zone file the reference cannot be resolved: the hook runs.
+    std::fs::remove_file(repo.root().join("structure.yaml")).unwrap();
+    let answer = select(&repo, &[]);
+    assert!(
+        ids(&answer, "selected").iter().any(|id| id == "docs"),
+        "{answer}"
+    );
+}

@@ -3,11 +3,25 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use toml::{Table, Value};
+use yaml_rust2::Yaml;
 
 use super::{FlowError, invalid, seconds, table, text};
 use crate::select::pattern;
+use crate::yaml;
 
-const SELECT_KEYS: [&str; 5] = ["full-on", "unmapped", "mode", "zones", "narrow"];
+/// Default path of the zone file, relative to the repo root.
+pub const DEFAULT_ZONE_FILE: &str = "structure.yaml";
+/// Prefix marking a reference to a zone defined in the zone file.
+pub const ZONE_PREFIX: &str = "zone:";
+
+const SELECT_KEYS: [&str; 6] = [
+    "full-on",
+    "unmapped",
+    "mode",
+    "zone-file",
+    "zones",
+    "narrow",
+];
 const NARROW_KEYS: [&str; 2] = ["cargo", "mode"];
 const ZONE_KEYS: [&str; 7] = [
     "hooks",
@@ -31,11 +45,104 @@ pub enum ZoneMode {
     Enforce,
 }
 
+/// If `entry` is a `zone:<name>` reference, return `Some(name)`.
+#[must_use]
+pub fn zone_ref(entry: &str) -> Option<&str> {
+    entry.strip_prefix(ZONE_PREFIX)
+}
+
+/// One zone definition from the zone file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ZoneDef {
+    /// The zone name.
+    pub name: String,
+    /// Regular expressions from `paths`.
+    pub paths: Vec<String>,
+}
+
+/// A parsed zone file (`structure.yaml` by default).
+///
+/// Entries are kept in file order: the first zone whose pattern matches a path wins.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ZoneFile {
+    /// Zones in file order.
+    pub zones: Vec<ZoneDef>,
+}
+
+impl ZoneFile {
+    /// Parse YAML text with a top-level `zones:` mapping of name to `{ paths: [regex, ...] }`.
+    /// Other keys inside a zone entry (`owner`, `test`, `generated`, `description`, etc.) are ignored.
+    pub fn parse(content: &str) -> Result<Self, String> {
+        let data = yaml::parse(content).ok_or_else(|| "cannot be parsed as YAML".to_owned())?;
+        let Some(zones_map) = yaml::get(&data, "zones").and_then(Yaml::as_hash) else {
+            return Err("missing top-level `zones` mapping".to_owned());
+        };
+        let mut zones = Vec::with_capacity(zones_map.len());
+        for (key, value) in zones_map {
+            let Some(name) = key.as_str().filter(|name| !name.trim().is_empty()) else {
+                return Err("zone name must be a non-empty string".to_owned());
+            };
+            if value.as_hash().is_none() {
+                return Err(format!("zone `{name}` must be a mapping"));
+            }
+            let Some(paths_list) = yaml::get(value, "paths").and_then(Yaml::as_vec) else {
+                return Err(format!(
+                    "zone `{name}`: `paths` must be a list of regex strings"
+                ));
+            };
+            let mut paths = Vec::with_capacity(paths_list.len());
+            for item in paths_list {
+                let Some(source) = item.as_str() else {
+                    return Err(format!(
+                        "zone `{name}`: each entry in `paths` must be a string"
+                    ));
+                };
+                if pattern(source).is_err() {
+                    return Err(format!("zone `{name}`: invalid regex `{source}`"));
+                }
+                paths.push(source.to_owned());
+            }
+            zones.push(ZoneDef {
+                name: name.to_owned(),
+                paths,
+            });
+        }
+        Ok(Self { zones })
+    }
+
+    /// Look up a zone definition by name.
+    #[must_use]
+    pub fn get(&self, name: &str) -> Option<&ZoneDef> {
+        self.zones.iter().find(|zone| zone.name == name)
+    }
+
+    /// The name of the first zone whose pattern matches `path`.
+    #[must_use]
+    pub fn winner(&self, path: &str) -> Option<&str> {
+        for zone in &self.zones {
+            for source in &zone.paths {
+                if let Ok(regex) = pattern(source)
+                    && regex.is_match(path)
+                {
+                    return Some(zone.name.as_str());
+                }
+            }
+        }
+        None
+    }
+}
+
 /// The zones of `[select]`: which paths a zoned hook looks at.
 #[derive(Debug, Clone, Default, PartialEq)]
+#[expect(
+    clippy::struct_field_names,
+    reason = "`zones` is a public field that mirrors `[select.zones]`; renaming it breaks the library API"
+)]
 pub struct Zones {
     /// `mode = "enforce"`: a zoned hook really is skipped; the default only reports it.
     pub enforce: bool,
+    /// Optional path to the zone file (relative to the repo root); defaults to [`DEFAULT_ZONE_FILE`].
+    pub source: Option<String>,
     /// The `[select.zones.<name>]` tables.
     pub zones: BTreeMap<String, Zone>,
 }
@@ -45,9 +152,9 @@ pub struct Zones {
 pub struct Zone {
     /// The hook ids; empty means the zone name is the hook id.
     pub hooks: Vec<String>,
-    /// Patterns of the paths the hooks need to see.
+    /// Patterns or `zone:<name>` references of the paths the hooks need to see.
     pub needs: Vec<String>,
-    /// Patterns of paths known to be of no concern to any check of this zone.
+    /// Patterns or `zone:<name>` references of paths known to be of no concern to any check of this zone.
     pub safe: Vec<String>,
     /// Per-zone mode override; `None` inherits `[select] mode`.
     pub mode: Option<ZoneMode>,
@@ -57,6 +164,17 @@ pub struct Zone {
     pub max_age_s: Option<f64>,
     /// Additional patterns that force this zone's hooks to run even when their own `files:` filter does not match.
     pub extra_inputs: Vec<String>,
+}
+
+impl Zone {
+    /// Whether this zone's `needs` or `safe` contains a `zone:<name>` reference.
+    #[must_use]
+    pub fn has_zone_refs(&self) -> bool {
+        self.needs
+            .iter()
+            .chain(&self.safe)
+            .any(|entry| zone_ref(entry).is_some())
+    }
 }
 
 /// One `[periodic.<name>]`: a tier that runs on a clock rather than on each change.
@@ -75,11 +193,30 @@ pub struct Periodic {
 }
 
 impl Zones {
+    /// The path of the zone file relative to the repo root.
+    #[must_use]
+    pub fn zone_file_path(&self) -> &str {
+        self.source.as_deref().unwrap_or(DEFAULT_ZONE_FILE)
+    }
+
+    /// Whether any zone's `needs` or `safe` contains a `zone:<name>` reference.
+    #[must_use]
+    pub fn has_zone_refs(&self) -> bool {
+        self.zones.values().any(Zone::has_zone_refs)
+    }
+
     /// A name of the map: the same while `full_on` and the zones are the same. `mode` is not part of it, so
     /// switching to `enforce` keeps the evidence gathered in shadow mode. `extra-inputs`, `requires-periodic` and
     /// `max-age` are part of it where set, since loosening one skips what the evidence never covered.
     #[must_use]
     pub fn map_id(&self, full_on: &[String]) -> String {
+        self.map_id_with_zones(full_on, None)
+    }
+
+    /// Like [`Self::map_id`], also incorporating the resolved zone patterns from `zone_file` when any zone uses a
+    /// `zone:<name>` reference so editing the zone file invalidates shadow evidence.
+    #[must_use]
+    pub fn map_id_with_zones(&self, full_on: &[String], zone_file: Option<&ZoneFile>) -> String {
         let zones: Vec<_> = self
             .zones
             .iter()
@@ -104,7 +241,17 @@ impl Zones {
                 entry
             })
             .collect();
-        let text = serde_json::json!([full_on, zones]).to_string();
+        let text = if self.has_zone_refs() {
+            let resolved: Option<Vec<_>> = zone_file.map(|zf| {
+                zf.zones
+                    .iter()
+                    .map(|zone| serde_json::json!([zone.name, zone.paths]))
+                    .collect()
+            });
+            serde_json::json!([full_on, zones, resolved]).to_string()
+        } else {
+            serde_json::json!([full_on, zones]).to_string()
+        };
         // FNV-1a, 64 bit: tells maps apart, it is no signature
         let hash = text.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
             (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
@@ -218,6 +365,13 @@ pub(super) fn select(value: &Value) -> Result<Select, FlowError> {
     let full_on = patterns(row, "full-on", "select")?;
     choice(row, "unmapped", "select", &["run"])?;
     let mode = choice(row, "mode", "select", &["shadow", "enforce"])?;
+    let zone_file = match row.get("zone-file") {
+        None => None,
+        Some(value) => {
+            text(value, "select.zone-file")?;
+            value.as_str().map(str::to_owned)
+        }
+    };
     let mut zones = BTreeMap::new();
     if let Some(value) = row.get("zones") {
         for (name, raw) in named(value, "select.zones")? {
@@ -236,12 +390,21 @@ pub(super) fn select(value: &Value) -> Result<Select, FlowError> {
             )
         }
     };
-    Ok((full_on, Zones { enforce, zones }, narrow, narrow_enforce))
+    Ok((
+        full_on,
+        Zones {
+            enforce,
+            source: zone_file,
+            zones,
+        },
+        narrow,
+        narrow_enforce,
+    ))
 }
 
 fn zone(value: &Value, name: &str) -> Result<Zone, FlowError> {
     let row = table(value, name, &ZONE_KEYS)?;
-    let needs = patterns(row, "needs", name)?;
+    let needs = zone_entries(row, "needs", name)?;
     if needs.is_empty() {
         return invalid(format!("{name}.needs must name at least one pattern"));
     }
@@ -269,7 +432,7 @@ fn zone(value: &Value, name: &str) -> Result<Zone, FlowError> {
     Ok(Zone {
         hooks: strings(row.get("hooks"), &format!("{name}.hooks"))?,
         needs,
-        safe: patterns(row, "safe", name)?,
+        safe: zone_entries(row, "safe", name)?,
         mode,
         requires_periodic,
         max_age_s,
@@ -335,6 +498,25 @@ fn strings(value: Option<&Value>, name: &str) -> Result<Vec<String>, FlowError> 
             Ok(row.as_str().unwrap_or_default().to_owned())
         })
         .collect()
+}
+
+/// A list of regexes or `zone:<name>` references for `needs`/`safe`.
+fn zone_entries(row: &Table, key: &str, table: &str) -> Result<Vec<String>, FlowError> {
+    let name = format!("{table}.{key}");
+    if row.get(key).is_some_and(|value| !value.is_array()) {
+        return invalid(format!("{name} must be a list of patterns"));
+    }
+    let found = strings(row.get(key), &name)?;
+    for (index, source) in (1_usize..).zip(&found) {
+        if let Some(zname) = zone_ref(source) {
+            if zname.trim().is_empty() {
+                return invalid(format!("{name} {index}: zone reference must name a zone"));
+            }
+        } else if pattern(source).is_err() {
+            return invalid(format!("{name} {index} is not a valid regex: {source}"));
+        }
+    }
+    Ok(found)
 }
 
 /// A list of regexes; one this engine cannot be trusted with is refused.
@@ -487,5 +669,51 @@ mod tests {
                 "select.zones.web.extra-inputs 1 is not a valid regex: (".to_owned()
             ))
         );
+    }
+
+    #[test]
+    fn zone_file_option_and_zone_refs_are_parsed_and_validated() {
+        use super::{DEFAULT_ZONE_FILE, ZoneFile};
+
+        let plain = parse("kind = \"tool\"\n[select.zones.docs]\nneeds = [\"^docs/\"]\n").unwrap();
+        assert_eq!(plain.zones.source, None);
+        assert_eq!(plain.zones.zone_file_path(), DEFAULT_ZONE_FILE);
+        assert!(!plain.zones.has_zone_refs());
+
+        let with_refs = parse(
+            "kind = \"tool\"\n[select]\nzone-file = \"zones.yaml\"\n\
+             [select.zones.docs]\nneeds = [\"zone:docs\", \"^extra/\"]\nsafe = [\"zone:rust\"]\n",
+        )
+        .unwrap();
+        assert_eq!(with_refs.zones.source.as_deref(), Some("zones.yaml"));
+        assert_eq!(with_refs.zones.zone_file_path(), "zones.yaml");
+        assert!(with_refs.zones.has_zone_refs());
+
+        assert_eq!(
+            parse("kind = \"tool\"\n[select]\nzone-file = \" \"\n"),
+            Err(FlowError::Invalid(
+                "select.zone-file must be a non-empty string".to_owned()
+            ))
+        );
+        assert_eq!(
+            parse("kind = \"tool\"\n[select.zones.docs]\nneeds = [\"zone:\"]\n"),
+            Err(FlowError::Invalid(
+                "select.zones.docs.needs 1: zone reference must name a zone".to_owned()
+            ))
+        );
+
+        let zf = ZoneFile::parse(
+            "zones:\n  special:\n    owner: team\n    paths: ['^src/special/']\n  rust:\n    description: rust code\n    test: cargo\n    generated: false\n    paths: ['^src/', '\\.rs$']\n  docs:\n    paths: ['^docs/']\n",
+        )
+        .unwrap();
+        assert_eq!(zf.winner("src/special/a.rs"), Some("special"));
+        assert_eq!(zf.winner("src/lib.rs"), Some("rust"));
+        assert_eq!(zf.winner("docs/a.md"), Some("docs"));
+        assert_eq!(zf.winner("README.md"), None);
+
+        ZoneFile::parse("other: 1").unwrap_err();
+        ZoneFile::parse("zones: []").unwrap_err();
+        ZoneFile::parse("zones:\n  a: {}\n").unwrap_err();
+        ZoneFile::parse("zones:\n  a:\n    paths: ['(']\n").unwrap_err();
     }
 }

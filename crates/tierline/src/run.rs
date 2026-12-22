@@ -973,11 +973,12 @@ pub(crate) fn run(args: &RunArgs) -> Result<ExitCode, Failure> {
         || vec![plan.steps.as_slice()],
         |shards| shards.iter().map(|lane| lane.steps.as_slice()).collect(),
     );
-    let shadow = select::shadow_map(&file, &chosen.selection).map(|map| Shadow {
-        map,
-        would_skip: chosen.selection.would_skip.clone(),
-        zone_modes: chosen.selection.zone_modes.clone(),
-    });
+    let shadow =
+        select::shadow_map(&file, &chosen.selection, chosen.zone_file.as_ref()).map(|map| Shadow {
+            map,
+            would_skip: chosen.selection.would_skip.clone(),
+            zone_modes: chosen.selection.zone_modes.clone(),
+        });
     let cache = HookCache::open(&disk, args, &files);
     let mut ran = execute_all(&disk, args, &order, file.locks, cache.as_ref())?;
     if let Some(cache) = &cache {

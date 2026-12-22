@@ -48,6 +48,7 @@ fn select_with(manifests: &[Manifest], changes: &[Change], narrow_enforce: bool)
         full: None,
         full_on: &[],
         zones: &Zones::default(),
+        zone_file: None,
         periodic: &BTreeMap::new(),
         narrow: &["cargo-test".to_owned()],
         narrow_enforce,
@@ -66,6 +67,7 @@ fn run(manifests: &[Manifest], changes: &[Change], zones: &Zones) -> Vec<Narrowe
         full: None,
         full_on: &[],
         zones,
+        zone_file: None,
         periodic: &BTreeMap::new(),
         narrow: &["cargo-test".to_owned()],
         narrow_enforce: false,
@@ -169,6 +171,7 @@ fn a_path_a_zone_of_the_hook_calls_safe_does_not_widen() {
     };
     let zones = Zones {
         enforce: false,
+        source: None,
         zones: [("cargo-test".to_owned(), zone)].into(),
     };
     let changes = [
