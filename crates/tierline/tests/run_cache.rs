@@ -20,6 +20,7 @@ for id; do :; done
 echo "$id" >>"$CALLS"
 case $id in
 red*) echo "boom $id"; exit 1 ;;
+writes*) echo more >>ok/a.txt ;;
 esac
 "#;
 
@@ -172,4 +173,16 @@ fn an_unwritable_cache_folder_is_no_cache() {
         assert_eq!(repo.run().status.code(), Some(0));
         assert_eq!(repo.calls(), ["ok"]);
     }
+}
+
+#[test]
+fn nothing_is_remembered_when_the_checkout_changed_during_the_run() {
+    let repo = Repo::new(&["ok", "writes"]);
+    repo.repo.write("writes/a.txt", "x\n");
+    repo.run();
+    repo.calls();
+    repo.repo.write("ok/a.txt", "one\n");
+    let done = repo.run();
+    assert!(repo.calls().contains(&"ok".to_owned()), "{}", stdout(&done));
+    assert!(!stdout(&done).contains("cached"));
 }

@@ -5,8 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::num::{NonZeroU32, NonZeroUsize};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
 use clap::Args;
@@ -185,12 +185,15 @@ const HASH_CHUNK: usize = 400;
 
 /// The opt-in result cache of hooks (`TIERLINE_HOOK_CACHE=1`): a pass is remembered as an empty marker file, named by
 /// a key of the hook call and of the whole content of the checkout (the hook config and every tracked or untracked
-/// file), so any edit is a miss. A failure is never remembered. Nothing here may fail a run: a cache that cannot be
-/// opened or written is no cache.
+/// file), so any edit is a miss. A failure is never remembered, and no pass of a run during which the checkout changed
+/// (the key would name content the hook did not see). Nothing here may fail a run: a cache that cannot be opened or
+/// written is no cache.
 struct HookCache {
     dir: PathBuf,
     /// The content id of the checkout and the hook config.
     base: String,
+    /// The keys that passed, saved at the end of the run.
+    passed: Mutex<Vec<String>>,
 }
 
 impl HookCache {
@@ -202,6 +205,16 @@ impl HookCache {
         let dir = Self::folder()?;
         std::fs::create_dir_all(&dir).ok()?;
         Self::prune(&dir);
+        let base = Self::content(disk, &dir, files)?;
+        Some(Self {
+            dir,
+            base,
+            passed: Mutex::default(),
+        })
+    }
+
+    /// The content id of the hook config and of every listed file.
+    fn content(disk: &Disk, dir: &Path, files: &Files) -> Option<String> {
         let mut text = files.config.clone().unwrap_or_default();
         let mut names: Vec<&str> = files.all.iter().map(String::as_str).collect();
         names.sort_unstable();
@@ -218,8 +231,7 @@ impl HookCache {
                 text.extend(["\0", name, "\0", id]);
             }
         }
-        let base = Self::hash(disk, &dir, &text)?;
-        Some(Self { dir, base })
+        Self::hash(disk, dir, &text)
     }
 
     /// `TIERLINE_HOOK_CACHE_DIR`, else `$XDG_STATE_HOME/tierline/hook-cache`, else under `$HOME/.local/state`.
@@ -285,14 +297,29 @@ impl HookCache {
     }
 
     fn store(&self, key: &str) {
-        let _lost = std::fs::File::create(self.dir.join(key)).is_err();
+        let mut passed = self.passed.lock().unwrap_or_else(PoisonError::into_inner);
+        passed.push(key.to_owned());
+    }
+
+    /// Save the passes, when the checkout is still what their keys name.
+    fn commit(&self, disk: &Disk) {
+        let now = select::files_of(disk)
+            .ok()
+            .and_then(|files| Self::content(disk, &self.dir, &files));
+        if now.as_deref() != Some(self.base.as_str()) {
+            return;
+        }
+        let passed = self.passed.lock().unwrap_or_else(PoisonError::into_inner);
+        for key in passed.iter() {
+            let _lost = std::fs::File::create(self.dir.join(key)).is_err();
+        }
     }
 }
 
 /// What every shard of a run shares.
 struct Gate<'a> {
     /// The hook result cache, when it is on.
-    cache: Option<HookCache>,
+    cache: Option<&'a HookCache>,
     args: &'a RunArgs,
     disk: &'a Disk,
     interrupts: &'a Interrupts,
@@ -591,7 +618,7 @@ fn execute_all(
     args: &RunArgs,
     shards: &[&[Step]],
     locks: BTreeMap<String, Vec<String>>,
-    cache: Option<HookCache>,
+    cache: Option<&HookCache>,
 ) -> Result<Ran, Failure> {
     let (limit, load_fair) = limit_for(&args.tier, &args.dir)?;
     let interrupts = Interrupts::watch()?;
@@ -952,7 +979,10 @@ pub(crate) fn run(args: &RunArgs) -> Result<ExitCode, Failure> {
         zone_modes: chosen.selection.zone_modes.clone(),
     });
     let cache = HookCache::open(&disk, args, &files);
-    let mut ran = execute_all(&disk, args, &order, file.locks, cache)?;
+    let mut ran = execute_all(&disk, args, &order, file.locks, cache.as_ref())?;
+    if let Some(cache) = &cache {
+        cache.commit(&disk);
+    }
     ran.fixed.extend(pre_fixed);
     // a run that waits for its turn is not slow
     let run_s = (started.elapsed().as_secs_f64() - ran.waited_s).max(0.0);
