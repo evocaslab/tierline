@@ -24,7 +24,7 @@ budgets and the gate wiring.
 
 Status: alpha. Before 1.0 a minor release can break the command line or the config format
 ([versioning](docs/RELEASING.md#which-number-to-bump)). Why it works this way: [decision records](docs/decisions/).
-[Contributing](https://github.com/evocaslab/.github/blob/main/CONTRIBUTING.md) ·
+[Contributing](CONTRIBUTING.md) ·
 [Security policy](https://github.com/evocaslab/tierline/security/policy).
 
 ## In plain words
@@ -283,4 +283,6 @@ Tools and network, generated from [needs.yaml](needs.yaml).
 
 ## License
 
-MIT or Apache-2.0, at your option: [LICENSE](LICENSE).
+Code, schemas and templates: MIT or Apache-2.0, at your option: [LICENSE](LICENSE). Documentation: CC BY 4.0. The name
+and logo are not licensed: [TRADEMARKS.md](TRADEMARKS.md). Third-party files keep their own licence
+([REUSE.toml](REUSE.toml)).
