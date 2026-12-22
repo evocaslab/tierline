@@ -38,6 +38,20 @@ static PACKAGE: Pattern = Pattern::new(|| {
     )
 });
 
+/// A cache or artifact retention option: it tunes a run, not the flow.
+static OPTION: Pattern = Pattern::new(|| {
+    compile(
+        r"^[ \t]*(?:enable-cache:[ \t]*(?:true|false)|cache-dependency-glob:.*|retention-days:[ \t]*\d+)[ \t]*(?:#.*)?$",
+    )
+});
+
+/// The first line of a pinned `Swatinem/rust-cache` step.
+static RUST_CACHE: Pattern = Pattern::new(|| {
+    compile(
+        r#"^[ \t]*- uses:[ \t]*["']?Swatinem/rust-cache@(?:[0-9a-f]{40}|v?\d+(?:\.\d+)*)["']?(?:[ \t]+#.*)?[ \t]*$"#,
+    )
+});
+
 /// Blank `name==version` package pins in a `run:` script.
 pub(super) fn blank_run(text: &str) -> String {
     text.split('\n')
@@ -46,24 +60,88 @@ pub(super) fn blank_run(text: &str) -> String {
         .join("\n")
 }
 
-/// A workflow without the pins of its actions and the `name==version` of its `run:` commands.
+/// A `with:` key, while it is not known whether any of its lines stays.
+struct With {
+    at: usize,
+    indent: usize,
+    dropped: bool,
+}
+
+/// Remove a `with:` whose every line was an exempt option.
+fn close(with: Option<With>, out: &mut Vec<String>) {
+    if let Some(with) = with.filter(|with| with.dropped) {
+        out.remove(with.at);
+    }
+}
+
+/// A workflow without the pins of its actions, the `name==version` of its `run:` commands, its cache and retention
+/// options and its pinned `rust-cache` steps.
 pub(super) fn workflow(text: &str) -> String {
     // The column of the `run` key while its block or continued value goes on.
     let mut run = None;
-    let mut out = Vec::new();
+    // The column of a dropped step while its lines go on, and the blank lines seen in it.
+    let mut step = None;
+    let mut blanks = Vec::new();
+    let mut with: Option<With> = None;
+    let mut out: Vec<String> = Vec::new();
     for line in text.split('\n') {
+        let blank = line.trim().is_empty();
         let indent = line.len() - line.trim_start().len();
-        let inside = run.is_some_and(|key| line.trim().is_empty() || indent > key);
+        if let Some(key) = step {
+            if blank {
+                blanks.push(line.to_owned());
+                continue;
+            }
+            if indent > key {
+                blanks.clear();
+                continue;
+            }
+            step = None;
+            keep_blanks(&mut blanks, &mut out);
+        }
+        let inside = run.is_some_and(|key| blank || indent > key);
         if !inside {
             run = RUN.captures(line).map(|found| found[1].len());
         }
-        out.push(if run.is_some() {
-            PACKAGE.replace_all(line, "${1}${2}PIN").into_owned()
-        } else {
-            USES.replace(line, "${1}@PIN${2}").into_owned()
-        });
+        if run.is_none() && RUST_CACHE.is_match(line) {
+            close(with.take(), &mut out);
+            step = Some(indent);
+            continue;
+        }
+        if let Some(open) = with.as_mut().filter(|open| !blank && indent > open.indent) {
+            if run.is_none() && OPTION.is_match(line) {
+                open.dropped = true;
+                continue;
+            }
+            with = None;
+        } else if !blank {
+            close(with.take(), &mut out);
+            if line.trim() == "with:" && !inside {
+                with = Some(With {
+                    at: out.len(),
+                    indent,
+                    dropped: false,
+                });
+            }
+        }
+        if run.is_some() {
+            out.push(PACKAGE.replace_all(line, "${1}${2}PIN").into_owned());
+        } else if !OPTION.is_match(line) {
+            out.push(USES.replace(line, "${1}@PIN${2}").into_owned());
+        }
     }
+    keep_blanks(&mut blanks, &mut out);
+    close(with, &mut out);
     out.join("\n")
+}
+
+/// The blank lines after a dropped step stay only when none stands before it.
+fn keep_blanks(blanks: &mut Vec<String>, out: &mut Vec<String>) {
+    if out.last().is_some_and(|line| line.trim().is_empty()) {
+        blanks.clear();
+    } else {
+        out.append(blanks);
+    }
 }
 
 fn dependency(line: &str) -> String {
@@ -137,6 +215,48 @@ mod tests {
             "uses: a/b@v4 # keep: needed for x",
         ] {
             assert_eq!(workflow(kept), kept);
+        }
+    }
+
+    const PLAIN: &str =
+        "steps:\n  - uses: a/setup@v1\n\n  - uses: a/upload@v1\n    with:\n      path: out\n";
+
+    #[test]
+    fn cache_and_retention_tuning_is_no_change() {
+        let cache = format!("  - uses: Swatinem/rust-cache@{SHA} # v2.8.0\n");
+        let tuned = [
+            PLAIN.replace("path: out\n", "path: out\n      retention-days: 14 # short\n"),
+            PLAIN.replace(
+                "a/setup@v1\n",
+                "a/setup@v1\n    with:\n      enable-cache: true\n      cache-dependency-glob: \"**/uv.lock\"\n",
+            ),
+            PLAIN.replace("a/setup@v1\n", &format!("a/setup@v1\n{cache}")),
+            PLAIN.replace(
+                "  - uses: a/upload",
+                &format!("{cache}    with:\n\n      shared-key: x\n\n  - uses: a/upload"),
+            ),
+            format!("{PLAIN}{cache}    with:\n      shared-key: x\n"),
+        ];
+        for text in tuned {
+            assert_eq!(workflow(&text), workflow(PLAIN), "{text}");
+        }
+    }
+
+    #[test]
+    fn other_edits_near_tuning_stay_changes() {
+        for added in [
+            "  - uses: Swatinem/rust-cache@main\n",
+            "  - run: make\n",
+            "  - run: |\n      retention-days: 1\n",
+            "    with:\n      name: x\n",
+            "    with:\n",
+            "      retention-days: ${{ inputs.days }}\n",
+        ] {
+            assert_ne!(
+                workflow(&format!("{PLAIN}{added}")),
+                workflow(PLAIN),
+                "{added}"
+            );
         }
     }
 
