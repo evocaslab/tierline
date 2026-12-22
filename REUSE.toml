@@ -1,0 +1,37 @@
+version = 1
+
+# The last matching table wins, so the narrow ones come after the catch-all.
+[[annotations]]
+path = "**"
+SPDX-FileCopyrightText = "2026 EvoCASLab"
+SPDX-License-Identifier = "MIT OR Apache-2.0"
+
+# Documentation.
+[[annotations]]
+path = ["**.md", "docs/**"]
+SPDX-FileCopyrightText = "2026 EvoCASLab"
+SPDX-License-Identifier = "CC-BY-4.0"
+
+# Code and machine-readable files under docs/, and the templates `tierline init` writes into other repositories.
+[[annotations]]
+path = ["docs/**.js", "docs/**.css", "docs/**.yaml", "docs/**.sha256", "crates/tierline/src/init/**"]
+SPDX-FileCopyrightText = "2026 EvoCASLab"
+SPDX-License-Identifier = "MIT OR Apache-2.0"
+
+# Byte copies of evocaslab/ui's src/static/ (.pre-commit-config.yaml, hook `docs-layout`): its holder and licence.
+[[annotations]]
+path = ["docs/site/code.css", "docs/site/layout.css", "docs/site/ui.css", "docs/site/ui.js"]
+SPDX-FileCopyrightText = "2026 Aleksandr Sizov"
+SPDX-License-Identifier = "MIT"
+
+# Name and logo: see TRADEMARKS.md.
+[[annotations]]
+path = ["brand/**", "docs/site/favicon.svg", "docs/site/logo.svg"]
+SPDX-FileCopyrightText = "2026 EvoCASLab"
+SPDX-License-Identifier = "LicenseRef-All-Rights-Reserved"
+
+# The Inter font keeps its own licence.
+[[annotations]]
+path = "brand/fonts/**"
+SPDX-FileCopyrightText = "2016 The Inter Project Authors (https://github.com/rsms/inter)"
+SPDX-License-Identifier = "OFL-1.1"
