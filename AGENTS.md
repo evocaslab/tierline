@@ -17,7 +17,7 @@ This file holds what binds work in this repo.
 | Branching, landing | "Git flow" below |
 | The tiers and what runs in each | [docs/dev-flow.md](docs/dev-flow.md) |
 | Layout and boundaries | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| Backlog, chores, changelog, decisions | [docs/README.md](docs/README.md) (`just docs-backlog`) |
+| Backlog, chores, changelog, decisions | [docs/README.md](docs/README.md) |
 | Delegating to subagents | [docs/agents/subagents.md](docs/agents/subagents.md) |
 | Releasing | [docs/RELEASING.md](docs/RELEASING.md) |
 
@@ -26,11 +26,10 @@ This file holds what binds work in this repo.
 1. Never edit on `main`: work in a branch inside a worktree (below). Read-only questions need no branch.
 2. Read the relevant code and tests before editing.
 3. Make the narrowest change, with tests for changed behavior.
-4. Track work in files: every request not finished in the same session, and every follow-up you leave for
-   later, becomes `docs/backlog/B-YYMMDD-<slug>.md` at once; delete the file in the commit that finishes it
-   (no `done` status). `just docs-backlog` before picking work; `just docs-backlog-check` validates.
-   Questions for the maintainer are `maintainer-question` GitHub issues, asked with `just docs-questions-ask`
-   (`scripts/docs/questions.sh`); do not stop for them (take the safe, reversible option meanwhile and say so in
+4. Track work in HQ's backlog ("Tasks live in HQ" below): every request not finished in the same session, and
+   every follow-up you leave for later, is filed there at once.
+   Questions for the maintainer are `maintainer-question` GitHub issues, asked with `just docs-questions-ask`;
+   do not stop for them (take the safe, reversible option meanwhile and say so in
    the question).
    A step only the maintainer can do (deploy, publish, login) is a `manual-action` issue
    (`just docs-actions-add`, list with `just docs-actions`), never only a line in chat.
@@ -113,9 +112,9 @@ git worktree add -b <type>/<short-name> .worktrees/<short-name> origin/main
 | `q-` | `quality` | `quality.just` | lint, types, tests, the gate |
 | `git-` | `git` | `git.just` | branch and worktree housekeeping |
 | `dev-` | `dev` | `dev.just` | `dev-run`, `dev-build`: run and build the binary and the wheel |
-| `docs-` | `docs` | `docs.just` | backlog listing and check, maintainer questions |
+| `docs-` | `docs` | `docs.just` | maintainer questions and actions, chores, docs site |
 | `setup-` | `setup` | `setup.just` | machine setup, check, upgrade, uv pins |
-| `cc-` | `claude` | `claude.just` | Claude Code sessions in tmux, Remote Control autostart |
+| `cc-` | `claude` | `claude.just` | n/a stubs: Claude Code sessions are started from HQ |
 | `release-` | `release` | `release.just` | release checks and the release tag |
 
 A new area gets a new module, prefix and group, an `import` in `justfile`, and a row here. Scripts are
