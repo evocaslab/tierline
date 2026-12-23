@@ -109,6 +109,11 @@ impl Tree {
     /// Whether a file is written by hand here, as far as its path, first lines and attributes say.
     #[must_use]
     pub fn hand_written(&self, path: &str, text: &str) -> bool {
+        !Self::foreign(path, text) && !self.marked_generated(path)
+    }
+
+    /// Whether the path or the first lines of a file say it is generated or copied.
+    pub(crate) fn foreign(path: &str, text: &str) -> bool {
         let (folders, name) = path.rsplit_once('/').unwrap_or(("", path));
         let foreign_path = folders
             .split('/')
@@ -118,7 +123,24 @@ impl Tree {
             let line = line.to_ascii_lowercase();
             FOREIGN_HEADERS.iter().any(|word| line.contains(word))
         });
-        !foreign_path && !foreign_header && !self.marked_generated(path)
+        foreign_path || foreign_header
+    }
+
+    /// The paths each commit changed, commits separated by NUL.
+    pub(crate) fn history(&self) -> Result<String, ScanError> {
+        git(
+            &self.root,
+            &[
+                "-c",
+                "core.quotepath=false",
+                "log",
+                "--no-merges",
+                "--no-renames",
+                "--name-only",
+                "--format=%x00",
+            ],
+        )
+        .ok_or_else(|| ScanError::Git(self.root.display().to_string()))
     }
 
     fn marked_generated(&self, path: &str) -> bool {

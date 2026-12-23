@@ -5,11 +5,12 @@ use std::path::Path;
 
 use serde::Deserialize;
 
-use crate::{Finding, ScanError};
+use crate::{Finding, ScanError, deps};
 
 const FILE_LINES: u64 = 1_500;
 const PACKAGE_LINES: u64 = 30_000;
 const TEST_BINARIES: u64 = 1;
+const CYCLE_MODULES: u64 = 1;
 const BASELINE: &str = "[baseline]";
 const LANGUAGES: [&str; 4] = ["rust", "python", "web", "shell"];
 
@@ -19,8 +20,18 @@ const LANGUAGES: [&str; 4] = ["rust", "python", "web", "shell"];
 pub struct Config {
     limits: Limits,
     packages: BTreeMap<String, Package>,
+    forbidden: Vec<Forbidden>,
     /// The recorded units; without the table every unit over a limit fails.
     pub baseline: Option<BTreeMap<String, u64>>,
+}
+
+/// A dependency that must not be: `from` and `to` are paths (or, for `to`, an outside crate).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Forbidden {
+    from: String,
+    to: String,
+    reason: String,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -75,6 +86,15 @@ impl Config {
                 )));
             }
         }
+        if config
+            .forbidden
+            .iter()
+            .any(|rule| rule.reason.trim().is_empty())
+        {
+            return Err(failed(
+                "forbidden: refused, a rule has no reason".to_owned(),
+            ));
+        }
         if let Some(name) = config
             .limits
             .language
@@ -111,11 +131,21 @@ impl Config {
             .unwrap_or(TEST_BINARIES)
     }
 
-    pub(crate) fn cycle_modules(&self, name: &str) -> Option<u64> {
-        self.packages
-            .get(name)
+    /// The largest cycle that is not named; 1 names every cycle.
+    pub(crate) fn cycle_modules(&self, package: Option<&str>) -> u64 {
+        package
+            .and_then(|name| self.packages.get(name))
             .and_then(|own| own.cycle_modules)
             .or(self.limits.cycle_modules)
+            .unwrap_or(CYCLE_MODULES)
+    }
+
+    /// Why `from` must not use `to`, when a rule says so.
+    pub(crate) fn forbids(&self, from: &str, to: &str) -> Option<&str> {
+        self.forbidden
+            .iter()
+            .find(|rule| deps::matches(&rule.from, from) && deps::matches(&rule.to, to))
+            .map(|rule| rule.reason.as_str())
     }
 }
 
