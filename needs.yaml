@@ -33,6 +33,8 @@ needs:
      why: Claude Code is the agent that works in this repo, check: command, fix: "https://claude.com/claude-code"}
   - {kind: tool, name: cargo, pinned_by: rust-toolchain.toml, contexts: [develop, test, release], level: required,
      why: builds and checks the Rust workspace, check: command, fix: install rustup (https://rustup.rs)}
+  - {kind: tool, name: cc, contexts: [develop, test, release], level: required,
+     why: compiles the tree-sitter grammars of splitcheck, check: command, fix: install a C compiler (gcc or clang)}
   - {kind: tool, name: cargo-nextest, contexts: [develop, test], level: required,
      why: runs the Rust tests (just q-test), check: command, fix: "cargo install --locked cargo-nextest"}
   - {kind: tool, name: cargo-deny, contexts: [develop, release], level: required,

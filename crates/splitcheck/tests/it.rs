@@ -103,11 +103,163 @@ fn rust_packages_name_lines_test_binaries_and_cycles() {
         found,
         [
             ("cycle", Some(2)),
+            ("cycle", Some(2)),
             ("package", Some(2)),
             ("test-binaries", Some(2))
         ]
     );
-    assert!(rows[0]["detail"].as_str().unwrap().contains("a -> b"));
+    assert_eq!(rows[0]["path"], "x/src/a");
+    assert_eq!(rows[0]["detail"], "-> x/src/b (x/src/a.rs)");
+}
+
+fn fails(dir: &TempDir) -> Vec<String> {
+    out(&run(dir, &[]))
+        .into_iter()
+        .filter_map(|line| {
+            let line = line.strip_prefix("FAIL ")?;
+            line.split_once(':').map(|(unit, _)| unit.to_owned())
+        })
+        .collect()
+}
+
+#[test]
+fn python_and_web_imports_and_crates_name_their_cycles() {
+    let dir = repo(&[
+        ("pkg/__init__.py", ""),
+        ("pkg/a.py", "from pkg import b\n"),
+        ("pkg/b.py", "def f():\n    from .a import x\n"),
+        // Neither a type-only import nor one in a text closes a cycle.
+        ("pkg/c.py", "import pkg.d\n"),
+        (
+            "pkg/d.py",
+            "if TYPE_CHECKING:\n    import pkg.c\n\"\"\"\nimport pkg.c\n\"\"\"\n",
+        ),
+        ("web/package.json", "{}"),
+        ("web/src/a.ts", "import { b } from \"./b.js\";\n"),
+        (
+            "web/src/b.ts",
+            "export * from '@/c';\nimport type { A } from './a';\n",
+        ),
+        (
+            "web/src/c.vue",
+            "<script>\nimport a from './a'\n</script>\n",
+        ),
+        (
+            "one/Cargo.toml",
+            "[package]\nname = \"one\"\n[dependencies]\ntwo = { workspace = true }\n",
+        ),
+        (
+            "two/Cargo.toml",
+            "[package]\nname = \"two\"\n[dev-dependencies]\nalias = { package = \"one\", path = \"../one\" }\n",
+        ),
+    ]);
+    assert_eq!(
+        fails(&dir),
+        [
+            "crate-cycle one",
+            "crate-cycle two",
+            "cycle pkg/a.py",
+            "cycle pkg/b.py",
+            "cycle web/src/a.ts",
+            "cycle web/src/b.ts",
+            "cycle web/src/c.vue",
+        ]
+    );
+}
+
+#[test]
+fn a_recorded_cycle_may_shrink_and_not_take_a_new_member() {
+    let dir = repo(&[
+        ("a.py", "import b\n"),
+        ("b.py", "import c\n"),
+        ("c.py", "import a\n"),
+        ("d.py", ""),
+    ]);
+    assert_eq!(run(&dir, &["--record"]).status.code(), Some(0));
+    write(dir.path(), "b.py", "import a\n");
+    write(dir.path(), "a.py", "import b\n");
+    assert_eq!(fails(&dir), Vec::<String>::new());
+    write(dir.path(), "a.py", "import b\nimport d\n");
+    write(dir.path(), "d.py", "import a\n");
+    assert_eq!(fails(&dir), ["cycle d.py"]);
+}
+
+#[test]
+fn a_forbidden_use_fails_when_new_or_used_by_more_files() {
+    let rule = "[[forbidden]]\nfrom = \"core\"\nto = \"api*\"\nreason = \"core knows no API\"\n";
+    let dir = repo(&[
+        ("splitcheck.toml", rule),
+        ("core/a.py", "from api import f\n"),
+        ("api.py", ""),
+        (
+            "rs/Cargo.toml",
+            "[package]\nname = \"core\"\n[dependencies]\ntokio = \"1\"\n",
+        ),
+    ]);
+    assert_eq!(fails(&dir), ["forbidden core/a.py -> api.py"]);
+    let done = run(&dir, &[]);
+    assert!(out(&done)[0].contains("core knows no API"), "{done:?}");
+    assert_eq!(run(&dir, &["--record"]).status.code(), Some(0));
+    assert_eq!(run(&dir, &[]).status.code(), Some(0));
+    write(dir.path(), "core/b.py", "import api\n");
+    assert_eq!(fails(&dir), ["forbidden core/b.py -> api.py"]);
+    write(
+        dir.path(),
+        "splitcheck.toml",
+        "[[forbidden]]\nfrom = \"rs\"\nto = \"tokio\"\nreason = \"no runtime\"\n",
+    );
+    assert_eq!(fails(&dir), ["forbidden rs -> tokio"]);
+    write(
+        dir.path(),
+        "splitcheck.toml",
+        "[[forbidden]]\nfrom = \"a\"\nto = \"b\"\nreason = \" \"\n",
+    );
+    assert_eq!(run(&dir, &[]).status.code(), Some(2));
+}
+
+#[test]
+fn co_change_reports_pairs_across_modules_and_never_fails() {
+    let dir = repo(&[]);
+    let commit = |paths: &[&str], text: &str| {
+        for path in paths {
+            write(dir.path(), path, text);
+        }
+        for args in [
+            &["add", "-A"][..],
+            &[
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                "commit",
+                "-qm",
+                "c",
+            ],
+        ] {
+            let done = Command::new("git")
+                .args(args)
+                .current_dir(dir.path())
+                .env_remove("GIT_DIR")
+                .env_remove("GIT_WORK_TREE")
+                .env_remove("GIT_INDEX_FILE")
+                .status()
+                .unwrap();
+            assert!(done.success());
+        }
+    };
+    commit(&["x/a.py", "y/b.py", "x/c.py", "tests/test_a.py"], "1");
+    commit(&["x/a.py", "y/b.py", "x/c.py", "tests/test_a.py"], "2");
+    commit(&["x/a.py"], "3");
+    let done = run(&dir, &["--co-change"]);
+    assert_eq!(done.status.code(), Some(0), "{done:?}");
+    assert_eq!(
+        out(&done),
+        [
+            "co-change 100% 2x x/c.py <-> y/b.py",
+            "co-change 67% 2x x/a.py <-> y/b.py"
+        ]
+    );
+    assert_eq!(out(&run(&dir, &["--co-change", "1"])).len(), 1);
 }
 
 #[test]
