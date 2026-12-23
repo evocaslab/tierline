@@ -207,8 +207,8 @@ The longer reference:
 ## Units to split
 
 [`crates/splitcheck`](https://github.com/evocaslab/tierline/blob/v0.6.0/crates/splitcheck/README.md) is a second program of this workspace, not released yet: it names
-large source files and packages and fails when one is new or grows. A gate runs it as one more hook; it shares no code
-with `tierline`.
+large source files and packages, dependency cycles and forbidden uses, and fails when one is new or grows. A gate runs
+it as one more hook; it shares no code with `tierline`.
 
 ## Use with AI agents
 
