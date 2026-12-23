@@ -97,17 +97,41 @@ jobs:
           } | ommascore verdict --policy strict@1
       - run: cargo test --workspace --locked
       - run: cargo deny check
-      # The docs site: the committed pages and diagrams match their sources, and axe (WCAG 2.2 AA) passes on every
-      # page in the runner's Google Chrome.
+
+  # The docs site: the committed pages and diagrams match their sources, and axe (WCAG 2.2 AA) passes on every page
+  # in the runner's Google Chrome. Its own job, like pytest, so that neither waits for the Rust tests.
+  docs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: uv run --script scripts/docs/site.py check
       - run: bash scripts/docs/site-a11y.sh
+
+  # The tests of the repo scripts, and of the prek hook (it builds the binary).
+  pytest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: rustup toolchain install
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: just
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: uv run --locked pytest
 
   # The one required check of the `main` ruleset: it needs every other job, so splitting a job never leaves the rule
   # waiting for a name that no longer runs.
   gate:
-    needs: [ruff, basedpyright, fmt, clippy, test]
+    needs: [ruff, basedpyright, fmt, clippy, test, docs, pytest]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
