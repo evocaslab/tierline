@@ -41,6 +41,11 @@ pub trait Checkout {
     fn staged(&self, _path: &str) -> bool {
         false
     }
+    /// Each file under `path` the index changes: its name, its text at HEAD and its text in the index (`None` when it
+    /// is absent there).
+    fn staged_changes(&self, _path: &str) -> Vec<(String, Option<String>, Option<String>)> {
+        Vec::new()
+    }
     /// `just --dump` of the repo's own justfile: `{}` without one, `None` when it cannot be parsed.
     fn just_dump(&self) -> Option<serde_json::Value>;
     /// The exit code of `atlas check` on [`MODEL_DIR`]; `None` without an atlas binary.

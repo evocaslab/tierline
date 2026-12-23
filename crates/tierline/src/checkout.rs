@@ -90,6 +90,39 @@ impl Disk {
     pub(crate) fn git_on(&self, index: &Path, args: &[&str]) -> (i32, String) {
         run_on(Path::new("git"), &git_args(args), &self.root, Some(index))
     }
+
+    /// The index a hook of `git commit -a` or `git commit <path>` gets in `GIT_INDEX_FILE`. It is read only when it
+    /// lies in this repository's git folder: the one of another repository says nothing here.
+    fn hook_index(&self) -> Option<PathBuf> {
+        std::env::var_os("GIT_INDEX_FILE")
+            .map(|named| self.root.join(named))
+            .filter(|index| {
+                let (code, dir) = self.git(&["rev-parse", "--absolute-git-dir"]);
+                let folder = index.parent().and_then(|p| p.canonicalize().ok());
+                code == 0
+                    && Path::new(dir.trim_end())
+                        .canonicalize()
+                        .is_ok_and(|dir| folder.is_some_and(|f| f.starts_with(dir)))
+            })
+    }
+
+    /// The files under `path` the index changes against HEAD.
+    fn staged_names(&self, path: &str) -> Vec<String> {
+        let args = git_args(&[
+            "diff",
+            "--cached",
+            "--name-only",
+            "--no-renames",
+            "--",
+            path,
+        ]);
+        let index = self.hook_index();
+        let (code, out) = run_on(Path::new("git"), &args, &self.root, index.as_deref());
+        if code != 0 {
+            return Vec::new();
+        }
+        out.lines().map(str::to_owned).collect()
+    }
 }
 
 /// `TIERLINE_ATLAS_BIN` (empty: none), else `evocaslab-atlas` on `PATH` (`atlas` is an unrelated database tool).
@@ -149,28 +182,28 @@ impl Checkout for Disk {
     }
 
     fn staged(&self, path: &str) -> bool {
-        // `git commit -a` and `git commit <path>` give their hooks another index in `GIT_INDEX_FILE`. It is read only
-        // when it lies in this repository's git folder: the one of another repository says nothing here.
-        let index = std::env::var_os("GIT_INDEX_FILE")
-            .map(|named| self.root.join(named))
-            .filter(|index| {
-                let (code, dir) = self.git(&["rev-parse", "--absolute-git-dir"]);
-                let folder = index.parent().and_then(|p| p.canonicalize().ok());
-                code == 0
-                    && Path::new(dir.trim_end())
-                        .canonicalize()
-                        .is_ok_and(|dir| folder.is_some_and(|f| f.starts_with(dir)))
-            });
-        let args = git_args(&[
-            "diff",
-            "--cached",
-            "--name-only",
-            "--no-renames",
-            "--",
-            path,
-        ]);
-        let (code, out) = run_on(Path::new("git"), &args, &self.root, index.as_deref());
-        code == 0 && !out.trim().is_empty()
+        !self.staged_names(path).is_empty()
+    }
+
+    fn staged_changes(&self, path: &str) -> Vec<(String, Option<String>, Option<String>)> {
+        let index = self.hook_index();
+        let show = |spec: String, on: Option<&Path>| -> Option<String> {
+            let (code, out) = run_on(
+                Path::new("git"),
+                &git_args(&["show", &spec]),
+                &self.root,
+                on,
+            );
+            (code == 0).then_some(out)
+        };
+        self.staged_names(path)
+            .into_iter()
+            .map(|name| {
+                let old = show(format!("HEAD:{name}"), None);
+                let new = show(format!(":{name}"), index.as_deref());
+                (name, old, new)
+            })
+            .collect()
     }
 
     fn just_dump(&self) -> Option<serde_json::Value> {
