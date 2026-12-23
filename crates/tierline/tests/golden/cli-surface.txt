@@ -331,6 +331,11 @@ Commands
       Write the smallest setup that passes check into the root of a git repository. Changes no file: when one is
       there already it writes nothing and exits 1.
   tierline ci [DIR] [--check]    Write .github/workflows/tierline.yml from dev-flow.toml; --check only compares.
+  tierline crates [DIR] [--json] [--max-src-lines N] [--max-test-binaries N] [--max-cycle-modules N]
+      Per cargo package: lines in src (limit 30000), integration-test binaries (limit 1) and cycles between
+      top-level modules (no limit unless given; 1 refuses any). Exit 1 over a limit, 2 when the files cannot be
+      listed or parsed. [crates] and [crates.limit."<package>"] (with a reason) of dev-flow.toml set the limits.
+      --json: one object per package: name, dir, src_lines, test_binaries, cycles, cycle_edges, unparsed, breaches.
   tierline check [DIR] [--json] [--warn] [--base REF] [--kind K] [--registry-kind K]
                  [--required NAME]... [--required-file FILE] [--format ommascore [--subject NAME]] [--skip RULE]...
       One line per broken rule. --skip leaves a rule out (agents, tiers, release, changelog, diagram, ci,
