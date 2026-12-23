@@ -179,9 +179,11 @@ dependencies = [
 name = "evocaslab-tierline-core"
 version = "0.6.0"
 dependencies = [
+ "proc-macro2",
  "regex",
  "serde",
  "serde_json",
+ "syn",
  "thiserror",
  "toml",
  "yaml-rust2",

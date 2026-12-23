@@ -3,6 +3,7 @@
 mod checkout;
 mod ci;
 mod commands;
+mod crates;
 mod fix;
 mod init;
 mod ledger;
@@ -37,6 +38,8 @@ struct Cli {
 enum Command {
     /// Check one repo against the development flow; exit 1 with one line per broken rule.
     Check(commands::CheckArgs),
+    /// Report each cargo package's source lines, test binaries and module cycles; exit 1 over a limit.
+    Crates(crates::CratesArgs),
     /// Write the smallest setup that passes `check` into a git repository that has none of it.
     Init(init::InitArgs),
     /// Write .github/workflows/tierline.yml from dev-flow.toml; with --check, exit 1 when it is not current.
@@ -122,6 +125,7 @@ enum Command {
 fn main() -> ExitCode {
     let done = match Cli::parse().command {
         Command::Check(args) => commands::check(&args),
+        Command::Crates(args) => crates::crates(&args),
         Command::Init(args) => init::init(&args),
         Command::Ci(args) => ci::ci(&args),
         Command::Select(args) => select::select(&args),
