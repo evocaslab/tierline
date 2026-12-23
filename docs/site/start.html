@@ -125,6 +125,7 @@ tierline<span class="w"> </span>ci<span class="w"> </span>--check<span class="w"
 tierline<span class="w"> </span>check<span class="w"> </span><span class="o">[</span>DIR<span class="o">]</span><span class="w">                   </span><span class="c1"># one line per broken rule, exit 1; --warn, --json, --skip RULE</span>
 tierline<span class="w"> </span>check<span class="w"> </span>--base<span class="w"> </span>origin/main<span class="w"> </span>--required-file<span class="w"> </span>rules.json<span class="w">   </span><span class="c1"># also judge the changelog and the required checks</span>
 tierline<span class="w"> </span>check<span class="w"> </span>--format<span class="w"> </span>ommascore<span class="w">      </span><span class="c1"># one check-result/1 record per rule, for `ommascore verdict`</span>
+tierline<span class="w"> </span>check<span class="w"> </span>--latest<span class="w"> </span><span class="m">0</span>.6.0<span class="w">          </span><span class="c1"># also fail a tierline pin that is behind this release, which you look up</span>
 tierline<span class="w"> </span><span class="k">select</span><span class="w"> </span>--base<span class="w"> </span>origin/main<span class="w">     </span><span class="c1"># the hooks the changes need, and the commands that run them (JSON)</span>
 tierline<span class="w"> </span>shard<span class="w"> </span>--times<span class="w"> </span>times.jsonl<span class="w"> </span>--budget<span class="w"> </span><span class="m">420</span><span class="w"> </span>--cores<span class="w"> </span><span class="m">16</span><span class="w">   </span><span class="c1"># split the hooks into shards by their measured time</span>
 tierline<span class="w"> </span>run<span class="w"> </span>--tier<span class="w"> </span>landing<span class="w">                            </span><span class="c1"># run the gate hook by hook, record the result</span>
@@ -184,6 +185,10 @@ tierline<span class="w"> </span>agent-help<span class="w">                    </
 <tr>
 <td><code>wiring</code></td>
 <td>the hook that runs the check exists, can fail (no <code>--warn</code>) and pins the <code>tool</code> version of <code>dev-flow.toml</code>, and a CI job runs it (no <code>SKIP</code>), or a CI job or a landing recipe calls <code>tierline run --tier landing</code></td>
+</tr>
+<tr>
+<td><code>pins-fresh</code></td>
+<td>with <code>--latest X.Y.Z</code> only: no pin of this tool (<code>tool</code>, the hook config, the workflows) is behind it; a failure says <code>behind: major</code>, <code>minor</code> or <code>patch</code></td>
 </tr>
 </tbody>
 </table></div>

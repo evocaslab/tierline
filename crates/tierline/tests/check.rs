@@ -21,6 +21,8 @@ fn the_good_repo_passes_every_rule() {
         "HEAD",
         "--required",
         "dev-flow",
+        "--latest",
+        "0.1.0",
     ]);
     let found = lines(&done.stdout);
     let rules = [
@@ -32,6 +34,7 @@ fn the_good_repo_passes_every_rule() {
         "ci",
         "no-vendored",
         "wiring",
+        "pins-fresh",
     ];
     assert_eq!(found.len(), rules.len(), "{found:#?}");
     for (line, rule) in found.iter().zip(rules) {
@@ -56,6 +59,29 @@ fn a_skipped_rule_is_not_run_and_a_wrong_name_is_refused() {
     );
     let done = repo.run(&["check", "--skip", "nope"]);
     assert_eq!(done.status.code(), Some(2), "{done:?}");
+}
+
+#[test]
+fn pins_behind_the_latest_version_fail() {
+    let repo = Fixture::good();
+    let done = repo.run(&["check", "--latest", "0.2.0"]);
+    assert_eq!(done.status.code(), Some(1), "{done:?}");
+    assert_eq!(
+        lines(&done.stdout),
+        [
+            "dev-flow pins-fresh: behind: minor: .pre-commit-config.yaml pins 0.1.0, latest is 0.2.0",
+            "dev-flow pins-fresh: behind: minor: dev-flow.toml pins 0.1.0, latest is 0.2.0",
+        ]
+    );
+    let done = repo.run(&["check", "--latest", "1.0.0", "--warn"]);
+    assert_eq!(done.status.code(), Some(0), "{done:?}");
+    let done = repo.run(&["check", "--latest", "newest"]);
+    assert_eq!(done.status.code(), Some(2), "{done:?}");
+    let done = repo.run(&["check", "--json"]);
+    assert!(
+        String::from_utf8_lossy(&done.stdout).contains(r#""rule":"pins-fresh","state":"n.a.""#),
+        "{done:?}"
+    );
 }
 
 #[test]
