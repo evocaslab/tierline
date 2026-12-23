@@ -6,6 +6,7 @@
 
 - [Try it](https://docs.evocaslab.com/tierline/): Check a repository's development flow offline: gate tiers, time budgets and wiring.
 - [Get started](https://docs.evocaslab.com/tierline/start.html): Install tierline, set up a repository and read its commands and rules.
+- [Setup and rules](https://docs.evocaslab.com/tierline/setup.html): The hook forms, the rules of check and the CI workflow tierline writes.
 - [Running the gate](https://docs.evocaslab.com/tierline/gate.html): Run only the hooks a change needs, fail-first, side by side and in shards.
 - [Records](https://docs.evocaslab.com/tierline/records.html): Tier records as git notes, what counts as proof, and a verdict over several checks.
 - [Time limits](https://docs.evocaslab.com/tierline/limits.html): Time limits on a loaded machine, waits that do not count and callers with their own limits.
