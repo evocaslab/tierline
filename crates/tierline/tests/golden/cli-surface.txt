@@ -316,9 +316,8 @@ Commands
       Write the smallest setup that passes check into the root of a git repository. Changes no file: when one is
       there already it writes nothing and exits 1.
   tierline ci [DIR] [--check]    Write .github/workflows/tierline.yml from dev-flow.toml; --check only compares.
-  tierline check [DIR] [--json] [--warn] [--base REF] [--kind K] [--registry-kind K]
+  tierline check [DIR] [--json] [--warn] [--base REF] [--kind K] [--registry-kind K] [--latest X.Y.Z]
                  [--required NAME]... [--required-file FILE] [--format ommascore [--subject NAME]] [--skip RULE]...
-                 [--latest X.Y.Z]
       One line per broken rule. --skip leaves a rule out (agents, tiers, release, changelog, diagram, ci,
       no-vendored, wiring, pins-fresh). --warn reports and exits 0. --base also asks for a changelog entry.
       --latest: the latest release, which you look up; pins-fresh fails a tierline pin that is behind it.
