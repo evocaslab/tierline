@@ -41,8 +41,6 @@ fetches and pushes the ref.
   - `check/`: one module per rule of `tierline check`; `check/repo.rs` loads what the rules share; `check/proof.rs`
     holds the conditions of `tierline proof`, `check/script.rs` what can be shown from a script or a hook.
   - `ci.rs` turns the text of `dev-flow.toml` into the text of the GitHub Actions workflow.
-  - `crates.rs` counts each cargo package's source lines and test binaries; `crates/graph.rs` reads the uses between
-    its top-level modules from the syntax tree and finds the cycles.
   - `text.rs` writes out control characters of text that came from a repository or a log.
   - `flow.rs` reads and validates `dev-flow.toml`; `budget.rs` gives the time limits and the weight of a loaded second;
     `select.rs` names the hooks a diff needs, `run.rs` turns that into one call per hook, `shard.rs` splits them by measured time and
@@ -59,6 +57,11 @@ fetches and pushes the ref.
   and the atlas binary), `limited.rs` (a timed run in a session of its own), `load.rs` (the machine's load and CPU count), `waits.rs` (the wait markers of logs and the queue tickets), `tree.rs` (the processes below a child, tool
   time limits), `output.rs`, `records.rs` (the findings as `check-result/1` records).
 - `crates/tierline/tests/`: a fixture repository that passes every rule; each test breaks one thing.
+- `crates/splitcheck/`: a program of its own (`splitcheck`, not released) that names what is big enough to split and
+  fails on a new or grown unit against the baseline of `splitcheck.toml`. `tree.rs` lists and reads the files,
+  `adapters/` has one adapter per language behind the `Language` trait (`rust.rs` adds Cargo packages, test binaries
+  and, with `graph.rs`, module cycles), `config.rs` reads the limits and writes the baseline. It depends on no
+  `tierline` crate and none depends on it.
 - `docs/site/`: the static docs site, committed. `scripts/docs/site.py` writes its pages from `docs/site-src/`, the
   README and `docs/methodology/`, and renders the Atlas diagrams; a hook fails when they are stale. `data.js` holds
   recorded runs, written and compared by `tests/docs_site.rs`; `share.js`

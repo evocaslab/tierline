@@ -5,7 +5,6 @@ Commands
       Write the smallest setup that passes check into the root of a git repository. Changes no file: when one is
       there already it writes nothing and exits 1.
   tierline ci [DIR] [--check]    Write .github/workflows/tierline.yml from dev-flow.toml; --check only compares.
-  tierline crates [DIR] [--json]    Cargo packages: src lines, test binaries, module cycles; exit 1 over a [crates] limit.
   tierline check [DIR] [--json] [--warn] [--base REF] [--kind K] [--registry-kind K]
                  [--required NAME]... [--required-file FILE] [--format ommascore [--subject NAME]] [--skip RULE]...
       One line per broken rule. --skip leaves a rule out (agents, tiers, release, changelog, diagram, ci,

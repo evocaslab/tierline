@@ -5,7 +5,6 @@ Usage: tierline <COMMAND>
 
 Commands:
   check          Check one repo against the development flow; exit 1 with one line per broken rule
-  crates         Report each cargo package's source lines, test binaries and module cycles; exit 1 over a limit
   init           Write the smallest setup that passes `check` into a git repository that has none of it
   ci             Write .github/workflows/tierline.yml from dev-flow.toml; with --check, exit 1 when it is not current
   select         Name the hooks that the changes since a base need, and the commands that run them (one JSON object)
@@ -50,21 +49,6 @@ Options:
       --format <FORMAT>                Another output: `ommascore` prints one `check-result/1` record per rule [possible values: ommascore]
       --subject <SUBJECT>              The subject of the records, instead of `origin`'s owner/name (or the folder name)
   -h, --help                           Print help
-
-$ tierline crates --help
-Report each cargo package's source lines, test binaries and module cycles; exit 1 over a limit
-
-Usage: tierline crates [OPTIONS] [DIR]
-
-Arguments:
-  [DIR]  The checkout to read [default: .]
-
-Options:
-      --max-src-lines <N>      Lines in a package's src [default: 30000]
-      --max-test-binaries <N>  Integration-test binaries of a package [default: 1]
-      --max-cycle-modules <N>  Modules that may use each other; 1 refuses any cycle [default: no limit]
-      --json                   One JSON object per package
-  -h, --help                   Print help
 
 $ tierline init --help
 Write the smallest setup that passes `check` into a git repository that has none of it
@@ -331,7 +315,6 @@ Commands
       Write the smallest setup that passes check into the root of a git repository. Changes no file: when one is
       there already it writes nothing and exits 1.
   tierline ci [DIR] [--check]    Write .github/workflows/tierline.yml from dev-flow.toml; --check only compares.
-  tierline crates [DIR] [--json]    Cargo packages: src lines, test binaries, module cycles; exit 1 over a [crates] limit.
   tierline check [DIR] [--json] [--warn] [--base REF] [--kind K] [--registry-kind K]
                  [--required NAME]... [--required-file FILE] [--format ommascore [--subject NAME]] [--skip RULE]...
       One line per broken rule. --skip leaves a rule out (agents, tiers, release, changelog, diagram, ci,

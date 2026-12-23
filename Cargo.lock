@@ -162,6 +162,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "evocaslab-splitcheck"
+version = "0.6.0"
+dependencies = [
+ "clap",
+ "proc-macro2",
+ "serde",
+ "serde_json",
+ "syn",
+ "tempfile",
+ "thiserror",
+ "toml",
+]
+
+[[package]]
 name = "evocaslab-tierline"
 version = "0.6.0"
 dependencies = [
@@ -179,11 +193,9 @@ dependencies = [
 name = "evocaslab-tierline-core"
 version = "0.6.0"
 dependencies = [
- "proc-macro2",
  "regex",
  "serde",
  "serde_json",
- "syn",
  "thiserror",
  "toml",
  "yaml-rust2",
