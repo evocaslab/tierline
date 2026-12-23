@@ -6,3 +6,9 @@ final-status-level = "slow"
 retries = 0
 # A test that passes only after a retry (an investigation run with --retries) still fails.
 flaky-result = "fail"
+
+# These tests compare wall-clock seconds of a sampled run. Beside the rest of the suite a process starts and is sampled
+# too late for that, so each one runs alone.
+[[profile.default.overrides]]
+filter = "binary_id(evocaslab-tierline::waits) & test(/^(a_wait_open_in_a_log|a_ticket_of_the_run|the_result_names)/)"
+threads-required = "num-test-threads"

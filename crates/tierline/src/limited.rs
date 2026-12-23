@@ -192,7 +192,13 @@ impl<'a> Clock<'a> {
                 }
             }
         }
-        let names = steps_of(child, &self.waits.queued()).filter(|_| !self.waits.open_in_a_log());
+        // a log is cheap to read and the process table is not: on a loaded machine a scan takes longer than SAMPLE,
+        // and samples that far apart count more of a wait as run time
+        let names = if self.waits.open_in_a_log() {
+            None
+        } else {
+            steps_of(child, &self.waits.queued())
+        };
         let waiting = names.is_none();
         if let Some(names) = names {
             for name in names {
