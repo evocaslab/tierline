@@ -41,6 +41,8 @@ fetches and pushes the ref.
   - `check/`: one module per rule of `tierline check`; `check/repo.rs` loads what the rules share; `check/proof.rs`
     holds the conditions of `tierline proof`, `check/script.rs` what can be shown from a script or a hook.
   - `ci.rs` turns the text of `dev-flow.toml` into the text of the GitHub Actions workflow.
+  - `crates.rs` counts each cargo package's source lines and test binaries; `crates/graph.rs` reads the uses between
+    its top-level modules from the syntax tree and finds the cycles.
   - `text.rs` writes out control characters of text that came from a repository or a log.
   - `flow.rs` reads and validates `dev-flow.toml`; `budget.rs` gives the time limits and the weight of a loaded second;
     `select.rs` names the hooks a diff needs, `run.rs` turns that into one call per hook, `shard.rs` splits them by measured time and
