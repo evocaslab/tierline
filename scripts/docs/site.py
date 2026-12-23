@@ -140,6 +140,14 @@ PAGES: Final = (
         lead="# Get started",
     ),
     Page(
+        "setup.html",
+        "Setup and rules",
+        "check",
+        "tierline: setup and rules",
+        "The hook forms, the rules of check and the CI workflow tierline writes.",
+        "docs/reference/setup.md",
+    ),
+    Page(
         "gate.html",
         "Running the gate",
         "terminal",
