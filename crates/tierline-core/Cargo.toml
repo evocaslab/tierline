@@ -14,11 +14,9 @@ readme = "../../README.registry.md"
 name = "tierline_core"
 
 [dependencies]
-proc-macro2.workspace = true
 regex.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-syn.workspace = true
 thiserror.workspace = true
 toml.workspace = true
 yaml-rust2.workspace = true

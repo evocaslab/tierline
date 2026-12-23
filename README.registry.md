@@ -146,7 +146,6 @@ skip = ["agents", "diagram"]
 tierline init [DIR] [--kind K]         # the smallest setup that passes check, into a repository without one
 tierline ci [DIR]                      # write .github/workflows/tierline.yml from dev-flow.toml
 tierline ci --check                    # write nothing, exit 1 when that workflow is not current
-tierline crates [DIR] [--json]         # size, test binaries and module cycles of each cargo package; exit 1 over a limit
 tierline check [DIR]                   # one line per broken rule, exit 1; --warn, --json, --skip RULE
 tierline check --base origin/main --required-file rules.json   # also judge the changelog and the required checks
 tierline check --format ommascore      # one check-result/1 record per rule, for `ommascore verdict`
@@ -196,24 +195,6 @@ weekly or monthly; `merge` is not a clock) on its schedule and by hand, then pus
 of the commands are the repository's own composite action `.github/actions/tierline-setup/action.yml` (input `tier`),
 called when the file exists. A command with `${{` or a line break is refused, and so is a second scheduled tier.
 
-`tierline crates` keeps a Rust workspace quick to rebuild. For each package with a `[package]` in its `Cargo.toml` it
-counts the lines in `src` (limit 30000), the integration-test binaries (limit 1, as each one links the whole crate graph
-again) and the groups of top-level modules that use each other (what blocks a split into crates; `--json` names the uses).
-A limit is changed with a flag or in `dev-flow.toml`, and one package's only with a reason:
-
-```toml
-[crates]
-max-cycle-modules = 1        # refuse any cycle; no limit when not set
-
-[crates.limit."big-package"]
-max-src-lines = 40000
-reason = "being split"
-```
-
-The module graph is read from the source: `crate::` and `super::` paths, `use` trees, `crate::` in macro arguments and
-names the crate root re-exports, without test code. It does not see `#[path]`, glob re-exports of the root or paths in
-strings. A release without this command refuses a `dev-flow.toml` with `[crates]`.
-
 The longer reference:
 
 - [Running the gate](https://github.com/evocaslab/tierline/blob/v0.6.0/docs/reference/gate.md): run only the hooks a change needs (`select`, zones, narrowed cargo
@@ -222,6 +203,12 @@ The longer reference:
   `check --format ommascore`.
 - [Time limits](https://github.com/evocaslab/tierline/blob/v0.6.0/docs/reference/time-limits.md): a loaded machine, waits that do not count, a caller with its own
   limits.
+
+## Units to split
+
+[`crates/splitcheck`](https://github.com/evocaslab/tierline/blob/v0.6.0/crates/splitcheck/README.md) is a second program of this workspace, not released yet: it names
+large source files and packages and fails when one is new or grows. A gate runs it as one more hook; it shares no code
+with `tierline`.
 
 ## Use with AI agents
 
