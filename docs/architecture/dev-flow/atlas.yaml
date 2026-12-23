@@ -2,7 +2,7 @@
 # workflows it describes.
 # Checked against the hooks on 2026-12-19 (docs-layout added;
 # on 2026-12-20 it also checks ui.css, ui.js and code.css; on 2026-12-23 the backlog hook went, the backlog is in
-# HQ; no tier or step changed).
+# HQ; no tier or step changed; CI's clippy job also runs cargo doc).
 format: atlas/0
 workspace: dev-flow
 title: "tierline dev flow: tiers and checks"
