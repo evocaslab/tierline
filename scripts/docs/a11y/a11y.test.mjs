@@ -6,7 +6,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { delimiter, extname, join, normalize } from "node:path";
-import { after, before, test } from "node:test";
+import { after, before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { createRequire } from "node:module";
@@ -68,29 +68,33 @@ async function violations(page) {
 
 const pages = readdirSync(SITE).filter((name) => name.endsWith(".html"));
 
-for (const screen of SCREENS) {
-  for (const colorScheme of ["light", "dark"]) {
-    test(`no violation, no sideways scroll, no error: ${screen.name}, ${colorScheme}`, async () => {
-      const context = await browser.newContext({ viewport: screen, colorScheme, reducedMotion: "reduce" });
-      const page = await context.newPage();
-      const errors = [];
-      page.on("pageerror", (error) => errors.push(error.message));
-      page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
-      for (const name of pages) {
-        await page.goto(`${origin}/${name}`, { waitUntil: "networkidle" });
-        assert.deepEqual(await violations(page), [], name);
-        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-        assert.ok(overflow <= 0, `${name} scrolls sideways by ${overflow} px at ${screen.width} px`);
-        const current = name === "404.html" ? 0 : 1;
-        assert.equal(await page.locator('nav [aria-current="page"]').count(), current, `${name}: the current page`);
-        const unnamed = await page.locator("svg.icon:not([aria-hidden=true])").count();
-        assert.equal(unnamed, 0, `${name}: an icon a screen reader would read`);
-        assert.deepEqual(errors, [], name);
-      }
-      await context.close();
-    });
+// The four walks over every page are the slow part and share nothing but the browser: each has its own context, so they
+// run at once.
+describe("every page", { concurrency: true }, () => {
+  for (const screen of SCREENS) {
+    for (const colorScheme of ["light", "dark"]) {
+      test(`no violation, no sideways scroll, no error: ${screen.name}, ${colorScheme}`, async () => {
+        const context = await browser.newContext({ viewport: screen, colorScheme, reducedMotion: "reduce" });
+        const page = await context.newPage();
+        const errors = [];
+        page.on("pageerror", (error) => errors.push(error.message));
+        page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
+        for (const name of pages) {
+          await page.goto(`${origin}/${name}`, { waitUntil: "networkidle" });
+          assert.deepEqual(await violations(page), [], name);
+          const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+          assert.ok(overflow <= 0, `${name} scrolls sideways by ${overflow} px at ${screen.width} px`);
+          const current = name === "404.html" ? 0 : 1;
+          assert.equal(await page.locator('nav [aria-current="page"]').count(), current, `${name}: the current page`);
+          const unnamed = await page.locator("svg.icon:not([aria-hidden=true])").count();
+          assert.equal(unnamed, 0, `${name}: an icon a screen reader would read`);
+          assert.deepEqual(errors, [], name);
+        }
+        await context.close();
+      });
+    }
   }
-}
+});
 
 test("a missing address, however deep, gets the 404 page with its style and working links", async () => {
   const context = await browser.newContext();
