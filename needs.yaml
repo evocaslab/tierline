@@ -27,8 +27,6 @@ needs:
      fallback: the committed diagrams stay; a changed model needs it,
      why: "renders the diagrams of the docs site (just docs-site-diagrams)", check: command,
      fix: "cargo install --locked --git https://github.com/evocaslab/atlas evocaslab-atlas"}
-  - {kind: tool, name: tmux, contexts: [develop], level: optional, fallback: run Claude Code in a plain terminal,
-     why: hosts the Claude Code sessions (just cc-1), check: command, fix: install tmux}
   - {kind: tool, name: claude, contexts: [develop], level: optional, fallback: edit by hand without agent sessions,
      why: Claude Code is the agent that works in this repo, check: command, fix: "https://claude.com/claude-code"}
   - {kind: tool, name: cargo, pinned_by: rust-toolchain.toml, contexts: [develop, test, release], level: required,

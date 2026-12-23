@@ -282,7 +282,6 @@ Tools and network, generated from [needs.yaml](needs.yaml).
 | `node` (tool) | develop, test, ci | required | the markdownlint hook and the accessibility check of the docs site run on Node |
 | `chromium` (tool) | develop, test, ci | required | the accessibility check of the docs site runs in Google Chrome or Chromium (CHROME_BIN names another) |
 | `evocaslab-atlas` (tool) | develop | optional | renders the diagrams of the docs site (just docs-site-diagrams) |
-| `tmux` (tool) | develop | optional | hosts the Claude Code sessions (just cc-1) |
 | `claude` (tool) | develop | optional | Claude Code is the agent that works in this repo |
 | `cargo` (tool) | develop, test, release | required | builds and checks the Rust workspace |
 | `cc` (tool) | develop, test, release | required | compiles the tree-sitter grammars of splitcheck |
