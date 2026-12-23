@@ -2,6 +2,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use petgraph::algo::kosaraju_scc;
+use petgraph::graphmap::DiGraphMap;
+
 use crate::{Config, Finding};
 
 /// One use of `to` by `from`, both as repository paths (an outside dependency is its name), seen in `file`.
@@ -100,38 +103,16 @@ pub(crate) fn findings(graph: &Graph, config: &Config) -> Vec<Finding> {
 
 /// The groups of two or more nodes that reach each other.
 fn cycles<'a>(edges: &BTreeMap<&'a str, BTreeMap<&'a str, &str>>) -> Vec<BTreeSet<&'a str>> {
-    let reach: BTreeMap<&str, BTreeSet<&str>> = edges
-        .keys()
-        .map(|&from| {
-            let mut seen = BTreeSet::new();
-            let mut next = vec![from];
-            while let Some(at) = next.pop() {
-                for &to in edges.get(at).into_iter().flat_map(BTreeMap::keys) {
-                    if seen.insert(to) {
-                        next.push(to);
-                    }
-                }
-            }
-            (from, seen)
-        })
+    let graph: DiGraphMap<&str, ()> = edges
+        .iter()
+        .flat_map(|(&from, uses)| uses.keys().map(move |&to| (from, to)))
         .collect();
-    let mut done = BTreeSet::new();
-    let mut found = Vec::new();
-    for (&from, seen) in &reach {
-        if done.contains(from) || !seen.contains(from) {
-            continue;
-        }
-        let group: BTreeSet<&str> = seen
-            .iter()
-            .copied()
-            .filter(|&to| reach.get(to).is_some_and(|back| back.contains(from)))
-            .collect();
-        done.extend(group.iter().copied());
-        if group.len() > 1 {
-            found.push(group);
-        }
-    }
-    found
+    // Kosaraju does not recurse, so a long chain of uses cannot overflow the stack.
+    kosaraju_scc(&graph)
+        .into_iter()
+        .filter(|group| group.len() > 1)
+        .map(|group| group.into_iter().collect())
+        .collect()
 }
 
 /// Whether `pattern` names `path` or a folder above it; `*` stands for any text.

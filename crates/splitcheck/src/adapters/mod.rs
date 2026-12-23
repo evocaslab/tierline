@@ -3,6 +3,7 @@
 mod graph;
 mod python;
 mod rust;
+mod syntax;
 mod web;
 
 use std::collections::BTreeSet;

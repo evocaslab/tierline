@@ -283,6 +283,7 @@ Tools and network, generated from [needs.yaml](needs.yaml).
 | `tmux` (tool) | develop | optional | hosts the Claude Code sessions (just cc-1) |
 | `claude` (tool) | develop | optional | Claude Code is the agent that works in this repo |
 | `cargo` (tool) | develop, test, release | required | builds and checks the Rust workspace |
+| `cc` (tool) | develop, test, release | required | compiles the tree-sitter grammars of splitcheck |
 | `cargo-nextest` (tool) | develop, test | required | runs the Rust tests (just q-test) |
 | `cargo-deny` (tool) | develop, release | required | advisories, licenses, bans and sources of the Rust dependencies (just q-deny) |
 | `ommascore` (tool) | ci | required | gives the verdict on the flow and dossier check records in the ci workflow |

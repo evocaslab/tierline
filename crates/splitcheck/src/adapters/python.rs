@@ -1,11 +1,13 @@
 //! Python: the imports between the files of the repository.
 //!
-//! Read line by line. Imports under `if TYPE_CHECKING:` are left out. Not seen: `importlib`, and a sibling folder
-//! that a script adds to `sys.path`.
+//! Read from the syntax tree (tree-sitter). Imports under `if TYPE_CHECKING:` are left out. Not seen: `importlib`, and
+//! a sibling folder that a script adds to `sys.path`.
 
 use std::collections::BTreeSet;
 
-use super::{Language, imports_of};
+use tree_sitter::Node;
+
+use super::{Language, imports_of, syntax};
 use crate::{Graph, ScanError, Tree};
 
 pub(super) struct Python;
@@ -29,95 +31,65 @@ impl Language for Python {
         Ok(vec![Graph {
             unit: "cycle",
             package: None,
-            deps: imports_of(tree, &files, |path, text| {
-                statements(text)
-                    .iter()
-                    .flat_map(|statement| targets(&files, path, statement))
-                    .collect()
-            }),
+            deps: imports_of(tree, &files, |path, text| imports(&files, path, text)),
             unparsed: Vec::new(),
         }])
     }
 }
 
-/// The import statements of a file, each on one line.
-fn statements(text: &str) -> Vec<String> {
+/// The files that the import statements of `importer` name.
+fn imports(files: &BTreeSet<&str>, importer: &str, text: &str) -> Vec<String> {
     let mut found = Vec::new();
-    let mut quote: Option<&str> = None;
-    let mut type_only: Option<usize> = None;
-    let mut open: Option<String> = None;
-    for line in text.lines() {
-        let code = line.trim();
-        if let Some(mark) = quote {
-            if code.matches(mark).count() % 2 == 1 {
-                quote = None;
-            }
-            continue;
+    syntax::walk(text, &tree_sitter_python::LANGUAGE.into(), |node| {
+        let module = node
+            .child_by_field_name("module_name")
+            .map(|module| syntax::source(module, text));
+        match node.kind() {
+            "if_statement" => return !is_type_only(node, text),
+            "import_statement" | "import_from_statement" => {}
+            _ => return true,
         }
-        let code = code
-            .split_once('#')
-            .map_or(code, |(code, _)| code.trim_end());
-        if let Some(mark) = ["\"\"\"", "'''"]
-            .into_iter()
-            .find(|mark| code.matches(mark).count() % 2 == 1)
-        {
-            quote = Some(mark);
-            continue;
-        }
-        let indent = line.len() - line.trim_start().len();
-        if let Some(outer) = type_only {
-            if code.is_empty() || indent > outer {
-                continue;
-            }
-            type_only = None;
-        }
-        if code.starts_with("if TYPE_CHECKING") || code.starts_with("if typing.TYPE_CHECKING") {
-            type_only = Some(indent);
-            continue;
-        }
-        let mut statement = match open.take() {
-            Some(start) => format!("{start} {code}"),
-            None if code.starts_with("import ") || code.starts_with("from ") => code.to_owned(),
-            None => continue,
+        let mut cursor = node.walk();
+        let mut names: Vec<&str> = node
+            .children_by_field_name("name", &mut cursor)
+            .map(|name| {
+                // `a.b as c` names `a.b`.
+                syntax::source(name.child_by_field_name("name").unwrap_or(name), text)
+            })
+            .collect();
+        let Some(module) = module else {
+            found.extend(
+                names
+                    .into_iter()
+                    .filter_map(|name| resolve(files, importer, name)),
+            );
+            return false;
         };
-        if statement.ends_with('\\') {
-            statement.pop();
-            open = Some(statement);
-        } else if statement.contains('(') && !statement.contains(')') {
-            open = Some(statement);
-        } else {
-            found.push(statement.replace(['(', ')'], " "));
+        // `from a import *`
+        if names.is_empty() {
+            names.push("");
         }
-    }
+        let joint = if module.ends_with('.') { "" } else { "." };
+        found.extend(names.into_iter().filter_map(|name| {
+            // `from a import b` uses the module `a.b` when there is one, else `a`.
+            let whole = (!name.is_empty())
+                .then(|| resolve(files, importer, &format!("{module}{joint}{name}")));
+            whole.flatten().or_else(|| resolve(files, importer, module))
+        }));
+        false
+    });
     found
 }
 
-/// The files that one statement of `importer` names.
-fn targets(files: &BTreeSet<&str>, importer: &str, statement: &str) -> Vec<String> {
-    let first_word = |name: &str| name.split_whitespace().next().unwrap_or("").to_owned();
-    if let Some(names) = statement.strip_prefix("import ") {
-        return names
-            .split(',')
-            .filter_map(|name| resolve(files, importer, &first_word(name)))
-            .collect();
-    }
-    let Some((module, names)) = statement
-        .strip_prefix("from ")
-        .and_then(|rest| rest.split_once(" import "))
-    else {
-        return Vec::new();
-    };
-    let module = module.trim();
-    names
-        .split(',')
-        .filter_map(|name| {
-            let name = first_word(name);
-            let joint = if module.ends_with('.') { "" } else { "." };
-            // `from a import b` uses the module `a.b` when there is one, else `a`.
-            resolve(files, importer, &format!("{module}{joint}{name}"))
-                .or_else(|| resolve(files, importer, module))
-        })
-        .collect()
+/// `if TYPE_CHECKING:` without an `else`, whose imports do not run.
+fn is_type_only(node: Node<'_>, text: &str) -> bool {
+    node.child_by_field_name("alternative").is_none()
+        && node
+            .child_by_field_name("condition")
+            .map(|condition| syntax::source(condition, text))
+            .is_some_and(|condition| {
+                condition == "TYPE_CHECKING" || condition == "typing.TYPE_CHECKING"
+            })
 }
 
 /// The file of a module name, as seen from `importer`.

@@ -55,5 +55,9 @@ reason = "being split"
 "file src/big.py" = 1900
 ```
 
+Rust is read with `syn`, Python and JS/TS/Vue with the tree-sitter grammars, cycles are petgraph's. The language
+tools that do the same (`import-linter`, `dependency-cruiser`, `cargo-modules`) are not wrapped: they need each
+repository's runtime and installed packages, or run its configuration as code, and splitcheck only reads files.
+
 A new language is one adapter behind the `Language` trait in `src/adapters/`. Exit codes and the JSON objects are the
 interface: the crate depends on no other crate of its workspace, so that it can move to a repository of its own.

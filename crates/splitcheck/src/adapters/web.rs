@@ -1,11 +1,11 @@
 //! JavaScript, TypeScript and Vue: the imports between the files of the repository.
 //!
-//! Read line by line: relative paths, and `@/` for the `src` folder of the nearest `package.json`. `import type` is
-//! left out. Not seen: other aliases and paths built at run time.
+//! Read from the syntax tree (tree-sitter): relative paths, and `@/` for the `src` folder of the nearest
+//! `package.json`. `import type` is left out. Not seen: other aliases and paths built at run time.
 
 use std::collections::BTreeSet;
 
-use super::{Language, imports_of};
+use super::{Language, imports_of, syntax};
 use crate::{Graph, ScanError, Tree};
 
 const ENDINGS: [&str; 7] = [
@@ -45,7 +45,7 @@ impl Language for Web {
             unit: "cycle",
             package: None,
             deps: imports_of(tree, &files, |path, text| {
-                specifiers(text)
+                specifiers(path, text)
                     .into_iter()
                     .filter_map(|name| resolve(&files, &packages, path, name))
                     .collect()
@@ -55,34 +55,53 @@ impl Language for Web {
     }
 }
 
+/// The code of a file: for a Vue component, what its `<script>` blocks hold.
+fn scripts<'a>(path: &str, text: &'a str) -> Vec<&'a str> {
+    if !super::has_extension(path, &["vue"]) {
+        return vec![text];
+    }
+    text.split("<script")
+        .skip(1)
+        .filter_map(|block| block.split_once('>')?.1.split("</script>").next())
+        .collect()
+}
+
 /// The quoted module names that a file imports at run time.
-fn specifiers(text: &str) -> Vec<&str> {
+fn specifiers<'a>(path: &str, text: &'a str) -> Vec<&'a str> {
+    // TypeScript reads `<T>value` where JSX would read a tag, so plain JavaScript takes the TSX grammar.
+    let grammar = if super::has_extension(path, &["js"]) {
+        tree_sitter_typescript::LANGUAGE_TSX
+    } else {
+        tree_sitter_typescript::LANGUAGE_TYPESCRIPT
+    };
     let mut found = Vec::new();
-    let mut type_only = false;
-    for line in text.lines() {
-        let code = line.trim();
-        if ["//", "*", "/*"]
-            .iter()
-            .any(|start| code.starts_with(start))
-        {
-            continue;
-        }
-        type_only |= code.starts_with("import type ") || code.starts_with("export type {");
-        let parts: Vec<&str> = code.split(['\'', '"']).collect();
-        if type_only {
-            // The statement ends at its module name, or without one.
-            type_only = parts.len() == 1 && !code.ends_with(';') && !code.ends_with('}');
-            continue;
-        }
-        for pair in parts.windows(2).step_by(2) {
-            let before = pair[0].trim_end();
-            if ["from", "import", "import(", "require("]
-                .iter()
-                .any(|word| before.ends_with(word))
-            {
-                found.push(pair[1]);
+    for code in scripts(path, text) {
+        syntax::walk(code, &grammar.into(), |node| {
+            let named = match node.kind() {
+                "import_statement" | "export_statement" => {
+                    let mut cursor = node.walk();
+                    if node
+                        .children(&mut cursor)
+                        .any(|child| child.kind() == "type")
+                    {
+                        return false;
+                    }
+                    node.child_by_field_name("source")
+                }
+                "call_expression" => node
+                    .child_by_field_name("function")
+                    .filter(|function| {
+                        ["import", "require"].contains(&syntax::source(*function, code))
+                    })
+                    .and_then(|_| node.child_by_field_name("arguments")?.named_child(0))
+                    .filter(|argument| argument.kind() == "string"),
+                _ => None,
+            };
+            if let Some(name) = named {
+                found.push(syntax::source(name, code).trim_matches(['\'', '"']));
             }
-        }
+            true
+        });
     }
     found
 }

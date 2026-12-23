@@ -61,7 +61,8 @@ fetches and pushes the ref.
   dependency cycles and forbidden uses, and fails on a new or grown unit against the baseline of `splitcheck.toml`.
   `tree.rs` lists and reads the files and the history, `adapters/` has one adapter per language behind the `Language`
   trait (`rust.rs` adds Cargo packages, test binaries and crate dependencies, with `graph.rs` the module uses;
-  `python.rs` and `web.rs` the imports), `deps.rs` finds cycles and forbidden uses, `cochange.rs` reports files that
+  `python.rs` and `web.rs` the imports, from tree-sitter syntax trees), `deps.rs` finds cycles (petgraph) and forbidden
+  uses, `cochange.rs` reports files that
   change together, `config.rs` reads the limits and writes the baseline. It depends on no `tierline` crate and none
   depends on it.
 - `docs/site/`: the static docs site, committed. `scripts/docs/site.py` writes its pages from `docs/site-src/`, the
