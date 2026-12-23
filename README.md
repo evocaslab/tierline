@@ -148,6 +148,7 @@ tierline ci --check                    # write nothing, exit 1 when that workflo
 tierline check [DIR]                   # one line per broken rule, exit 1; --warn, --json, --skip RULE
 tierline check --base origin/main --required-file rules.json   # also judge the changelog and the required checks
 tierline check --format ommascore      # one check-result/1 record per rule, for `ommascore verdict`
+tierline check --latest 0.6.0          # also fail a tierline pin that is behind this release, which you look up
 tierline select --base origin/main     # the hooks the changes need, and the commands that run them (JSON)
 tierline shard --times times.jsonl --budget 420 --cores 16   # split the hooks into shards by their measured time
 tierline run --tier landing                            # run the gate hook by hook, record the result
@@ -180,6 +181,7 @@ tierline agent-help                    # one page for agents: commands, exit cod
 | `ci` | the workflows exist and the required checks are jobs of the landing tier |
 | `no-vendored` | no copied check script, and no script or config whose header comment says it is a copy |
 | `wiring` | the hook that runs the check exists, can fail (no `--warn`) and pins the `tool` version of `dev-flow.toml`, and a CI job runs it (no `SKIP`), or a CI job or a landing recipe calls `tierline run --tier landing` |
+| `pins-fresh` | with `--latest X.Y.Z` only: no pin of this tool (`tool`, the hook config, the workflows) is behind it; a failure says `behind: major`, `minor` or `patch` |
 
 The method behind the rules, what each command enforces, and the formats of the files `proof` and `stats` read:
 [the development flow](docs/methodology/dev-flow.md) and [the gate tiers](docs/methodology/gate-tiers.md).

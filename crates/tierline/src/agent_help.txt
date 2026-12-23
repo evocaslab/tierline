@@ -7,8 +7,10 @@ Commands
   tierline ci [DIR] [--check]    Write .github/workflows/tierline.yml from dev-flow.toml; --check only compares.
   tierline check [DIR] [--json] [--warn] [--base REF] [--kind K] [--registry-kind K]
                  [--required NAME]... [--required-file FILE] [--format ommascore [--subject NAME]] [--skip RULE]...
+                 [--latest X.Y.Z]
       One line per broken rule. --skip leaves a rule out (agents, tiers, release, changelog, diagram, ci,
-      no-vendored, wiring). --warn reports and exits 0. --base also asks for a changelog entry.
+      no-vendored, wiring, pins-fresh). --warn reports and exits 0. --base also asks for a changelog entry.
+      --latest: the latest release, which you look up; pins-fresh fails a tierline pin that is behind it.
       --format ommascore: one check-result/1 record per rule instead (not with --json), for `ommascore verdict`.
   tierline select [DIR] --base REF [--stage pre-commit|manual|pre-push]... [--runner prek|pre-commit] [--shadow]
       The hooks of .pre-commit-config.yaml that the changes since merge-base(REF, HEAD) need, work not yet committed

@@ -44,7 +44,8 @@ Options:
       --base <BASE>                    A ref: judge the changelog entry of the changes since it [default: ""]
       --required <REQUIRED>            A required check of the default branch (repeatable)
       --required-file <REQUIRED_FILE>  A saved answer of GitHub's `repos/<owner>/<repo>/rules/branches/<branch>`, for the required checks
-      --skip <RULE>                    Leave one rule out (repeatable): agents, tiers, release, changelog, diagram, ci, no-vendored or wiring [possible values: agents, tiers, release, changelog, diagram, ci, no-vendored, wiring]
+      --latest <VERSION>               The latest released version of tierline (X.Y.Z): also judge whether the pins are behind it
+      --skip <RULE>                    Leave one rule out (repeatable): agents, tiers, release, changelog, diagram, ci, no-vendored, wiring or pins-fresh [possible values: agents, tiers, release, changelog, diagram, ci, no-vendored, wiring, pins-fresh]
       --json                           One JSON object per finding
       --format <FORMAT>                Another output: `ommascore` prints one `check-result/1` record per rule [possible values: ommascore]
       --subject <SUBJECT>              The subject of the records, instead of `origin`'s owner/name (or the folder name)
@@ -317,8 +318,10 @@ Commands
   tierline ci [DIR] [--check]    Write .github/workflows/tierline.yml from dev-flow.toml; --check only compares.
   tierline check [DIR] [--json] [--warn] [--base REF] [--kind K] [--registry-kind K]
                  [--required NAME]... [--required-file FILE] [--format ommascore [--subject NAME]] [--skip RULE]...
+                 [--latest X.Y.Z]
       One line per broken rule. --skip leaves a rule out (agents, tiers, release, changelog, diagram, ci,
-      no-vendored, wiring). --warn reports and exits 0. --base also asks for a changelog entry.
+      no-vendored, wiring, pins-fresh). --warn reports and exits 0. --base also asks for a changelog entry.
+      --latest: the latest release, which you look up; pins-fresh fails a tierline pin that is behind it.
       --format ommascore: one check-result/1 record per rule instead (not with --json), for `ommascore verdict`.
   tierline select [DIR] --base REF [--stage pre-commit|manual|pre-push]... [--runner prek|pre-commit] [--shadow]
       The hooks of .pre-commit-config.yaml that the changes since merge-base(REF, HEAD) need, work not yet committed
