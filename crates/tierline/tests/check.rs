@@ -381,6 +381,14 @@ fn a_new_workflow_is_a_flow_change() {
 }
 
 #[test]
+fn a_staged_workflow_change_without_the_model_fails_before_the_commit() {
+    let repo = pinned();
+    repo.replace(CI_PATH, "    steps:\n", "    steps:\n      - run: echo\n");
+    repo.git(&["add", CI_PATH]);
+    repo.fails_with("is older than the staged change of .github/workflows/");
+}
+
+#[test]
 fn a_staged_model_change_satisfies_the_age_rule() {
     let repo = pinned();
     repo.replace(CI_PATH, "    steps:\n", "    steps:\n      - run: echo\n");
