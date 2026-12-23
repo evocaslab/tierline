@@ -1,4 +1,4 @@
-//! The uses between the top-level modules of one package, and the cycles in them.
+//! The uses between the top-level modules of one package.
 //!
 //! Read from the syntax tree: `crate::` and `super::` paths, `use` trees, `crate::` in macro arguments, and names the
 //! crate root re-exports. Test code is left out. Not seen: `#[path]`, glob re-exports of the root, paths in strings
@@ -10,16 +10,7 @@ use proc_macro2::{TokenStream, TokenTree};
 use syn::visit::{self, Visit};
 use syn::{Attribute, Item, UseTree};
 
-/// What the module graph says.
-#[derive(Debug, Default)]
-pub(super) struct Modules {
-    pub cycles: Vec<Vec<String>>,
-    pub cycle_edges: Vec<String>,
-    pub unparsed: Vec<String>,
-}
-
-/// `from -> to`, with the first file that has the use.
-type Edges = BTreeMap<String, BTreeMap<String, String>>;
+use crate::{Dep, Graph};
 
 /// The module path of a file under `src/`; `None` for a binary of its own and for test files.
 fn module_path(file: &str) -> Option<Vec<&str>> {
@@ -34,9 +25,12 @@ fn module_path(file: &str) -> Option<Vec<&str>> {
     Some(path)
 }
 
-/// The graph of the `(file under the package, text)` pairs.
-pub(super) fn modules(sources: &[(&str, String)]) -> Modules {
-    let mut found = Modules::default();
+/// The graph of the `(file under the package, text)` pairs; `folder` is what the paths of the package start with.
+pub(super) fn modules(folder: &str, sources: &[(&str, String)]) -> Graph {
+    let mut found = Graph {
+        unit: "cycle",
+        ..Graph::default()
+    };
     let mut parsed = Vec::new();
     for (file, text) in sources {
         let Some(path) = module_path(file) else {
@@ -44,7 +38,7 @@ pub(super) fn modules(sources: &[(&str, String)]) -> Modules {
         };
         match syn::parse_file(text) {
             Ok(tree) => parsed.push((*file, path, tree)),
-            Err(_) => found.unparsed.push((*file).to_owned()),
+            Err(_) => found.unparsed.push(format!("{folder}{file}")),
         }
     }
     let nodes: BTreeSet<String> = parsed
@@ -57,7 +51,6 @@ pub(super) fn modules(sources: &[(&str, String)]) -> Modules {
             root_reexports(&tree.items, &nodes, &mut reexports);
         }
     }
-    let mut edges = Edges::new();
     for (file, path, tree) in &parsed {
         let Some(&from) = path.first() else {
             continue;
@@ -76,21 +69,11 @@ pub(super) fn modules(sources: &[(&str, String)]) -> Modules {
                 continue;
             };
             if to != from {
-                edges
-                    .entry(from.to_owned())
-                    .or_default()
-                    .entry(to.clone())
-                    .or_insert_with(|| (*file).to_owned());
-            }
-        }
-    }
-    found.cycles = cycles(&edges);
-    for cycle in &found.cycles {
-        for from in cycle {
-            for (to, file) in edges.get(from).into_iter().flatten() {
-                if cycle.contains(to) {
-                    found.cycle_edges.push(format!("{from} -> {to} ({file})"));
-                }
+                found.deps.push(Dep {
+                    from: format!("{folder}src/{from}"),
+                    to: format!("{folder}src/{to}"),
+                    file: format!("{folder}{file}"),
+                });
             }
         }
     }
@@ -267,43 +250,4 @@ impl<'ast> Visit<'ast> for Uses {
         self.tokens(i.tokens.clone());
         visit::visit_macro(self, i);
     }
-}
-
-/// The groups of two or more modules that reach each other, the largest first.
-fn cycles(edges: &Edges) -> Vec<Vec<String>> {
-    let reach: BTreeMap<&str, BTreeSet<&str>> = edges
-        .keys()
-        .map(|from| {
-            let mut seen = BTreeSet::new();
-            let mut next = vec![from.as_str()];
-            while let Some(at) = next.pop() {
-                for to in edges.get(at).into_iter().flat_map(BTreeMap::keys) {
-                    if seen.insert(to.as_str()) {
-                        next.push(to);
-                    }
-                }
-            }
-            (from.as_str(), seen)
-        })
-        .collect();
-    let mut done = BTreeSet::new();
-    let mut found = Vec::new();
-    for (&from, seen) in &reach {
-        if done.contains(from) || !seen.contains(from) {
-            continue;
-        }
-        let group: Vec<String> = seen
-            .iter()
-            .filter(|&&to| reach.get(to).is_some_and(|back| back.contains(from)))
-            .map(|&to| {
-                done.insert(to);
-                to.to_owned()
-            })
-            .collect();
-        if group.len() > 1 {
-            found.push(group);
-        }
-    }
-    found.sort_by(|a, b| b.len().cmp(&a.len()).then_with(|| a.cmp(b)));
-    found
 }

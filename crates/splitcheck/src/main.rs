@@ -6,7 +6,7 @@ use std::process::ExitCode;
 
 use clap::Parser;
 use serde::Serialize;
-use splitcheck::{Config, Finding, ScanError, Tree, record, scan};
+use splitcheck::{Config, Finding, Pair, ScanError, Tree, co_change, record, scan};
 
 /// The version of the JSON objects.
 const SCHEMA_VERSION: u64 = 1;
@@ -31,6 +31,16 @@ struct Args {
     /// One JSON object per unit over a limit.
     #[arg(long)]
     json: bool,
+    /// Instead of the check, report the N strongest pairs of files of different modules that change together.
+    #[arg(long, value_name = "N", num_args = 0..=1, default_missing_value = "20")]
+    co_change: Option<usize>,
+}
+
+#[derive(Serialize)]
+struct PairRow<'a> {
+    schema_version: u64,
+    #[serde(flatten)]
+    pair: &'a Pair,
 }
 
 #[derive(Serialize)]
@@ -42,7 +52,42 @@ struct Row<'a> {
     fail: bool,
 }
 
+/// A path of the repository must not write control characters to the terminal.
+fn printable(line: &str) -> String {
+    line.replace(char::is_control, "?")
+}
+
+fn report(
+    args: &Args,
+    count: usize,
+    out: &mut impl std::io::Write,
+) -> Result<(), Box<dyn std::error::Error>> {
+    for pair in co_change(&Tree::open(&args.dir)?)?.iter().take(count) {
+        if args.json {
+            let row = PairRow {
+                schema_version: SCHEMA_VERSION,
+                pair,
+            };
+            writeln!(out, "{}", serde_json::to_string(&row)?)?;
+        } else {
+            let line = format!(
+                "co-change {:.0}% {}x {} <-> {}",
+                pair.share * 100.0,
+                pair.together,
+                pair.a,
+                pair.b
+            );
+            writeln!(out, "{}", printable(&line))?;
+        }
+    }
+    Ok(())
+}
+
 fn run(args: &Args, out: &mut impl std::io::Write) -> Result<bool, Box<dyn std::error::Error>> {
+    if let Some(count) = args.co_change {
+        report(args, count, out)?;
+        return Ok(false);
+    }
     let path = args.config.clone().unwrap_or_else(|| args.dir.join(CONFIG));
     let loaded = Config::load(&path)?;
     // A config the caller names and that is not there would judge by other limits than meant.
@@ -72,14 +117,19 @@ fn run(args: &Args, out: &mut impl std::io::Write) -> Result<bool, Box<dyn std::
             writeln!(out, "{}", serde_json::to_string(&row)?)?;
         } else if fail {
             let was = recorded.map_or_else(String::new, |old| format!(", recorded {old}"));
+            let fix = match finding.unit {
+                "cycle" | "crate-cycle" => format!("break it: {}", finding.detail),
+                "forbidden" => format!("remove it: {}", finding.detail),
+                "unparsed" => "it cannot be read".to_owned(),
+                _ => "split it".to_owned(),
+            };
             let line = format!(
-                "FAIL {}: {}{was}, limit {}: split it",
+                "FAIL {}: {}{was}, limit {}: {fix}",
                 finding.id(),
                 finding.measure,
                 finding.limit
             );
-            // A path of the repository must not write control characters to the terminal.
-            writeln!(out, "{}", line.replace(char::is_control, "?"))?;
+            writeln!(out, "{}", printable(&line))?;
         }
     }
     if !args.json {

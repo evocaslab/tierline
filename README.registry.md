@@ -207,8 +207,8 @@ The longer reference:
 ## Units to split
 
 [`crates/splitcheck`](https://github.com/evocaslab/tierline/blob/v0.6.0/crates/splitcheck/README.md) is a second program of this workspace, not released yet: it names
-large source files and packages and fails when one is new or grows. A gate runs it as one more hook; it shares no code
-with `tierline`.
+large source files and packages, dependency cycles and forbidden uses, and fails when one is new or grows. A gate runs
+it as one more hook; it shares no code with `tierline`.
 
 ## Use with AI agents
 
@@ -284,6 +284,7 @@ Tools and network, generated from [needs.yaml](https://github.com/evocaslab/tier
 | `tmux` (tool) | develop | optional | hosts the Claude Code sessions (just cc-1) |
 | `claude` (tool) | develop | optional | Claude Code is the agent that works in this repo |
 | `cargo` (tool) | develop, test, release | required | builds and checks the Rust workspace |
+| `cc` (tool) | develop, test, release | required | compiles the tree-sitter grammars of splitcheck |
 | `cargo-nextest` (tool) | develop, test | required | runs the Rust tests (just q-test) |
 | `cargo-deny` (tool) | develop, release | required | advisories, licenses, bans and sources of the Rust dependencies (just q-deny) |
 | `ommascore` (tool) | ci | required | gives the verdict on the flow and dossier check records in the ci workflow |

@@ -1,9 +1,14 @@
 //! One adapter per language behind [`Language`].
 
 mod graph;
+mod python;
 mod rust;
+mod syntax;
+mod web;
 
-use crate::{Config, Finding, ScanError, Tree};
+use std::collections::BTreeSet;
+
+use crate::{Config, Dep, Finding, Graph, ScanError, Tree};
 
 /// What `splitcheck` needs to know about one language.
 pub trait Language: Sync {
@@ -17,6 +22,14 @@ pub trait Language: Sync {
     ///
     /// When a manifest cannot be parsed.
     fn units(&self, _tree: &Tree, _config: &Config) -> Result<Vec<Finding>, ScanError> {
+        Ok(Vec::new())
+    }
+    /// What uses what. Nothing by default.
+    ///
+    /// # Errors
+    ///
+    /// When a manifest cannot be parsed.
+    fn graphs(&self, _tree: &Tree) -> Result<Vec<Graph>, ScanError> {
         Ok(Vec::new())
     }
 }
@@ -40,19 +53,36 @@ impl Language for Files {
 pub(crate) fn all() -> [&'static dyn Language; 4] {
     [
         &rust::Rust,
-        &Files {
-            name: "python",
-            extensions: &["py"],
-        },
-        &Files {
-            name: "web",
-            extensions: &["js", "ts", "vue"],
-        },
+        &python::Python,
+        &web::Web,
         &Files {
             name: "shell",
             extensions: &["sh"],
         },
     ]
+}
+
+/// The uses between the hand-written `files`, as `targets` reads them from each.
+fn imports_of(
+    tree: &Tree,
+    files: &BTreeSet<&str>,
+    targets: impl Fn(&str, &str) -> Vec<String>,
+) -> Vec<Dep> {
+    let mut deps = Vec::new();
+    for &path in files {
+        let Some(text) = tree.read(path) else {
+            continue;
+        };
+        if Tree::foreign(path, &text) {
+            continue;
+        }
+        deps.extend(targets(path, &text).into_iter().map(|to| Dep {
+            from: path.to_owned(),
+            to,
+            file: path.to_owned(),
+        }));
+    }
+    deps
 }
 
 /// The hand-written files of the language over its line limit.
@@ -75,7 +105,7 @@ pub(crate) fn large_files(tree: &Tree, config: &Config, language: &dyn Language)
         .collect()
 }
 
-fn has_extension(path: &str, extensions: &[&str]) -> bool {
+pub(crate) fn has_extension(path: &str, extensions: &[&str]) -> bool {
     std::path::Path::new(path)
         .extension()
         .and_then(|extension| extension.to_str())
