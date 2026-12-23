@@ -27,40 +27,7 @@ Status: alpha. Before 1.0 a minor release can break the command line or the conf
 [Contributing](CONTRIBUTING.md) ·
 [Security policy](https://github.com/evocaslab/tierline/security/policy).
 
-## In plain words
-
-**One-sentence answer:** `tierline` checks that a project runs the right safety checks at the right time—quick checks
-while you work, full checks before changes join the main copy, and deep checks on a regular schedule—so small mistakes
-are caught early without slowing everyone down.
-
-Before you pull out of the driveway, you glance at your mirrors and fasten your seatbelt so obvious problems are caught
-right away. Before a long road trip, you check the tires, oil, and brakes so nothing fails when everyone is counting on
-the ride. Once a season, a mechanic puts the car on a lift to inspect the deeper parts you cannot easily check at home.
-Doing the full mechanic inspection every morning would keep you from ever leaving the house, while skipping it
-altogether would let hidden wear turn into a breakdown. This tool acts like a shop inspector for that routine,
-verifying that every check station is wired up, finishes on time, and has not been quietly switched off.
-
-**A tiny example:** Suppose you fix a spelling mistake in a help message and update a small calculation.
-
-- **At commit:** Fast checks inspect only the files you touched—fixing formatting, catching obvious typos, and scanning
-  for accidental secrets—in a few seconds so you can save your work right away.
-- **At landing:** Before your change joins the main branch, the full suite merges your branch with the latest main code
-  and runs type checks, unit and integration tests, and the full build.
-- **After the merge:** Slower end-to-end suites can run on the main branch without holding up daily work (or a project
-  can explicitly mark this stage `"none"` when it has none).
-- **On a schedule:** Periodic runs—such as dependency audits, drift checks, or a nightly suite—confirm the whole
-  project stays healthy on a clock and file follow-up work; a failing or stale record blocks tagging a release.
-
-**Where the analogy breaks:**
-
-- **Software changes combine with other people's work:** A car only has one driver at a time, whereas two separate code
-  changes that each pass on their own can break when merged together—which is why the landing check tests your branch
-  already merged with the main copy.
-- **Checks can be flaky, not just slow:** A mechanic's lift gives the same answer twice in a row, while some software
-  tests fail randomly; unreliable checks belong in later stages with a follow-up fix rather than blocking every save.
-- **Some stages are optional or advisory:** Every car needs brakes checked, but a project can explicitly mark
-  push-time or post-merge stages as `"none"` or advisory—as long as the choice is written down instead of silently
-  missing.
+New to the idea? [tierline in plain words](docs/in-plain-words.md).
 
 ## Install
 
@@ -80,30 +47,7 @@ The setup under [Start a repository](#start-a-repository) also needs [just](http
 Each [release](https://github.com/evocaslab/tierline/releases) also carries the wheels, the sdist, `SHA256SUMS` and
 build-provenance attestations.
 
-As a prek hook, built from the pinned release tag (the repository ships `.pre-commit-hooks.yaml`, hook `id: tierline`):
-
-```yaml
-repos:
-  - repo: https://github.com/evocaslab/tierline
-    rev: v0.6.0
-    hooks:
-      - id: tierline
-```
-
-Upstream `pre-commit` cannot build that hook: it runs `cargo install --path .`, which a virtual workspace refuses.
-With `pre-commit`, use the `local` form, with the version pinned:
-
-```yaml
-repos:
-  - repo: local
-    hooks:
-      - id: dev-flow
-        name: dev-flow
-        language: python
-        entry: tierline check
-        additional_dependencies: ["evocaslab-tierline==0.6.0"]
-        pass_filenames: false
-```
+To run the check as a commit hook: [hook setup](docs/reference/setup.md#as-a-hook).
 
 ## Start a repository
 
@@ -127,17 +71,6 @@ gate `q-check` and a `release` recipe, `.github/workflows/dev-flow.yml`, `docs/d
 `.justfile` or `.pre-commit-config.yml`) is there, it lists them and writes nothing. The hook and the workflow pin the
 version of the binary that wrote them, so that version has to be on PyPI for them to install. The deployed kinds
 (`web-app`, `bot`, `client-app`, `static-site`) need a smoke recipe and a `deploy-*` tag, and are set up by hand.
-
-### Without the house rules
-
-`tierline init --profile standard` writes a smaller setup: a short `AGENTS.md`, `dev-flow.toml`, the hook, the
-`justfile` and the workflow, with no `docs/dev-flow.md` and no model. The default, `evocaslab`, writes the full set.
-A repository can also turn rules off itself, in `dev-flow.toml` (`--skip` adds to the list):
-
-```toml
-[check]
-skip = ["agents", "diagram"]
-```
 
 ## Use
 
@@ -171,30 +104,8 @@ tierline flaky --since 2026-12-01 --json                            # hook failu
 tierline agent-help                    # one page for agents: commands, exit codes, JSON shapes
 ```
 
-| Rule of `check` | What it asks |
-| --- | --- |
-| `agents` | `AGENTS.md` and `dev-flow.toml` name the repo kind and link the flow |
-| `tiers` | each tier names a recipe, hook or workflow that exists; no e2e run (`e2e`, `playwright test`, a `playwright-hook.sh`-style script) is in the landing tier unless the hook selects its files |
-| `release` | a shipping repo has its release recipe and tag; a deployed one a smoke recipe too |
-| `changelog` | a changelog rule, and with `--base` an entry for a user-visible change |
-| `diagram` | the dev-flow model exists, is current (by commit dates, commits that only move pins or leave the workflow structure alone aside, or by the hook of `[diagram] current-by`) and passes `atlas check` (unknown without the binary) |
-| `ci` | the workflows exist and the required checks are jobs of the landing tier |
-| `no-vendored` | no copied check script, and no script or config whose header comment says it is a copy |
-| `wiring` | the hook that runs the check exists, can fail (no `--warn`) and pins the `tool` version of `dev-flow.toml`, and a CI job runs it (no `SKIP`), or a CI job or a landing recipe calls `tierline run --tier landing` |
-| `pins-fresh` | with `--latest X.Y.Z` only: no pin of this tool (`tool`, the hook config, the workflows) is behind it; a failure says `behind: major`, `minor` or `patch` |
-
-The method behind the rules, what each command enforces, and the formats of the files `proof` and `stats` read:
-[the development flow](docs/methodology/dev-flow.md) and [the gate tiers](docs/methodology/gate-tiers.md).
-
-Everything works offline. `--required-file` takes the JSON of GitHub's "rules for a branch", fetched by the caller.
-`TIERLINE_ATLAS_BIN` names the atlas binary.
-
-`tierline ci` writes a GitHub Actions workflow with two jobs: `landing` runs the `T2` command of `[tiers]` on a push
-to `main`, a pull request and by hand; `nightly` runs the command of the scheduled `[periodic.<name>]` tier (daily,
-weekly or monthly; `merge` is not a clock) on its schedule and by hand, then pushes the tier records
-(`refs/notes/tierline`). Only that job has `contents: write`. A tier that is absent or `"none"` gives no job. The tools
-of the commands are the repository's own composite action `.github/actions/tierline-setup/action.yml` (input `tier`),
-called when the file exists. A command with `${{` or a line break is refused, and so is a second scheduled tier.
+The rules of `check`, the generated CI workflow, a smaller `init` profile and the hook forms are in
+[setup and rules](docs/reference/setup.md).
 
 The longer reference:
 
@@ -222,49 +133,10 @@ npx skills add evocaslab/tierline
 
 Agents read `AGENTS.md` for the rules of this repo.
 
-## Run from source
-
-```bash
-just setup-all        # tools and hooks (needs rustup; cargo-nextest and cargo-deny via `cargo install --locked`)
-just dev-run --help   # cargo run
-just dev-build        # release build of the workspace
-just dev-wheel        # the PyPI wheel of this platform, in dist/
-```
-
 ## Develop
 
-```bash
-just q-fast      # edit loop: fmt, clippy, ruff, ty on changed files
-just q-check     # full gate: fmt, clippy -D warnings, doc, nextest + doc tests, cargo-deny, script checks
-just q-nightly   # the full gate, then its result recorded as tier `nightly` (the scheduled run)
-just q-clippy    # clippy only; q-test runs the tests, q-deny the supply-chain check (network)
-just q-ommascan   # optional static security scan; set OMMASCAN_RULES to a rules folder
-just release-check   # on a clean main: the tag equals the `version` in Cargo.toml
-```
-
-- PyPI and crates.io show `README.registry.md`, a generated copy of this file with absolute links. After editing this
-  file or the version, rewrite it (the command is in `.pre-commit-config.yaml`, at the `dossier` hook).
-- The docs site is `docs/site/` (published by the `Pages` workflow on a merge to `main`; open it locally with
-  `python -m http.server -d docs/site`). Its pages are written from `docs/site-src/`, this README and
-  `docs/methodology/`: after changing one of those run `just docs-site`, and after changing the model in
-  `docs/architecture/dev-flow/` run `just docs-site-diagrams` (needs
-  [atlas](https://github.com/evocaslab/atlas)). `just docs-site-check` runs what the gate and CI run: the files are
-  current and axe finds no WCAG 2.2 AA fault (needs Node and Chrome or Chromium).
-- The page "Try it" shows recorded runs in `data.js`, which a test compares with the program; rewrite it with
-  `TIERLINE_WRITE_DOCS=1 cargo test --locked -p evocaslab-tierline --test docs_site`.
-- Rules for changes: [AGENTS.md](AGENTS.md). The flow: [docs/dev-flow.md](docs/dev-flow.md).
-- The `uses` badges at the top are claims that dossier checks: each tool is run by a hook or the `ci` workflow, which
-  also has [OmmaScore](https://github.com/evocaslab/ommascore) give its `strict@1` verdict on the flow and dossier
-  checks.
-- The second badge row is real results: the `fmt`, `clippy` and `test` jobs of the `ci` workflow on `main`, and
-  the Rust line coverage the `Pages` workflow measures with `cargo llvm-cov` and publishes as `coverage.json`. The
-  `ruff` and `basedpyright` jobs check only the repo's Python helper scripts.
-- The `tierline` workflow is what `tierline ci` writes from this repo's `dev-flow.toml`: the gate on `main` and pull
-  requests, and a `nightly` job that runs `just q-nightly` (the full gate) once a day and records the result in the
-  `refs/notes/tierline` notes; the release workflow refuses a tag whose records do not prove it.
-- Layout: [ARCHITECTURE.md](ARCHITECTURE.md). Releasing: [docs/RELEASING.md](docs/RELEASING.md).
-- History: [CHANGELOG.md](CHANGELOG.md), one note per landed branch in [docs/changelog/](docs/changelog/).
-- Also: [user stories](docs/user-stories.md), the [brand page](docs/brand.md) and its [brand.yaml](brand/brand.yaml).
+`just setup-all`, then `just q-check`. Running from source, the other recipes and the docs site:
+[CONTRIBUTING.md](CONTRIBUTING.md). Layout: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Needs
 
