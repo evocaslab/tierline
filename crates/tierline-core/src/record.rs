@@ -76,6 +76,9 @@ pub struct Shadow {
     /// The hooks it would have skipped, often none.
     #[serde(default)]
     pub would_skip: Vec<String>,
+    /// The effective mode (`"enforce"` or `"shadow"`) of each configured zone.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub zone_modes: BTreeMap<String, String>,
 }
 
 /// One hook of a run.

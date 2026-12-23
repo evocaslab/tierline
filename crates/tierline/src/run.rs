@@ -5,15 +5,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::num::{NonZeroU32, NonZeroUsize};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Instant;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant, SystemTime};
 
 use clap::Args;
 use serde::Serialize;
 use tierline_core::budget;
 use tierline_core::check::Checkout as _;
-use tierline_core::flow::FlowFile;
 use tierline_core::record::{self, DEFAULT_REF, HookResult, HookRun, Shadow, Standing};
 use tierline_core::run::{Lane, PACKAGES_VARIABLE, Plan, Sharding, Step, lanes, plan};
 use tierline_core::select::{Mode, Selection};
@@ -34,7 +33,7 @@ use crate::waits::Waits;
 /// The exit code of a run stopped at twice the limit of its tier.
 const STOPPED: u8 = 3;
 
-#[derive(Debug, Clone, Args)]
+#[derive(Debug, Args)]
 #[expect(
     clippy::struct_excessive_bools,
     reason = "each one is a switch of the command line"
@@ -70,8 +69,9 @@ pub(crate) struct RunArgs {
     /// Run every hook even after one failed.
     #[arg(long)]
     keep_going: bool,
-    /// Run declared safe `[fix]` commands for the tier before checks (no-op if none); also rerun any hook
-    /// that fails and rewrote files, passing if it then passes clean. Hooks run one after another, so no shards.
+    /// Run declared `[fix]` commands for the tier first, then run hooks; a hook that fails and
+    /// rewrote files runs once more, and passes if it then passes and changes nothing. The changed
+    /// paths are listed. Hooks run one after another, so no shards.
     #[arg(long, conflicts_with_all = ["shards", "budget"])]
     fix: bool,
     /// Print the plan as one JSON object and run nothing.
@@ -102,6 +102,9 @@ struct DryRun<'a> {
     steps: &'a [Step],
     deferred: Option<&'a [String]>,
     would_skip: &'a [String],
+    /// The effective mode of each configured zone.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    zone_modes: &'a BTreeMap<String, String>,
     /// With --shards or --budget: what runs side by side.
     #[serde(skip_serializing_if = "Option::is_none")]
     shards: Option<&'a [Lane]>,
@@ -152,8 +155,171 @@ fn limit_for(tier: &str, dir: &Path) -> Result<(f64, bool), Failure> {
     Ok((limit.seconds, limit.load_fair))
 }
 
+fn canonical_tier(tier: &str) -> &str {
+    match tier {
+        "T0" => "commit",
+        "T1" => "push",
+        "T2" => "landing",
+        "T3" => "after-merge",
+        "T4" => "nightly",
+        other => other,
+    }
+}
+
+fn fix_timeout_for(tier: &str, dir: &Path) -> Result<std::time::Duration, Failure> {
+    let (limit, _) = limit_for(tier, dir)?;
+    if limit.is_finite() {
+        Ok(std::time::Duration::from_secs_f64(
+            limit * budget::KILL_FACTOR,
+        ))
+    } else {
+        Ok(crate::checkout::tool_timeout())
+    }
+}
+
+/// How long a remembered pass is kept.
+const CACHE_MAX_AGE: Duration = Duration::from_hours(14 * 24);
+
+/// Files handed to one `git hash-object` call.
+const HASH_CHUNK: usize = 400;
+
+/// The opt-in result cache of hooks (`TIERLINE_HOOK_CACHE=1`): a pass is remembered as an empty marker file, named by
+/// a key of the hook call and of the whole content of the checkout (the hook config and every tracked or untracked
+/// file), so any edit is a miss. A failure is never remembered, and no pass of a run during which the checkout changed
+/// (the key would name content the hook did not see). Nothing here may fail a run: a cache that cannot be opened or
+/// written is no cache.
+struct HookCache {
+    dir: PathBuf,
+    /// The content id of the checkout and the hook config.
+    base: String,
+    /// The keys that passed, saved at the end of the run.
+    passed: Mutex<Vec<String>>,
+}
+
+impl HookCache {
+    /// The cache, when `TIERLINE_HOOK_CACHE=1`, the run does not rewrite files and the checkout can be read.
+    fn open(disk: &Disk, args: &RunArgs, files: &Files) -> Option<Self> {
+        if args.fix || std::env::var("TIERLINE_HOOK_CACHE").ok().as_deref() != Some("1") {
+            return None;
+        }
+        let dir = Self::folder()?;
+        std::fs::create_dir_all(&dir).ok()?;
+        Self::prune(&dir);
+        let base = Self::content(disk, &dir, files)?;
+        Some(Self {
+            dir,
+            base,
+            passed: Mutex::default(),
+        })
+    }
+
+    /// The content id of the hook config and of every listed file.
+    fn content(disk: &Disk, dir: &Path, files: &Files) -> Option<String> {
+        let mut text = files.config.clone().unwrap_or_default();
+        let mut names: Vec<&str> = files.all.iter().map(String::as_str).collect();
+        names.sort_unstable();
+        for chunk in names.chunks(HASH_CHUNK) {
+            let mut call = vec!["hash-object", "--"];
+            call.extend(chunk);
+            let (code, out) = disk.git(&call);
+            let ids: Vec<&str> = out.lines().collect();
+            // a listed file that is gone, or any other surprise: no cache for this run
+            if code != 0 || ids.len() != chunk.len() {
+                return None;
+            }
+            for (name, id) in chunk.iter().zip(ids) {
+                text.extend(["\0", name, "\0", id]);
+            }
+        }
+        Self::hash(disk, dir, &text)
+    }
+
+    /// `TIERLINE_HOOK_CACHE_DIR`, else `$XDG_STATE_HOME/tierline/hook-cache`, else under `$HOME/.local/state`.
+    fn folder() -> Option<PathBuf> {
+        if let Some(dir) = std::env::var_os("TIERLINE_HOOK_CACHE_DIR").filter(|dir| !dir.is_empty())
+        {
+            return Some(PathBuf::from(dir));
+        }
+        let state = std::env::var_os("XDG_STATE_HOME")
+            .filter(|dir| !dir.is_empty())
+            .map(PathBuf::from)
+            .or_else(|| {
+                std::env::var_os("HOME")
+                    .filter(|dir| !dir.is_empty())
+                    .map(|home| PathBuf::from(home).join(".local/state"))
+            })?;
+        Some(state.join("tierline/hook-cache"))
+    }
+
+    /// Remove markers older than [`CACHE_MAX_AGE`]; what cannot be read or removed stays.
+    fn prune(dir: &Path) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        let now = SystemTime::now();
+        for entry in entries.filter_map(Result::ok) {
+            let old = entry
+                .metadata()
+                .and_then(|meta| meta.modified())
+                .is_ok_and(|time| {
+                    now.duration_since(time)
+                        .is_ok_and(|age| age > CACHE_MAX_AGE)
+                });
+            if old {
+                let _kept = std::fs::remove_file(entry.path()).is_err();
+            }
+        }
+    }
+
+    /// The git object id of the text, written to a scratch file in the cache folder.
+    fn hash(disk: &Disk, dir: &Path, text: &str) -> Option<String> {
+        let mut scratch = tempfile::NamedTempFile::new_in(dir).ok()?;
+        std::io::Write::write_all(&mut scratch, text.as_bytes()).ok()?;
+        let path = scratch.path().to_str()?.to_owned();
+        let (code, out) = disk.git(&["hash-object", "--", &path]);
+        (code == 0).then(|| out.trim().to_owned())
+    }
+
+    /// The key of a hook call; none for a call that is not one hook.
+    fn key(&self, disk: &Disk, step: &Step) -> Option<String> {
+        let hook = step.hook.as_deref()?;
+        let text = format!(
+            "{}\0{hook}\0{}\0{}",
+            self.base,
+            step.command.join("\0"),
+            step.packages.join("\0")
+        );
+        Self::hash(disk, &self.dir, &text)
+    }
+
+    fn hit(&self, key: &str) -> bool {
+        self.dir.join(key).is_file()
+    }
+
+    fn store(&self, key: &str) {
+        let mut passed = self.passed.lock().unwrap_or_else(PoisonError::into_inner);
+        passed.push(key.to_owned());
+    }
+
+    /// Save the passes, when the checkout is still what their keys name.
+    fn commit(&self, disk: &Disk) {
+        let now = select::files_of(disk)
+            .ok()
+            .and_then(|files| Self::content(disk, &self.dir, &files));
+        if now.as_deref() != Some(self.base.as_str()) {
+            return;
+        }
+        let passed = self.passed.lock().unwrap_or_else(PoisonError::into_inner);
+        for key in passed.iter() {
+            let _lost = std::fs::File::create(self.dir.join(key)).is_err();
+        }
+    }
+}
+
 /// What every shard of a run shares.
 struct Gate<'a> {
+    /// The hook result cache, when it is on.
+    cache: Option<&'a HookCache>,
     args: &'a RunArgs,
     disk: &'a Disk,
     interrupts: &'a Interrupts,
@@ -166,6 +332,35 @@ struct Gate<'a> {
     locks: Locks,
     /// The checkout, as a run that waits for a lock of this one names it.
     checkout: String,
+}
+
+impl Gate<'_> {
+    /// The cache key of a step, and whether a pass of it is remembered (then the line saying so is shown).
+    fn lookup(&self, step: &Step, name: &str) -> (Option<String>, bool) {
+        let key = self
+            .cache
+            .as_ref()
+            .and_then(|cache| cache.key(self.disk, step));
+        let known = self
+            .cache
+            .as_ref()
+            .zip(key.as_deref())
+            .is_some_and(|(cache, key)| cache.hit(key));
+        if known {
+            let short: String = key.iter().flat_map(|key| key.chars().take(12)).collect();
+            output::line(&tierline_core::text::printable(&format!(
+                "{name}: cached (unchanged {short})"
+            )));
+        }
+        (key, known)
+    }
+
+    /// Remember a pass under its key.
+    fn remember(&self, key: Option<&str>) {
+        if let Some((cache, key)) = self.cache.as_ref().zip(key) {
+            cache.store(key);
+        }
+    }
 }
 
 /// The log of one call, and the prefix its lines are shown with.
@@ -337,40 +532,52 @@ fn execute(gate: &Gate<'_>, shard: usize, steps: &[Step]) -> Result<Ran, Failure
         }
         if let Some(held) = held {
             ran.waited_s += held.waited_s;
-            let (done, rewrote) = call_hook(gate, shard, step, spent, &waits, &mut ran.fixed)?;
-            if rewrote {
-                stale = at;
-            }
-            if done.code == 127 {
-                gate.cancel.store(true, Ordering::SeqCst);
-                return Err(Failure::usage(format!(
-                    "cannot run {}",
-                    step.command.join(" ")
-                )));
-            }
-            spent += done.counted;
-            // what another shard's failure cut short did not end by itself
-            if done.end != limited::End::Cancelled {
+            let (key, known) = gate.lookup(step, &name);
+            if known {
                 ran.count += 1;
-                ran.stopped = done.end == limited::End::Limit;
-                result = if done.code == 0 {
-                    HookResult::Pass
-                } else {
-                    ran.failed.push(name.clone());
-                    HookResult::Fail
-                };
-                seconds = Some(done.wall);
-            }
-            if done.end == limited::End::Limit || (result == HookResult::Fail && !args.keep_going) {
-                gate.cancel.store(true, Ordering::SeqCst);
-            }
-            if done.end == limited::End::Limit {
-                output::error(&format!(
-                    "stopped: over twice the {} time limit of {} s, in {}",
-                    args.tier,
-                    gate.limit,
-                    tierline_core::text::printable(&name)
-                ));
+                result = HookResult::Pass;
+                seconds = Some(0.0);
+            } else {
+                let (done, rewrote) = call_hook(gate, shard, step, spent, &waits, &mut ran.fixed)?;
+                if rewrote {
+                    stale = at;
+                }
+                if done.code == 127 {
+                    gate.cancel.store(true, Ordering::SeqCst);
+                    return Err(Failure::usage(format!(
+                        "cannot run {}",
+                        step.command.join(" ")
+                    )));
+                }
+                spent += done.counted;
+                // what another shard's failure cut short did not end by itself
+                if done.end != limited::End::Cancelled {
+                    ran.count += 1;
+                    ran.stopped = done.end == limited::End::Limit;
+                    result = if done.code == 0 {
+                        HookResult::Pass
+                    } else {
+                        ran.failed.push(name.clone());
+                        HookResult::Fail
+                    };
+                    seconds = Some(done.wall);
+                }
+                if done.end == limited::End::Limit
+                    || (result == HookResult::Fail && !args.keep_going)
+                {
+                    gate.cancel.store(true, Ordering::SeqCst);
+                }
+                if done.end == limited::End::Limit {
+                    output::error(&format!(
+                        "stopped: over twice the {} time limit of {} s, in {}",
+                        args.tier,
+                        gate.limit,
+                        tierline_core::text::printable(&name)
+                    ));
+                }
+                if result == HookResult::Pass {
+                    gate.remember(key.as_deref());
+                }
             }
         }
         if let Some(id) = &step.hook {
@@ -411,10 +618,12 @@ fn execute_all(
     args: &RunArgs,
     shards: &[&[Step]],
     locks: BTreeMap<String, Vec<String>>,
+    cache: Option<&HookCache>,
 ) -> Result<Ran, Failure> {
     let (limit, load_fair) = limit_for(&args.tier, &args.dir)?;
     let interrupts = Interrupts::watch()?;
     let gate = Gate {
+        cache,
         args,
         disk,
         interrupts: &interrupts,
@@ -502,11 +711,11 @@ fn split(
 }
 
 /// Whether the records prove a full pass of `tree` for the tier.
-fn proved(disk: &Disk, args: &RunArgs, tree: &str) -> Result<bool, Failure> {
-    let text = ledger::lines(disk, &args.notes)?.unwrap_or_default();
+fn proved(disk: &Disk, tier: &str, notes: &str, tree: &str) -> Result<bool, Failure> {
+    let text = ledger::lines(disk, notes)?.unwrap_or_default();
     let records = record::parse(&text).records;
     Ok(matches!(
-        record::standing(&records, tree, &[&args.tier], now()),
+        record::standing(&records, tree, &[tier], now()),
         Standing::Passed(best) if best.deferred.as_ref().is_none_or(Vec::is_empty)
     ))
 }
@@ -533,7 +742,7 @@ fn hooks_log(path: &Path, hooks: &[HookRun]) -> Result<(), Failure> {
 }
 
 fn dry_run(
-    args: &RunArgs,
+    tier: &str,
     found: (Option<String>, Option<String>),
     selection: &Selection,
     plan: &Plan,
@@ -541,7 +750,7 @@ fn dry_run(
 ) -> Result<ExitCode, Failure> {
     json_line(&DryRun {
         schema_version: SCHEMA_VERSION,
-        tier: &args.tier,
+        tier,
         base: found.0,
         head: found.1,
         mode: selection.mode,
@@ -549,6 +758,7 @@ fn dry_run(
         steps: &plan.steps,
         deferred: plan.deferred.as_deref(),
         would_skip: &selection.would_skip,
+        zone_modes: &selection.zone_modes,
         shards,
     })?;
     Ok(ExitCode::SUCCESS)
@@ -590,23 +800,22 @@ impl Before {
 }
 
 /// Say that the records already prove the run, when they do.
-fn carried(disk: &Disk, args: &RunArgs, before: &Before) -> Result<bool, Failure> {
+fn carried(disk: &Disk, args: &RunArgs, tier: &str, before: &Before) -> Result<bool, Failure> {
     let Some(tree) = &before.tree else {
         return Ok(false);
     };
-    if args.no_carry || !before.clean || !proved(disk, args, tree)? {
+    if args.no_carry || !before.clean || !proved(disk, tier, &args.notes, tree)? {
         return Ok(false);
     }
     output::line(&format!(
-        "run {}: carried, the records prove a full pass of tree {tree}",
-        args.tier
+        "run {tier}: carried, the records prove a full pass of tree {tree}"
     ));
     if let Some(path) = &args.result {
         summary_file(
             path,
             &Summary {
                 schema_version: SCHEMA_VERSION,
-                tier: &args.tier,
+                tier,
                 result: Outcome::Carried,
                 run_s: 0.0,
                 hooks: &[],
@@ -655,7 +864,7 @@ fn keep(
         &ledger::Entry {
             commit,
             tree,
-            tier: &args.tier,
+            tier: canonical_tier(&args.tier),
             result: if passed { "pass" } else { "fail" },
             run_s: Some(run_s),
             machine: None,
@@ -668,97 +877,61 @@ fn keep(
     Ok(true)
 }
 
-fn resolve_tier<'a>(tier: &'a str, file: &FlowFile) -> &'a str {
-    if file.periodic.contains_key(tier) {
-        return tier;
-    }
-    match tier {
-        "T0" => "commit",
-        "T1" => "push",
-        "T2" => "landing",
-        "T3" => "after-merge",
-        "T4" => "nightly",
-        other => other,
-    }
-}
-
-fn shell_command(line: &str) -> Vec<String> {
-    #[cfg(unix)]
-    {
-        vec!["sh".to_owned(), "-c".to_owned(), line.to_owned()]
-    }
-    #[cfg(not(unix))]
-    {
-        vec!["cmd".to_owned(), "/C".to_owned(), line.to_owned()]
-    }
-}
-
-/// Run declared `[fix]` commands for the tier before the tier's hooks.
-fn run_fix_commands(
-    disk: &Disk,
+fn finish(
     args: &RunArgs,
-    file: &FlowFile,
-) -> Result<BTreeSet<String>, Failure> {
-    let commands = file.fix_commands(&args.tier);
-    if commands.is_empty() {
-        output::line(&format!("fix: no fix commands declared for {}", args.tier));
-        return Ok(BTreeSet::new());
+    tier: &str,
+    plan: &Plan,
+    ran: &Ran,
+    run_s: f64,
+    recorded: bool,
+) -> ExitCode {
+    let (outcome, word, code) = if ran.stopped {
+        (Outcome::Stopped, "stopped", STOPPED)
+    } else if ran.failed.is_empty() {
+        (Outcome::Pass, "pass", 0)
+    } else {
+        (Outcome::Fail, "fail", 1)
+    };
+    let failed = if ran.failed.is_empty() {
+        String::new()
+    } else {
+        format!(", failed: {}", ran.failed.join(", "))
+    };
+    output::line(&tierline_core::text::printable(&format!(
+        "run {tier}: {word}, {} of {} calls in {run_s:.1} s{failed}",
+        ran.count,
+        plan.steps.len()
+    )));
+    let fixed: Vec<String> = ran.fixed.iter().cloned().collect();
+    if !fixed.is_empty() {
+        output::line(&tierline_core::text::printable(&format!(
+            "fixed: {}",
+            fixed.join(", ")
+        )));
     }
-    let (limit, load_fair) = limit_for(&args.tier, &args.dir)?;
-    let waits = Waits::default();
-    let mut fixed = BTreeSet::new();
-    let mut spent = 0.0;
-    for cmd in commands {
-        output::line(&tierline_core::text::printable(&format!("fix: {cmd}")));
-        let before = fix::snapshot(disk)?;
-        let caller = Caller {
-            spent: (spent > 0.0).then_some(spent),
-            cwd: Some(disk.root.clone()),
-            ..Caller::default()
-        };
-        let done = limited::run(
-            &shell_command(cmd),
-            &args.tier,
-            limit,
-            &caller,
-            load_fair,
-            &waits,
-            &[],
-        )?;
-        spent += done.counted;
-        let after = fix::snapshot(disk)?;
-        fixed.extend(fix::changed(disk, &before, &after)?);
-        if done.end == limited::End::Limit {
-            return Err(Failure {
-                message: format!(
-                    "stopped: fix command over twice the {} time limit of {limit} s: {}",
-                    args.tier,
-                    tierline_core::text::printable(cmd)
-                ),
-                code: STOPPED,
-            });
-        }
-        if done.code != 0 {
-            return Err(Failure {
-                message: format!(
-                    "fix command failed (exit {}): {}",
-                    done.code,
-                    tierline_core::text::printable(cmd)
-                ),
-                code: 1,
-            });
-        }
+    if let Some(path) = &args.result {
+        summary_file(
+            path,
+            &Summary {
+                schema_version: SCHEMA_VERSION,
+                tier,
+                result: outcome,
+                run_s,
+                hooks: &ran.hooks,
+                deferred: plan.deferred.as_deref(),
+                recorded,
+                fixed: &fixed,
+            },
+        );
     }
-    Ok(fixed)
+    ExitCode::from(code)
 }
 
 pub(crate) fn run(args: &RunArgs) -> Result<ExitCode, Failure> {
     let disk = select::checkout_at(&args.dir)?;
+    let tier = canonical_tier(&args.tier);
+    ledger::known_tier(&disk, tier)?;
     let file = flow_of(&disk.root)?;
-    let mut args = args.clone();
-    args.tier = resolve_tier(&args.tier, &file).to_owned();
-    let args = &args;
-    ledger::known_tier(&disk, &args.tier)?;
     let files = select::files_of(&disk)?;
     let stages = select::stage_names(&args.stages);
     let chosen = select::choose(
@@ -782,28 +955,35 @@ pub(crate) fn run(args: &RunArgs) -> Result<ExitCode, Failure> {
     let shards = split(&disk, args, &plan, &files, &stages, &file.locks)?;
     if args.dry_run {
         let found = (chosen.base, chosen.head);
-        return dry_run(args, found, &chosen.selection, &plan, shards.as_deref());
+        return dry_run(tier, found, &chosen.selection, &plan, shards.as_deref());
     }
     no_skip_variable()?;
     let started = Instant::now();
     let before = Before::of(&disk)?;
-    if carried(&disk, args, &before)? {
+    if carried(&disk, args, tier, &before)? {
         return Ok(ExitCode::SUCCESS);
     }
+    let pre_fixed = if args.fix {
+        let timeout = fix_timeout_for(tier, &args.dir)?;
+        fix::run_declared(&disk, &args.tier, file.fix_commands(&args.tier), timeout)?
+    } else {
+        BTreeSet::new()
+    };
     let order: Vec<&[Step]> = shards.as_ref().map_or_else(
         || vec![plan.steps.as_slice()],
         |shards| shards.iter().map(|lane| lane.steps.as_slice()).collect(),
     );
-    let shadow = select::shadow_map(&file, &chosen.selection).map(|map| Shadow {
-        map,
-        would_skip: chosen.selection.would_skip.clone(),
-    });
-    let pre_fixed = if args.fix {
-        run_fix_commands(&disk, args, &file)?
-    } else {
-        BTreeSet::new()
-    };
-    let mut ran = execute_all(&disk, args, &order, file.locks)?;
+    let shadow =
+        select::shadow_map(&file, &chosen.selection, chosen.zone_file.as_ref()).map(|map| Shadow {
+            map,
+            would_skip: chosen.selection.would_skip.clone(),
+            zone_modes: chosen.selection.zone_modes.clone(),
+        });
+    let cache = HookCache::open(&disk, args, &files);
+    let mut ran = execute_all(&disk, args, &order, file.locks, cache.as_ref())?;
+    if let Some(cache) = &cache {
+        cache.commit(&disk);
+    }
     ran.fixed.extend(pre_fixed);
     // a run that waits for its turn is not slow
     let run_s = (started.elapsed().as_secs_f64() - ran.waited_s).max(0.0);
@@ -812,45 +992,5 @@ pub(crate) fn run(args: &RunArgs) -> Result<ExitCode, Failure> {
     }
     let left = (plan.deferred.as_deref(), shadow);
     let recorded = keep(&disk, args, &before, left, &ran, run_s)?;
-    let (outcome, word, code) = if ran.stopped {
-        (Outcome::Stopped, "stopped", STOPPED)
-    } else if ran.failed.is_empty() {
-        (Outcome::Pass, "pass", 0)
-    } else {
-        (Outcome::Fail, "fail", 1)
-    };
-    let failed = if ran.failed.is_empty() {
-        String::new()
-    } else {
-        format!(", failed: {}", ran.failed.join(", "))
-    };
-    output::line(&tierline_core::text::printable(&format!(
-        "run {}: {word}, {} of {} calls in {run_s:.1} s{failed}",
-        args.tier,
-        ran.count,
-        plan.steps.len()
-    )));
-    let fixed: Vec<String> = ran.fixed.iter().cloned().collect();
-    if !fixed.is_empty() {
-        output::line(&tierline_core::text::printable(&format!(
-            "fixed: {}",
-            fixed.join(", ")
-        )));
-    }
-    if let Some(path) = &args.result {
-        summary_file(
-            path,
-            &Summary {
-                schema_version: SCHEMA_VERSION,
-                tier: &args.tier,
-                result: outcome,
-                run_s,
-                hooks: &ran.hooks,
-                deferred: plan.deferred.as_deref(),
-                recorded,
-                fixed: &fixed,
-            },
-        );
-    }
-    Ok(ExitCode::from(code))
+    Ok(finish(args, tier, &plan, &ran, run_s, recorded))
 }

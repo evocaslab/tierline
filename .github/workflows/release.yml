@@ -41,6 +41,9 @@ jobs:
         run: scripts/release/versions.sh "$GITHUB_REF_NAME"
       - name: The tag is greater than the last one and the bump follows SemVer
         run: scripts/release/bump.sh "$GITHUB_REF_NAME"
+      # Before anything is published: the GitHub release is made from this section.
+      - name: The changelog has notes for this version
+        run: scripts/release/notes.sh "$GITHUB_REF_NAME"
       - name: The tagged commit is on main
         run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
       - run: rustup toolchain install
@@ -258,11 +261,13 @@ jobs:
       contents: write
       id-token: write
       attestations: write
-    uses: evocaslab/.github/.github/workflows/rust-cli-release.yml@fa5d64dd6b76a52efa96f9d899beb2f829a18757 # main
+    uses: evocaslab/.github/.github/workflows/rust-cli-release.yml@196a2d5ba5a5b7ae1d8f8b051f53c6ddb62bfe02 # main
     with:
       bin: tierline
       package: evocaslab-tierline
       binstall-check: true
+      # This repo is public: never the RUNNER repository variable, which may name a self-hosted runner.
+      runs-on: ubuntu-latest
 
   github-release:
     needs: [attest, publish-pypi]
@@ -271,6 +276,11 @@ jobs:
     permissions:
       contents: write # create the release and upload its files
     steps:
+      # The notes script, CHANGELOG.md and the earlier tags. Before the download: a checkout empties the folder.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: "{wheels-*,sdist,checksums}"
@@ -284,5 +294,8 @@ jobs:
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
           else
-            gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" --generate-notes
+            # An existing release keeps its notes, so hand edits survive a re-run.
+            scripts/release/notes.sh "$TAG" > "$RUNNER_TEMP/release-notes.md"
+            gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" \
+              --notes-file "$RUNNER_TEMP/release-notes.md"
           fi

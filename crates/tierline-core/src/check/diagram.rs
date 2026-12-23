@@ -235,16 +235,33 @@ fn same_but_pins(repo: &Repo<'_>, parent: &str, commit: &str, path: &str) -> boo
         if code_old != 0 || code_new != 0 {
             return false;
         }
-        if path == WORKFLOWS {
-            match (workflow_signature(&old_text), workflow_signature(&new_text)) {
-                (Some(old), Some(new)) => old == new,
-                _ => pins::workflow(&old_text) == pins::workflow(&new_text),
-            }
-        } else {
-            pins::config(&old_text) == pins::config(&new_text)
-        }
+        same_text(path, &old_text, &new_text)
     };
     code == 0 && names.lines().all(same)
+}
+
+/// Whether two texts of a file under `path` differ in pins or non-structural fields only, or not at all.
+fn same_text(path: &str, old_text: &str, new_text: &str) -> bool {
+    if path == WORKFLOWS {
+        match (workflow_signature(old_text), workflow_signature(new_text)) {
+            (Some(old), Some(new)) => old == new,
+            _ => pins::workflow(old_text) == pins::workflow(new_text),
+        }
+    } else {
+        pins::config(old_text) == pins::config(new_text)
+    }
+}
+
+/// The first file under `path` whose staged change is more than pins (a file added or removed counts), if any.
+fn staged_flow_change(repo: &Repo<'_>, path: &str) -> Option<String> {
+    repo.checkout
+        .staged_changes(path)
+        .into_iter()
+        .find(|(_, old, new)| match (old, new) {
+            (Some(old), Some(new)) => !same_text(path, old, new),
+            _ => true,
+        })
+        .map(|(name, _, _)| name)
 }
 
 /// The time of a commit after `since` that changed `path` in more than pins, 0 without one, `None` when git cannot
@@ -278,6 +295,15 @@ fn model_age(repo: &Repo<'_>) -> Option<Finding> {
     // A staged model is newer than every commit.
     if repo.checkout.staged(MODEL_DIR) {
         return None;
+    }
+    // A staged change of the flow without a staged model is stale before it is committed.
+    for path in CONFIGS.into_iter().chain([WORKFLOWS]) {
+        if let Some(name) = staged_flow_change(repo, path) {
+            return Some(Finding::fail(
+                RULE,
+                format!("{MODEL_DIR} is older than the staged change of {name}"),
+            ));
+        }
     }
     let model = last_change(repo, MODEL_DIR);
     for path in CONFIGS.into_iter().chain([WORKFLOWS]) {
@@ -379,12 +405,24 @@ mod tests {
     const SHA_B: &str = "2222222222222222222222222222222222222222";
     const SHA_C: &str = "3333333333333333333333333333333333333333";
 
+    type StagedChange = (String, Option<String>, Option<String>);
+
     struct FakeCheckout {
         diff_names: String,
         revs: HashMap<String, String>,
+        staged: Vec<StagedChange>,
     }
 
     impl Checkout for FakeCheckout {
+        fn staged_changes(&self, path: &str) -> Vec<StagedChange> {
+            let wanted = path.trim_end_matches('/');
+            self.staged
+                .iter()
+                .filter(|(name, _, _)| name.starts_with(wanted))
+                .cloned()
+                .collect()
+        }
+
         fn read(&self, path: &str) -> Option<String> {
             let _ = path;
             None
@@ -458,9 +496,41 @@ mod tests {
         let checkout = FakeCheckout {
             diff_names: format!("{diff_names}\n"),
             revs,
+            staged: Vec::new(),
         };
         let repo = Repo::load(&checkout, &Options::default());
         check(&repo)
+    }
+
+    fn run_staged_check(staged: Vec<StagedChange>) -> Vec<Finding> {
+        let checkout = FakeCheckout {
+            diff_names: String::new(),
+            revs: HashMap::new(),
+            staged,
+        };
+        let repo = Repo::load(&checkout, &Options::default());
+        check(&repo)
+    }
+
+    #[test]
+    fn staged_workflow_change_without_the_model_fails_before_the_commit() {
+        let base = "name: CI\non: [push]\njobs:\n  gate:\n    runs-on: x\n    steps:\n      - run: just q-check\n";
+        let file = ".github/workflows/ci.yml".to_owned();
+        let structural = base.replace("on: [push]", "on: [push, schedule]");
+        let pins = format!("# note\n{base}");
+
+        let failed = run_staged_check(vec![(
+            file.clone(),
+            Some(base.to_owned()),
+            Some(structural),
+        )]);
+        assert_eq!(failed[0].state, State::Fail);
+
+        let added = run_staged_check(vec![(file.clone(), None, Some(base.to_owned()))]);
+        assert_eq!(added[0].state, State::Fail);
+
+        let quiet = run_staged_check(vec![(file, Some(base.to_owned()), Some(pins))]);
+        assert_eq!(quiet, vec![Finding::ok(RULE, "")]);
     }
 
     #[test]

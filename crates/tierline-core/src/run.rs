@@ -235,12 +235,16 @@ mod tests {
         let narrow = ["test".to_owned()];
         let selection = select(&Request {
             config: Some(config),
+            base_config: None,
             files: &[],
             changes: &[Change::file("b/src/lib.rs")],
             full: None,
             full_on: &[],
             zones: &zones,
+            zone_file: None,
+            periodic: &std::collections::BTreeMap::new(),
             narrow: &narrow,
+            narrow_enforce: false,
             manifests: &manifests,
             stages: &GATE_STAGES,
             runner: Runner::Prek,
@@ -259,12 +263,16 @@ mod tests {
         let zones = Zones::default();
         let selection = select(&Request {
             config: Some(CONFIG),
+            base_config: None,
             files: &[],
             changes: &[Change::file("b/x")],
             full: full.then(|| "asked".to_owned()),
             full_on: &[],
             zones: &zones,
+            zone_file: None,
+            periodic: &std::collections::BTreeMap::new(),
             narrow: &[],
+            narrow_enforce: false,
             manifests: &[],
             stages,
             runner: Runner::Prek,

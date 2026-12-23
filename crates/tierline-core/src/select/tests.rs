@@ -18,12 +18,16 @@ repos:
 fn run(config: &str, changes: &[Change], stages: &[&str], runner: Runner) -> Selection {
     select(&Request {
         config: Some(config),
+        base_config: None,
         files: &[],
         changes,
         full: None,
         full_on: &["^gen/".to_owned()],
         zones: &Zones::default(),
+        zone_file: None,
+        periodic: &BTreeMap::new(),
         narrow: &[],
+        narrow_enforce: false,
         manifests: &[],
         stages,
         runner,
@@ -147,7 +151,11 @@ fn some_changes_and_configs_ask_for_everything() {
         (CONFIG, "uv.lock", "full-on: uv.lock"),
         (CONFIG, "web/pnpm-lock.yaml", "full-on: web/"),
         (CONFIG, "dev-flow.toml", "full-on: dev-flow.toml"),
-        (CONFIG, ".pre-commit-config.yaml", "full-on: .pre"),
+        (
+            CONFIG,
+            ".pre-commit-config.yaml",
+            "hook config changed without readable base config",
+        ),
         (CONFIG, "gen/x", "full-on: gen/x"),
         ("repos: [", "a", "cannot be read"),
         ("a: 1", "a", "cannot be read"),
@@ -185,12 +193,16 @@ fn some_changes_and_configs_ask_for_everything() {
 fn a_nested_config_asks_for_everything() {
     let found = select(&Request {
         config: Some(CONFIG),
+        base_config: None,
         files: &["web/.pre-commit-config.yaml".to_owned()],
         changes: &[],
         full: None,
         full_on: &[],
         zones: &Zones::default(),
+        zone_file: None,
+        periodic: &BTreeMap::new(),
         narrow: &[],
+        narrow_enforce: false,
         manifests: &[],
         stages: &["pre-commit"],
         runner: Runner::Prek,
@@ -207,4 +219,489 @@ fn the_raw_diff_gives_both_sides_of_a_rename_and_the_modes() {
     assert_eq!(paths, ["old", "new", "gone", "lib"]);
     assert!(found[3].submodule && !found[2].submodule);
     assert_eq!(raw_changes("nonsense\0"), None);
+}
+
+#[test]
+fn redefined_hook_forces_only_that_hook_and_top_level_change_forces_full() {
+    use crate::flow::{Zone, ZoneMode};
+
+    let base = "
+default_stages: [pre-commit]
+repos:
+  - repo: https://example.com/a
+    rev: v1
+    hooks:
+      - {id: py, entry: ruff, files: '\\.py$'}
+  - repo: local
+    hooks:
+      - {id: docs, entry: md, files: ^docs/}
+";
+    let head_one_hook = "
+default_stages: [pre-commit]
+repos:
+  - repo: https://example.com/a
+    rev: v1
+    hooks:
+      - {id: py, entry: ruff check, files: '\\.py$'}
+  - repo: local
+    hooks:
+      - {id: docs, entry: md, files: ^docs/}
+";
+    // Even if a zone enforces skipping `py`, redefining `py` forces it to run.
+    let zones = Zones {
+        enforce: false,
+        source: None,
+        zones: [(
+            "py".to_owned(),
+            Zone {
+                needs: vec!["^src/".to_owned()],
+                safe: vec!["^\\.pre-commit-config\\.yaml$".to_owned()],
+                mode: Some(ZoneMode::Enforce),
+                ..Zone::default()
+            },
+        )]
+        .into(),
+    };
+    let found = select(&Request {
+        config: Some(head_one_hook),
+        base_config: Some(base),
+        files: &[],
+        changes: &[Change::file(".pre-commit-config.yaml")],
+        full: None,
+        full_on: &[],
+        zones: &zones,
+        zone_file: None,
+        periodic: &BTreeMap::new(),
+        narrow: &[],
+        narrow_enforce: false,
+        manifests: &[],
+        stages: &["pre-commit"],
+        runner: Runner::Prek,
+    });
+    assert_eq!(found.mode, Mode::Selective);
+    assert_eq!(ids(&found.selected), ["py"]);
+    assert_eq!(found.skipped, ["docs"]);
+
+    // Bumping repo rev forces only hooks in that repo.
+    let head_rev = base.replace("rev: v1", "rev: v2");
+    let found = select(&Request {
+        config: Some(&head_rev),
+        base_config: Some(base),
+        files: &[],
+        changes: &[Change::file(".pre-commit-config.yaml")],
+        full: None,
+        full_on: &[],
+        zones: &Zones::default(),
+        zone_file: None,
+        periodic: &BTreeMap::new(),
+        narrow: &[],
+        narrow_enforce: false,
+        manifests: &[],
+        stages: &["pre-commit"],
+        runner: Runner::Prek,
+    });
+    assert_eq!(found.mode, Mode::Selective);
+    assert_eq!(ids(&found.selected), ["py"]);
+    assert_eq!(found.skipped, ["docs"]);
+
+    // Changing a top-level key outside `repos` forces a full run.
+    let head_top = base.replace("default_stages: [pre-commit]", "default_stages: [pre-push]");
+    let found = select(&Request {
+        config: Some(&head_top),
+        base_config: Some(base),
+        files: &[],
+        changes: &[Change::file(".pre-commit-config.yaml")],
+        full: None,
+        full_on: &[],
+        zones: &Zones::default(),
+        zone_file: None,
+        periodic: &BTreeMap::new(),
+        narrow: &[],
+        narrow_enforce: false,
+        manifests: &[],
+        stages: &["pre-commit"],
+        runner: Runner::Prek,
+    });
+    assert_eq!(found.mode, Mode::Full);
+    assert!(
+        found
+            .reason
+            .unwrap()
+            .contains("hook config top-level key changed")
+    );
+}
+
+fn config_edit(head: &str, base: Option<&str>) -> Selection {
+    select(&Request {
+        config: Some(head),
+        base_config: base,
+        files: &[],
+        changes: &[Change::file(".pre-commit-config.yaml")],
+        full: None,
+        full_on: &[],
+        zones: &Zones::default(),
+        zone_file: None,
+        periodic: &BTreeMap::new(),
+        narrow: &[],
+        narrow_enforce: false,
+        manifests: &[],
+        stages: &["pre-commit"],
+        runner: Runner::Prek,
+    })
+}
+
+#[test]
+fn an_added_hook_is_forced_and_unreadable_or_missing_base_forces_full() {
+    let base = "
+repos:
+  - repo: local
+    hooks:
+      - {id: py, entry: ruff, files: '\\.py$'}
+";
+    let head = "
+repos:
+  - repo: local
+    hooks:
+      - {id: py, entry: ruff, files: '\\.py$'}
+      - {id: docs, entry: md, files: ^docs/}
+";
+    let found = config_edit(head, Some(base));
+    assert_eq!(found.mode, Mode::Selective);
+    assert_eq!(ids(&found.selected), ["docs"]);
+    assert_eq!(found.skipped, ["py"]);
+
+    let found = config_edit(head, Some("repos: [unclosed"));
+    assert_eq!(found.mode, Mode::Full);
+    assert!(found.reason.is_some());
+
+    let found = config_edit(head, None);
+    assert_eq!(found.mode, Mode::Full);
+    assert!(
+        found
+            .reason
+            .unwrap()
+            .contains("without readable base config")
+    );
+}
+
+fn periodic_record(
+    ts: &str,
+    result: &str,
+    machine: Option<&str>,
+    hooks: Option<Vec<crate::record::HookRun>>,
+) -> crate::record::Record {
+    crate::record::Record {
+        schema: crate::record::SCHEMA.to_owned(),
+        commit: "abc".to_owned(),
+        tree: "t".to_owned(),
+        tier: "nightly".to_owned(),
+        result: result.to_owned(),
+        tool: String::new(),
+        ts: ts.to_owned(),
+        run_s: None,
+        machine: machine.map(str::to_owned),
+        deferred: Some(Vec::new()),
+        ran: None,
+        hooks,
+        shadow: None,
+    }
+}
+
+fn periodic_zones() -> Zones {
+    use crate::flow::{Zone, ZoneMode};
+
+    Zones {
+        enforce: false,
+        source: None,
+        zones: [
+            (
+                "web".to_owned(),
+                Zone {
+                    needs: vec!["^web/".to_owned()],
+                    safe: vec!["^other/".to_owned()],
+                    mode: Some(ZoneMode::Enforce),
+                    requires_periodic: Some("nightly".to_owned()),
+                    ..Zone::default()
+                },
+            ),
+            (
+                "guard".to_owned(),
+                Zone {
+                    needs: vec!["^guard/".to_owned()],
+                    safe: vec!["^other/".to_owned()],
+                    mode: Some(ZoneMode::Shadow),
+                    ..Zone::default()
+                },
+            ),
+        ]
+        .into(),
+    }
+}
+
+fn select_with_periodic(state: PeriodicState) -> Selection {
+    let config = "
+repos:
+  - repo: local
+    hooks:
+      - {id: web, entry: x, files: '\\.ts$'}
+      - {id: guard, entry: x, files: '\\.ts$'}
+      - {id: docs, entry: x, files: ^docs/}
+";
+    let zones = periodic_zones();
+    select(&Request {
+        config: Some(config),
+        base_config: None,
+        files: &[],
+        changes: &[Change::file("other/a.ts")],
+        full: None,
+        full_on: &[],
+        zones: &zones,
+        zone_file: None,
+        periodic: &[("nightly".to_owned(), state)].into(),
+        narrow: &[],
+        narrow_enforce: false,
+        manifests: &[],
+        stages: &["pre-commit"],
+        runner: Runner::Prek,
+    })
+}
+
+#[test]
+fn per_zone_mode_and_periodic_freshness_gate_skips() {
+    use crate::record::{HookResult, HookRun};
+    use crate::time::timestamp;
+
+    let now = timestamp("2030-01-02T12:00:00Z").unwrap();
+    let pass_web = Some(vec![HookRun {
+        id: "web".to_owned(),
+        result: HookResult::Pass,
+        s: Some(1.0),
+    }]);
+    let pass_other = Some(vec![HookRun {
+        id: "other".to_owned(),
+        result: HookResult::Pass,
+        s: Some(1.0),
+    }]);
+
+    let ok = periodic_state(
+        &[periodic_record(
+            "2030-01-02T00:00:00Z",
+            "pass",
+            Some("host-a"),
+            pass_web.clone(),
+        )],
+        "nightly",
+        129_600.0,
+        Some("host-a"),
+        now,
+        |c| c == "abc",
+    );
+    assert!(ok.ok);
+    let found = select_with_periodic(ok);
+    assert_eq!(ids(&found.selected), ["guard"]);
+    assert_eq!(found.would_skip, ["guard"]);
+    assert_eq!(found.skipped, ["web", "docs"]);
+
+    let fresh =
+        |result, machine, hooks| periodic_record("2030-01-02T00:00:00Z", result, machine, hooks);
+    let failing = [
+        periodic_state(&[], "nightly", 129_600.0, Some("host-a"), now, |_| true),
+        periodic_state(
+            &[fresh("fail", Some("host-a"), pass_web.clone())],
+            "nightly",
+            129_600.0,
+            Some("host-a"),
+            now,
+            |_| true,
+        ),
+        periodic_state(
+            &[periodic_record(
+                "2029-12-30T00:00:00Z",
+                "pass",
+                Some("host-a"),
+                pass_web.clone(),
+            )],
+            "nightly",
+            129_600.0,
+            Some("host-a"),
+            now,
+            |_| true,
+        ),
+        periodic_state(
+            &[fresh("pass", Some("host-b"), pass_web.clone())],
+            "nightly",
+            129_600.0,
+            Some("host-a"),
+            now,
+            |_| true,
+        ),
+        periodic_state(
+            &[fresh("pass", Some("host-a"), pass_web)],
+            "nightly",
+            129_600.0,
+            Some("host-a"),
+            now,
+            |_| false,
+        ),
+        periodic_state(
+            &[fresh("pass", Some("host-a"), pass_other)],
+            "nightly",
+            129_600.0,
+            Some("host-a"),
+            now,
+            |_| true,
+        ),
+    ];
+    for state in failing {
+        assert_eq!(ids(&select_with_periodic(state).selected), ["web", "guard"]);
+    }
+}
+
+#[test]
+fn extra_inputs_force_narrow_hook_without_forcing_unrelated_hooks() {
+    use crate::flow::{Zone, ZoneMode};
+
+    let config = "
+repos:
+  - repo: local
+    hooks:
+      - {id: ship, entry: x, files: ^scripts/ship/}
+      - {id: docs, entry: x, files: ^docs/}
+";
+    let zones = Zones {
+        enforce: false,
+        source: None,
+        zones: [(
+            "ship".to_owned(),
+            Zone {
+                needs: vec!["^scripts/ship/".to_owned()],
+                safe: vec!["^shared/".to_owned()],
+                mode: Some(ZoneMode::Enforce),
+                extra_inputs: vec!["^shared/lib\\.py$".to_owned()],
+                ..Zone::default()
+            },
+        )]
+        .into(),
+    };
+    let found = select(&Request {
+        config: Some(config),
+        base_config: None,
+        files: &[],
+        changes: &[Change::file("shared/lib.py")],
+        full: None,
+        full_on: &[],
+        zones: &zones,
+        zone_file: None,
+        periodic: &BTreeMap::new(),
+        narrow: &[],
+        narrow_enforce: false,
+        manifests: &[],
+        stages: &["pre-commit"],
+        runner: Runner::Prek,
+    });
+    assert_eq!(found.mode, Mode::Selective);
+    assert_eq!(
+        found.selected,
+        [Picked {
+            id: "ship".to_owned(),
+            why: "extra-inputs: shared/lib.py".to_owned(),
+        }]
+    );
+    assert_eq!(found.skipped, ["docs"]);
+}
+
+#[test]
+fn zone_refs_match_winning_zone_and_fail_open_when_missing_or_unknown() {
+    use crate::flow::{Zone, ZoneFile, ZoneMode};
+
+    let config = "
+repos:
+  - repo: local
+    hooks:
+      - {id: docs, entry: x, files: '\\.(md|rs)$'}
+";
+    let zf = ZoneFile::parse(
+        "zones:\n  special:\n    owner: platform\n    paths: ['^docs/special/']\n  docs:\n    paths: ['^docs/']\n  rust:\n    paths: ['^src/']\n",
+    )
+    .unwrap();
+    let zones = Zones {
+        enforce: false,
+        source: None,
+        zones: [(
+            "docs".to_owned(),
+            Zone {
+                needs: vec!["zone:docs".to_owned()],
+                safe: vec!["zone:rust".to_owned(), "zone:special".to_owned()],
+                mode: Some(ZoneMode::Enforce),
+                ..Zone::default()
+            },
+        )]
+        .into(),
+    };
+    let run_with = |zf: Option<&ZoneFile>, zones: &Zones, path: &str| {
+        select(&Request {
+            config: Some(config),
+            base_config: None,
+            files: &[],
+            changes: &[Change::file(path)],
+            full: None,
+            full_on: &[],
+            zones,
+            zone_file: zf,
+            periodic: &BTreeMap::new(),
+            narrow: &[],
+            narrow_enforce: false,
+            manifests: &[],
+            stages: &["pre-commit"],
+            runner: Runner::Prek,
+        })
+    };
+
+    // File order: docs/special/a.md wins `special` (safe), NOT `docs` (needs) -> skipped.
+    assert_eq!(
+        run_with(Some(&zf), &zones, "docs/special/a.md").skipped,
+        ["docs"]
+    );
+    // docs/guide.md wins `docs` (needs) -> runs.
+    assert_eq!(
+        ids(&run_with(Some(&zf), &zones, "docs/guide.md").selected),
+        ["docs"]
+    );
+    // src/lib.rs wins `rust` (safe) -> skipped.
+    assert_eq!(run_with(Some(&zf), &zones, "src/lib.rs").skipped, ["docs"]);
+    // Missing zone file -> fails open (hook runs).
+    assert_eq!(
+        ids(&run_with(None, &zones, "src/lib.rs").selected),
+        ["docs"]
+    );
+    // Unknown zone:<name> in needs or safe -> fails open (hook runs).
+    for (needs, safe) in [
+        (
+            vec!["zone:missing".to_owned()],
+            vec!["zone:rust".to_owned()],
+        ),
+        (
+            vec!["zone:docs".to_owned()],
+            vec!["zone:missing".to_owned()],
+        ),
+    ] {
+        let bad = Zones {
+            enforce: false,
+            source: None,
+            zones: [(
+                "docs".to_owned(),
+                Zone {
+                    needs,
+                    safe,
+                    mode: Some(ZoneMode::Enforce),
+                    ..Zone::default()
+                },
+            )]
+            .into(),
+        };
+        assert_eq!(
+            ids(&run_with(Some(&zf), &bad, "src/lib.rs").selected),
+            ["docs"]
+        );
+    }
 }

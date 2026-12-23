@@ -49,9 +49,6 @@ pub(crate) struct Caller {
     /// Write the output to a log and show it with a prefix.
     #[arg(skip)]
     pub capture: Option<Capture>,
-    /// Working directory for the command, when not the current process directory.
-    #[arg(skip)]
-    pub cwd: Option<PathBuf>,
 }
 
 fn from_zero(text: &str) -> Result<f64, &'static str> {
@@ -195,7 +192,13 @@ impl<'a> Clock<'a> {
                 }
             }
         }
-        let names = steps_of(child, &self.waits.queued()).filter(|_| !self.waits.open_in_a_log());
+        // a log is cheap to read and the process table is not: on a loaded machine a scan takes longer than SAMPLE,
+        // and samples that far apart count more of a wait as run time
+        let names = if self.waits.open_in_a_log() {
+            None
+        } else {
+            steps_of(child, &self.waits.queued())
+        };
         let waiting = names.is_none();
         if let Some(names) = names {
             for name in names {
@@ -265,9 +268,6 @@ pub(crate) fn run(
     let mut clock = Clock::new(caller, limit, load_fair, waits);
     let mut warned = false;
     let mut command: Command = platform::command(program, rest)?;
-    if let Some(cwd) = &caller.cwd {
-        command.current_dir(cwd);
-    }
     let mut tail = capture(&mut command, caller)?;
     for (name, value) in variables {
         match value {

@@ -4,6 +4,7 @@ mod agents;
 mod changelog;
 mod ci;
 mod diagram;
+mod latest;
 mod pins;
 pub mod proof;
 mod release;
@@ -13,6 +14,7 @@ mod tiers;
 mod vendored;
 mod wiring;
 
+pub use latest::version;
 use repo::Repo;
 use serde::Serialize;
 
@@ -40,6 +42,11 @@ pub trait Checkout {
     /// Whether the index holds a change of `path` that is not committed yet; inside a hook, the index of that commit.
     fn staged(&self, _path: &str) -> bool {
         false
+    }
+    /// Each file under `path` the index changes: its name, its text at HEAD and its text in the index (`None` when it
+    /// is absent there).
+    fn staged_changes(&self, _path: &str) -> Vec<(String, Option<String>, Option<String>)> {
+        Vec::new()
     }
     /// `just --dump` of the repo's own justfile: `{}` without one, `None` when it cannot be parsed.
     fn just_dump(&self) -> Option<serde_json::Value>;
@@ -119,10 +126,12 @@ pub struct Options {
     pub required: Option<Vec<String>>,
     /// Rules to leave out, by name (one of [`RULES`]).
     pub skip: Vec<String>,
+    /// The latest released version of this tool, for `pins-fresh`; `""`: the rule does not apply.
+    pub latest: String,
 }
 
 /// The names of the rules `check` runs, in the order it prints them.
-pub const RULES: [&str; 8] = [
+pub const RULES: [&str; 9] = [
     "agents",
     "tiers",
     "release",
@@ -131,6 +140,7 @@ pub const RULES: [&str; 8] = [
     "ci",
     "no-vendored",
     "wiring",
+    "pins-fresh",
 ];
 
 /// Every rule's findings for a checkout, without the rules in `options.skip` or `[check] skip` in `dev-flow.toml`.
@@ -157,6 +167,7 @@ fn run_all(repo: &Repo<'_>, options: &Options) -> Vec<Finding> {
     findings.extend(ci::check(repo, options.required.as_deref()));
     findings.extend(vendored::check(repo));
     findings.extend(wiring::check(repo));
+    findings.extend(latest::check(repo, &options.latest));
     findings
 }
 

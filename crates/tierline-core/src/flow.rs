@@ -13,7 +13,9 @@ use toml::{Table, Value};
 
 pub(crate) use gate::glob_to_regex;
 pub use gate::{Gate, GateScope};
-pub use zones::{Periodic, Zone, Zones};
+pub use zones::{
+    DEFAULT_ZONE_FILE, Periodic, ZONE_PREFIX, Zone, ZoneDef, ZoneFile, ZoneMode, Zones, zone_ref,
+};
 
 /// The file name at the repo root.
 pub const FILE: &str = "dev-flow.toml";
@@ -32,19 +34,6 @@ pub const KINDS: [&str; 8] = [
 pub const BUDGETS: [&str; 4] = ["commit", "landing", "release", "nightly"];
 
 const TIERS: [&str; 5] = ["T0", "T1", "T2", "T3", "T4"];
-const FIX_TIERS: [&str; 11] = [
-    "T0",
-    "T1",
-    "T2",
-    "T3",
-    "T4",
-    "commit",
-    "push",
-    "landing",
-    "after-merge",
-    "nightly",
-    "release",
-];
 const KEYS: [&str; 16] = [
     "kind",
     "tool",
@@ -111,6 +100,8 @@ pub struct FlowFile {
     pub zones: Zones,
     /// `[select.narrow] cargo`: the hooks to narrow to workspace packages.
     pub narrow: Vec<String>,
+    /// `[select.narrow] mode = "enforce"`: `select` emits narrowed package commands; the default (`"shadow"`) keeps whole-workspace commands.
+    pub narrow_enforce: bool,
     /// The `[periodic.<name>]` tiers by name.
     pub periodic: BTreeMap<String, Periodic>,
     /// `[run.locks]`: named groups of hook ids that never run side by side.
@@ -119,40 +110,33 @@ pub struct FlowFile {
     pub gate: Gate,
     /// `[check]` settings (`skip`).
     pub check: Check,
-    /// `[fix]` per-tier safe autofix commands (`T0`..`T4` or tier names).
+    /// `[fix]`: per-tier safe autofix commands (`tier -> [cmd, ...]`), run before tier checks under `run --fix`.
     pub fix: BTreeMap<String, Vec<String>>,
 }
 
 impl FlowFile {
-    /// The declared `[fix]` commands for `tier`, matching both the tier name and its `T0`..`T4` alias.
+    /// Declared safe autofix commands for `tier`, checking both `T0`..`T4` and their canonical names.
     #[must_use]
-    pub fn fix_commands(&self, tier: &str) -> Vec<&str> {
-        let mut commands = Vec::new();
-        if let Some(list) = self.fix.get(tier) {
-            commands.extend(list.iter().map(String::as_str));
+    pub fn fix_commands(&self, tier: &str) -> &[String] {
+        if let Some(cmds) = self.fix.get(tier) {
+            return cmds;
         }
-        if let Some(alias) = tier_alias(tier)
-            && let Some(list) = self.fix.get(alias)
-        {
-            commands.extend(list.iter().map(String::as_str));
-        }
-        commands
-    }
-}
-
-fn tier_alias(tier: &str) -> Option<&'static str> {
-    match tier {
-        "T0" => Some("commit"),
-        "commit" => Some("T0"),
-        "T1" => Some("push"),
-        "push" => Some("T1"),
-        "T2" => Some("landing"),
-        "landing" => Some("T2"),
-        "T3" => Some("after-merge"),
-        "after-merge" => Some("T3"),
-        "T4" => Some("nightly"),
-        "nightly" => Some("T4"),
-        _ => None,
+        let alias = match tier {
+            "T0" => Some("commit"),
+            "T1" => Some("push"),
+            "T2" => Some("landing"),
+            "T3" => Some("after-merge"),
+            "T4" => Some("nightly"),
+            "commit" => Some("T0"),
+            "push" => Some("T1"),
+            "landing" => Some("T2"),
+            "after-merge" => Some("T3"),
+            "nightly" => Some("T4"),
+            _ => None,
+        };
+        alias
+            .and_then(|name| self.fix.get(name))
+            .map_or(&[], Vec::as_slice)
     }
 }
 
@@ -382,7 +366,7 @@ pub fn parse(content: &str) -> Result<FlowFile, FlowError> {
         .map(diagram)
         .transpose()?
         .unwrap_or_default();
-    let (full_on, zones, narrow) = data
+    let (full_on, zones, narrow, narrow_enforce) = data
         .get("select")
         .map(zones::select)
         .transpose()?
@@ -395,11 +379,7 @@ pub fn parse(content: &str) -> Result<FlowFile, FlowError> {
     let locks = data.get("run").map(locks).transpose()?.unwrap_or_default();
     let gate = section(&data, "gate", gate::gate)?;
     let check = section(&data, "check", check_section)?;
-    let fix = data
-        .get("fix")
-        .map(|value| fix_section(value, &periodic))
-        .transpose()?
-        .unwrap_or_default();
+    let fix = fix_section(data.get("fix"), &periodic)?;
     Ok(FlowFile {
         tiers: parsed_tiers,
         locks,
@@ -409,6 +389,7 @@ pub fn parse(content: &str) -> Result<FlowFile, FlowError> {
         full_on,
         zones,
         narrow,
+        narrow_enforce,
         periodic,
         kind: kind.to_owned(),
         tool,
@@ -489,29 +470,32 @@ fn check_section(value: &Value) -> Result<Check, FlowError> {
 }
 
 fn fix_section(
-    value: &Value,
+    value: Option<&Value>,
     periodic: &BTreeMap<String, Periodic>,
 ) -> Result<BTreeMap<String, Vec<String>>, FlowError> {
+    let Some(value) = value else {
+        return Ok(BTreeMap::new());
+    };
     let Value::Table(tiers) = value else {
         return invalid("fix must be a table");
     };
     let mut found = BTreeMap::new();
     for (tier, raw) in tiers {
-        if !FIX_TIERS.contains(&tier.as_str()) && !periodic.contains_key(tier) {
-            return invalid(format!(
-                "fix has unknown key `{tier}` (one of {} or a [periodic.<name>])",
-                FIX_TIERS.join(", ")
-            ));
+        let known = TIERS.contains(&tier.as_str())
+            || crate::record::TIERS.contains(&tier.as_str())
+            || periodic.contains_key(tier);
+        if !known {
+            return invalid(format!("fix: unknown tier `{tier}`"));
         }
         let Value::Array(rows) = raw else {
             return invalid(format!("fix.{tier} must be a list of command lines"));
         };
-        let mut commands = Vec::with_capacity(rows.len());
+        let mut cmds = Vec::with_capacity(rows.len());
         for (index, row) in (1_usize..).zip(rows) {
             text(row, &format!("fix.{tier} {index}"))?;
-            commands.push(row.as_str().unwrap_or_default().to_owned());
+            cmds.push(row.as_str().unwrap_or_default().to_owned());
         }
-        found.insert(tier.clone(), commands);
+        found.insert(tier.clone(), cmds);
     }
     Ok(found)
 }
@@ -560,6 +544,37 @@ mod tests {
             parse("kind = \"tool\"\n[check]\n").unwrap().check.skip,
             Vec::<String>::new()
         );
+        let with_fix = parse(
+            "kind = \"tool\"\n[fix]\nT0 = [\"cargo fmt\"]\nlanding = [\"ruff check --fix .\"]\n",
+        )
+        .unwrap();
+        assert_eq!(with_fix.fix_commands("T0"), ["cargo fmt"]);
+        assert_eq!(with_fix.fix_commands("commit"), ["cargo fmt"]);
+        assert_eq!(with_fix.fix_commands("T2"), ["ruff check --fix ."]);
+        assert_eq!(with_fix.fix_commands("landing"), ["ruff check --fix ."]);
+        let empty: &[String] = &[];
+        assert_eq!(with_fix.fix_commands("release"), empty);
+    }
+
+    #[test]
+    fn wrong_fix_section_is_refused() {
+        let kind = "kind = \"tool\"\n";
+        let cases = [
+            ("fix = 1", "fix must be a table"),
+            ("[fix]\nbogus = [\"x\"]", "fix: unknown tier `bogus`"),
+            (
+                "[fix]\nT0 = \"cargo fmt\"",
+                "fix.T0 must be a list of command lines",
+            ),
+            ("[fix]\nT0 = [\"\"]", "fix.T0 1 must be a non-empty string"),
+        ];
+        for (content, expected) in cases {
+            let got = why(&format!("{kind}{content}"));
+            assert!(
+                got.starts_with("dev-flow.toml: ") && got.contains(expected),
+                "{content}: {got}"
+            );
+        }
     }
 
     #[test]
@@ -684,43 +699,6 @@ mod tests {
         ];
         for (content, expected) in cases {
             let got = why(&format!("{kind}{content}"));
-            assert!(
-                got.starts_with("dev-flow.toml: ") && got.contains(expected),
-                "{content}: {got}"
-            );
-        }
-    }
-
-    #[test]
-    fn fix_section_is_parsed_and_validated() {
-        let file = parse(
-            "kind = \"tool\"\n[fix]\nT0 = [\"ruff check --fix\", \"cargo fmt\"]\nlanding = [\"prettier --write .\"]\n",
-        )
-        .unwrap();
-        assert_eq!(file.fix_commands("T0"), ["ruff check --fix", "cargo fmt"]);
-        assert_eq!(
-            file.fix_commands("commit"),
-            ["ruff check --fix", "cargo fmt"]
-        );
-        assert_eq!(file.fix_commands("T2"), ["prettier --write ."]);
-        assert!(file.fix_commands("release").is_empty());
-
-        let periodic = parse(
-            "kind = \"tool\"\n[periodic.weekly]\ncadence = \"weekly\"\nmax-age = \"10d\"\n[fix]\nweekly = [\"just fix\"]\n",
-        )
-        .unwrap();
-        assert_eq!(periodic.fix_commands("weekly"), ["just fix"]);
-
-        for (content, expected) in [
-            ("fix = 1", "fix must be a table"),
-            ("[fix]\nbogus = [\"x\"]", "fix has unknown key `bogus`"),
-            (
-                "[fix]\nT0 = \"x\"",
-                "fix.T0 must be a list of command lines",
-            ),
-            ("[fix]\nT0 = [\"\"]", "fix.T0 1 must be a non-empty string"),
-        ] {
-            let got = why(&format!("kind = \"tool\"\n{content}"));
             assert!(
                 got.starts_with("dev-flow.toml: ") && got.contains(expected),
                 "{content}: {got}"

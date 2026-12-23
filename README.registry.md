@@ -25,8 +25,43 @@ budgets and the gate wiring.
 
 Status: alpha. Before 1.0 a minor release can break the command line or the config format
 ([versioning](https://github.com/evocaslab/tierline/blob/v0.6.0/docs/RELEASING.md#which-number-to-bump)). Why it works this way: [decision records](https://github.com/evocaslab/tierline/blob/v0.6.0/docs/decisions).
-[Contributing](https://github.com/evocaslab/.github/blob/main/CONTRIBUTING.md) ·
+[Contributing](https://github.com/evocaslab/tierline/blob/v0.6.0/CONTRIBUTING.md) ·
 [Security policy](https://github.com/evocaslab/tierline/security/policy).
+
+## In plain words
+
+**One-sentence answer:** `tierline` checks that a project runs the right safety checks at the right time—quick checks
+while you work, full checks before changes join the main copy, and deep checks on a regular schedule—so small mistakes
+are caught early without slowing everyone down.
+
+Before you pull out of the driveway, you glance at your mirrors and fasten your seatbelt so obvious problems are caught
+right away. Before a long road trip, you check the tires, oil, and brakes so nothing fails when everyone is counting on
+the ride. Once a season, a mechanic puts the car on a lift to inspect the deeper parts you cannot easily check at home.
+Doing the full mechanic inspection every morning would keep you from ever leaving the house, while skipping it
+altogether would let hidden wear turn into a breakdown. This tool acts like a shop inspector for that routine,
+verifying that every check station is wired up, finishes on time, and has not been quietly switched off.
+
+**A tiny example:** Suppose you fix a spelling mistake in a help message and update a small calculation.
+
+- **At commit:** Fast checks inspect only the files you touched—fixing formatting, catching obvious typos, and scanning
+  for accidental secrets—in a few seconds so you can save your work right away.
+- **At landing:** Before your change joins the main branch, the full suite merges your branch with the latest main code
+  and runs type checks, unit and integration tests, and the full build.
+- **After the merge:** Slower end-to-end suites can run on the main branch without holding up daily work (or a project
+  can explicitly mark this stage `"none"` when it has none).
+- **On a schedule:** Periodic runs—such as dependency audits, drift checks, or a nightly suite—confirm the whole
+  project stays healthy on a clock and file follow-up work; a failing or stale record blocks tagging a release.
+
+**Where the analogy breaks:**
+
+- **Software changes combine with other people's work:** A car only has one driver at a time, whereas two separate code
+  changes that each pass on their own can break when merged together—which is why the landing check tests your branch
+  already merged with the main copy.
+- **Checks can be flaky, not just slow:** A mechanic's lift gives the same answer twice in a row, while some software
+  tests fail randomly; unreliable checks belong in later stages with a follow-up fix rather than blocking every save.
+- **Some stages are optional or advisory:** Every car needs brakes checked, but a project can explicitly mark
+  push-time or post-merge stages as `"none"` or advisory—as long as the choice is written down instead of silently
+  missing.
 
 ## Install
 
@@ -114,10 +149,12 @@ tierline ci --check                    # write nothing, exit 1 when that workflo
 tierline check [DIR]                   # one line per broken rule, exit 1; --warn, --json, --skip RULE
 tierline check --base origin/main --required-file rules.json   # also judge the changelog and the required checks
 tierline check --format ommascore      # one check-result/1 record per rule, for `ommascore verdict`
+tierline check --latest 0.6.0          # also fail a tierline pin that is behind this release, which you look up
 tierline select --base origin/main     # the hooks the changes need, and the commands that run them (JSON)
 tierline shard --times times.jsonl --budget 420 --cores 16   # split the hooks into shards by their measured time
 tierline run --tier landing                            # run the gate hook by hook, record the result
 tierline run --tier push --fix                         # a fixer's changes are no failure; lists the changed files
+TIERLINE_HOOK_CACHE=1 tierline run --tier landing      # skip a hook that passed on this very content
 tierline record add --tier landing --result pass       # a tier record as a git note on HEAD
 tierline record check HEAD --tier landing              # exit 0 when the records prove a pass of the tree
 tierline record merge refs/notes/remotes/origin/tierline   # join the fetched records with the local ones
@@ -145,6 +182,7 @@ tierline agent-help                    # one page for agents: commands, exit cod
 | `ci` | the workflows exist and the required checks are jobs of the landing tier |
 | `no-vendored` | no copied check script, and no script or config whose header comment says it is a copy |
 | `wiring` | the hook that runs the check exists, can fail (no `--warn`) and pins the `tool` version of `dev-flow.toml`, and a CI job runs it (no `SKIP`), or a CI job or a landing recipe calls `tierline run --tier landing` |
+| `pins-fresh` | with `--latest X.Y.Z` only: no pin of this tool (`tool`, the hook config, the workflows) is behind it; a failure says `behind: major`, `minor` or `patch` |
 
 The method behind the rules, what each command enforces, and the formats of the files `proof` and `stats` read:
 [the development flow](https://github.com/evocaslab/tierline/blob/v0.6.0/docs/methodology/dev-flow.md) and [the gate tiers](https://github.com/evocaslab/tierline/blob/v0.6.0/docs/methodology/gate-tiers.md).
@@ -167,6 +205,12 @@ The longer reference:
   `check --format ommascore`.
 - [Time limits](https://github.com/evocaslab/tierline/blob/v0.6.0/docs/reference/time-limits.md): a loaded machine, waits that do not count, a caller with its own
   limits.
+
+## Units to split
+
+[`crates/splitcheck`](https://github.com/evocaslab/tierline/blob/v0.6.0/crates/splitcheck/README.md) is a second program of this workspace, not released yet: it names
+large source files and packages, dependency cycles and forbidden uses, and fails when one is new or grows. A gate runs
+it as one more hook; it shares no code with `tierline`.
 
 ## Use with AI agents
 
@@ -220,6 +264,8 @@ just release-check   # on a clean main: the tag equals the `version` in Cargo.to
   requests, and a `nightly` job that runs `just q-nightly` (the full gate) once a day and records the result in the
   `refs/notes/tierline` notes; the release workflow refuses a tag whose records do not prove it.
 - Layout: [ARCHITECTURE.md](https://github.com/evocaslab/tierline/blob/v0.6.0/ARCHITECTURE.md). Releasing: [docs/RELEASING.md](https://github.com/evocaslab/tierline/blob/v0.6.0/docs/RELEASING.md).
+- History: [CHANGELOG.md](https://github.com/evocaslab/tierline/blob/v0.6.0/CHANGELOG.md), one note per landed branch in [docs/changelog/](https://github.com/evocaslab/tierline/blob/v0.6.0/docs/changelog).
+- Also: [user stories](https://github.com/evocaslab/tierline/blob/v0.6.0/docs/user-stories.md), the [brand page](https://github.com/evocaslab/tierline/blob/v0.6.0/docs/brand.md) and its [brand.yaml](https://github.com/evocaslab/tierline/blob/v0.6.0/brand/brand.yaml).
 
 ## Needs
 
@@ -240,6 +286,7 @@ Tools and network, generated from [needs.yaml](https://github.com/evocaslab/tier
 | `tmux` (tool) | develop | optional | hosts the Claude Code sessions (just cc-1) |
 | `claude` (tool) | develop | optional | Claude Code is the agent that works in this repo |
 | `cargo` (tool) | develop, test, release | required | builds and checks the Rust workspace |
+| `cc` (tool) | develop, test, release | required | compiles the tree-sitter grammars of splitcheck |
 | `cargo-nextest` (tool) | develop, test | required | runs the Rust tests (just q-test) |
 | `cargo-deny` (tool) | develop, release | required | advisories, licenses, bans and sources of the Rust dependencies (just q-deny) |
 | `ommascore` (tool) | ci | required | gives the verdict on the flow and dossier check records in the ci workflow |
@@ -249,4 +296,6 @@ Tools and network, generated from [needs.yaml](https://github.com/evocaslab/tier
 
 ## License
 
-MIT or Apache-2.0, at your option: [LICENSE](https://github.com/evocaslab/tierline/blob/v0.6.0/LICENSE).
+Code, schemas and templates: MIT or Apache-2.0, at your option: [LICENSE](https://github.com/evocaslab/tierline/blob/v0.6.0/LICENSE). Documentation: CC BY 4.0. The name
+and logo are not licensed: [TRADEMARKS.md](https://github.com/evocaslab/tierline/blob/v0.6.0/TRADEMARKS.md). Third-party files keep their own licence
+([REUSE.toml](https://github.com/evocaslab/tierline/blob/v0.6.0/REUSE.toml)).

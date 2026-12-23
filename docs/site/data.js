@@ -79,6 +79,11 @@ export default {
               "message": "X.Y.Z",
               "rule": "wiring",
               "state": "ok"
+            },
+            {
+              "message": "no latest version given (--latest)",
+              "rule": "pins-fresh",
+              "state": "n.a."
             }
           ],
           "id": "nothing",
@@ -134,6 +139,11 @@ export default {
               "message": "no hook in .pre-commit-config.yaml runs `tierline check`",
               "rule": "wiring",
               "state": "fail"
+            },
+            {
+              "message": "no latest version given (--latest)",
+              "rule": "pins-fresh",
+              "state": "n.a."
             }
           ],
           "id": "no-hook",
@@ -187,6 +197,11 @@ export default {
               "message": "no hook in .pre-commit-config.yaml runs `tierline check`",
               "rule": "wiring",
               "state": "fail"
+            },
+            {
+              "message": "no latest version given (--latest)",
+              "rule": "pins-fresh",
+              "state": "n.a."
             }
           ],
           "id": "warn",
@@ -238,6 +253,11 @@ export default {
               "message": "X.Y.Z",
               "rule": "wiring",
               "state": "ok"
+            },
+            {
+              "message": "no latest version given (--latest)",
+              "rule": "pins-fresh",
+              "state": "n.a."
             }
           ],
           "id": "tier",
@@ -289,6 +309,11 @@ export default {
               "message": "X.Y.Z",
               "rule": "wiring",
               "state": "ok"
+            },
+            {
+              "message": "no latest version given (--latest)",
+              "rule": "pins-fresh",
+              "state": "n.a."
             }
           ],
           "id": "release",
@@ -340,6 +365,11 @@ export default {
               "message": "X.Y.Z",
               "rule": "wiring",
               "state": "ok"
+            },
+            {
+              "message": "no latest version given (--latest)",
+              "rule": "pins-fresh",
+              "state": "n.a."
             }
           ],
           "id": "model",
@@ -396,6 +426,11 @@ export default {
               "message": "X.Y.Z",
               "rule": "wiring",
               "state": "ok"
+            },
+            {
+              "message": "no latest version given (--latest)",
+              "rule": "pins-fresh",
+              "state": "n.a."
             }
           ],
           "id": "nothing",
@@ -451,6 +486,11 @@ export default {
               "message": "no hook in .pre-commit-config.yaml runs `tierline check`",
               "rule": "wiring",
               "state": "fail"
+            },
+            {
+              "message": "no latest version given (--latest)",
+              "rule": "pins-fresh",
+              "state": "n.a."
             }
           ],
           "id": "no-hook",
@@ -504,6 +544,11 @@ export default {
               "message": "no hook in .pre-commit-config.yaml runs `tierline check`",
               "rule": "wiring",
               "state": "fail"
+            },
+            {
+              "message": "no latest version given (--latest)",
+              "rule": "pins-fresh",
+              "state": "n.a."
             }
           ],
           "id": "warn",
@@ -555,6 +600,11 @@ export default {
               "message": "X.Y.Z",
               "rule": "wiring",
               "state": "ok"
+            },
+            {
+              "message": "no latest version given (--latest)",
+              "rule": "pins-fresh",
+              "state": "n.a."
             }
           ],
           "id": "tier",
@@ -606,6 +656,11 @@ export default {
               "message": "X.Y.Z",
               "rule": "wiring",
               "state": "ok"
+            },
+            {
+              "message": "no latest version given (--latest)",
+              "rule": "pins-fresh",
+              "state": "n.a."
             }
           ],
           "id": "release",
@@ -657,6 +712,11 @@ export default {
               "message": "X.Y.Z",
               "rule": "wiring",
               "state": "ok"
+            },
+            {
+              "message": "no latest version given (--latest)",
+              "rule": "pins-fresh",
+              "state": "n.a."
             }
           ],
           "id": "model",
@@ -713,6 +773,11 @@ export default {
               "message": "X.Y.Z",
               "rule": "wiring",
               "state": "ok"
+            },
+            {
+              "message": "no latest version given (--latest)",
+              "rule": "pins-fresh",
+              "state": "n.a."
             }
           ],
           "id": "nothing",
@@ -768,6 +833,11 @@ export default {
               "message": "no hook in .pre-commit-config.yaml runs `tierline check`",
               "rule": "wiring",
               "state": "fail"
+            },
+            {
+              "message": "no latest version given (--latest)",
+              "rule": "pins-fresh",
+              "state": "n.a."
             }
           ],
           "id": "no-hook",
@@ -821,6 +891,11 @@ export default {
               "message": "no hook in .pre-commit-config.yaml runs `tierline check`",
               "rule": "wiring",
               "state": "fail"
+            },
+            {
+              "message": "no latest version given (--latest)",
+              "rule": "pins-fresh",
+              "state": "n.a."
             }
           ],
           "id": "warn",
@@ -872,6 +947,11 @@ export default {
               "message": "X.Y.Z",
               "rule": "wiring",
               "state": "ok"
+            },
+            {
+              "message": "no latest version given (--latest)",
+              "rule": "pins-fresh",
+              "state": "n.a."
             }
           ],
           "id": "tier",
@@ -923,6 +1003,11 @@ export default {
               "message": "X.Y.Z",
               "rule": "wiring",
               "state": "ok"
+            },
+            {
+              "message": "no latest version given (--latest)",
+              "rule": "pins-fresh",
+              "state": "n.a."
             }
           ],
           "id": "release",
@@ -974,6 +1059,11 @@ export default {
               "message": "X.Y.Z",
               "rule": "wiring",
               "state": "ok"
+            },
+            {
+              "message": "no latest version given (--latest)",
+              "rule": "pins-fresh",
+              "state": "n.a."
             }
           ],
           "id": "model",
@@ -1030,6 +1120,11 @@ export default {
               "message": "X.Y.Z",
               "rule": "wiring",
               "state": "ok"
+            },
+            {
+              "message": "no latest version given (--latest)",
+              "rule": "pins-fresh",
+              "state": "n.a."
             }
           ],
           "id": "nothing",
@@ -1085,6 +1180,11 @@ export default {
               "message": "no hook in .pre-commit-config.yaml runs `tierline check`",
               "rule": "wiring",
               "state": "fail"
+            },
+            {
+              "message": "no latest version given (--latest)",
+              "rule": "pins-fresh",
+              "state": "n.a."
             }
           ],
           "id": "no-hook",
@@ -1138,6 +1238,11 @@ export default {
               "message": "no hook in .pre-commit-config.yaml runs `tierline check`",
               "rule": "wiring",
               "state": "fail"
+            },
+            {
+              "message": "no latest version given (--latest)",
+              "rule": "pins-fresh",
+              "state": "n.a."
             }
           ],
           "id": "warn",
@@ -1189,6 +1294,11 @@ export default {
               "message": "X.Y.Z",
               "rule": "wiring",
               "state": "ok"
+            },
+            {
+              "message": "no latest version given (--latest)",
+              "rule": "pins-fresh",
+              "state": "n.a."
             }
           ],
           "id": "tier",
@@ -1240,6 +1350,11 @@ export default {
               "message": "X.Y.Z",
               "rule": "wiring",
               "state": "ok"
+            },
+            {
+              "message": "no latest version given (--latest)",
+              "rule": "pins-fresh",
+              "state": "n.a."
             }
           ],
           "id": "release",
@@ -1290,6 +1405,11 @@ export default {
               "message": "X.Y.Z",
               "rule": "wiring",
               "state": "ok"
+            },
+            {
+              "message": "no latest version given (--latest)",
+              "rule": "pins-fresh",
+              "state": "n.a."
             }
           ],
           "id": "model",
@@ -1351,6 +1471,11 @@ export default {
               "message": "X.Y.Z",
               "rule": "wiring",
               "state": "ok"
+            },
+            {
+              "message": "no latest version given (--latest)",
+              "rule": "pins-fresh",
+              "state": "n.a."
             }
           ],
           "id": "nothing",
@@ -1413,6 +1538,11 @@ export default {
               "message": "no hook in .pre-commit-config.yaml runs `tierline check`",
               "rule": "wiring",
               "state": "fail"
+            },
+            {
+              "message": "no latest version given (--latest)",
+              "rule": "pins-fresh",
+              "state": "n.a."
             }
           ],
           "id": "no-hook",
@@ -1473,6 +1603,11 @@ export default {
               "message": "no hook in .pre-commit-config.yaml runs `tierline check`",
               "rule": "wiring",
               "state": "fail"
+            },
+            {
+              "message": "no latest version given (--latest)",
+              "rule": "pins-fresh",
+              "state": "n.a."
             }
           ],
           "id": "warn",
@@ -1531,6 +1666,11 @@ export default {
               "message": "X.Y.Z",
               "rule": "wiring",
               "state": "ok"
+            },
+            {
+              "message": "no latest version given (--latest)",
+              "rule": "pins-fresh",
+              "state": "n.a."
             }
           ],
           "id": "tier",
@@ -1594,6 +1734,11 @@ export default {
               "message": "X.Y.Z",
               "rule": "wiring",
               "state": "ok"
+            },
+            {
+              "message": "no latest version given (--latest)",
+              "rule": "pins-fresh",
+              "state": "n.a."
             }
           ],
           "id": "release",
@@ -1652,6 +1797,11 @@ export default {
               "message": "X.Y.Z",
               "rule": "wiring",
               "state": "ok"
+            },
+            {
+              "message": "no latest version given (--latest)",
+              "rule": "pins-fresh",
+              "state": "n.a."
             }
           ],
           "id": "model",
@@ -1715,6 +1865,11 @@ export default {
               "message": "X.Y.Z",
               "rule": "wiring",
               "state": "ok"
+            },
+            {
+              "message": "no latest version given (--latest)",
+              "rule": "pins-fresh",
+              "state": "n.a."
             }
           ],
           "id": "nothing",
@@ -1777,6 +1932,11 @@ export default {
               "message": "no hook in .pre-commit-config.yaml runs `tierline check`",
               "rule": "wiring",
               "state": "fail"
+            },
+            {
+              "message": "no latest version given (--latest)",
+              "rule": "pins-fresh",
+              "state": "n.a."
             }
           ],
           "id": "no-hook",
@@ -1837,6 +1997,11 @@ export default {
               "message": "no hook in .pre-commit-config.yaml runs `tierline check`",
               "rule": "wiring",
               "state": "fail"
+            },
+            {
+              "message": "no latest version given (--latest)",
+              "rule": "pins-fresh",
+              "state": "n.a."
             }
           ],
           "id": "warn",
@@ -1895,6 +2060,11 @@ export default {
               "message": "X.Y.Z",
               "rule": "wiring",
               "state": "ok"
+            },
+            {
+              "message": "no latest version given (--latest)",
+              "rule": "pins-fresh",
+              "state": "n.a."
             }
           ],
           "id": "tier",
@@ -1958,6 +2128,11 @@ export default {
               "message": "X.Y.Z",
               "rule": "wiring",
               "state": "ok"
+            },
+            {
+              "message": "no latest version given (--latest)",
+              "rule": "pins-fresh",
+              "state": "n.a."
             }
           ],
           "id": "release",
@@ -2016,6 +2191,11 @@ export default {
               "message": "X.Y.Z",
               "rule": "wiring",
               "state": "ok"
+            },
+            {
+              "message": "no latest version given (--latest)",
+              "rule": "pins-fresh",
+              "state": "n.a."
             }
           ],
           "id": "model",
@@ -2079,6 +2259,11 @@ export default {
               "message": "X.Y.Z",
               "rule": "wiring",
               "state": "ok"
+            },
+            {
+              "message": "no latest version given (--latest)",
+              "rule": "pins-fresh",
+              "state": "n.a."
             }
           ],
           "id": "nothing",
@@ -2141,6 +2326,11 @@ export default {
               "message": "no hook in .pre-commit-config.yaml runs `tierline check`",
               "rule": "wiring",
               "state": "fail"
+            },
+            {
+              "message": "no latest version given (--latest)",
+              "rule": "pins-fresh",
+              "state": "n.a."
             }
           ],
           "id": "no-hook",
@@ -2201,6 +2391,11 @@ export default {
               "message": "no hook in .pre-commit-config.yaml runs `tierline check`",
               "rule": "wiring",
               "state": "fail"
+            },
+            {
+              "message": "no latest version given (--latest)",
+              "rule": "pins-fresh",
+              "state": "n.a."
             }
           ],
           "id": "warn",
@@ -2259,6 +2454,11 @@ export default {
               "message": "X.Y.Z",
               "rule": "wiring",
               "state": "ok"
+            },
+            {
+              "message": "no latest version given (--latest)",
+              "rule": "pins-fresh",
+              "state": "n.a."
             }
           ],
           "id": "tier",
@@ -2322,6 +2522,11 @@ export default {
               "message": "X.Y.Z",
               "rule": "wiring",
               "state": "ok"
+            },
+            {
+              "message": "no latest version given (--latest)",
+              "rule": "pins-fresh",
+              "state": "n.a."
             }
           ],
           "id": "release",
@@ -2380,6 +2585,11 @@ export default {
               "message": "X.Y.Z",
               "rule": "wiring",
               "state": "ok"
+            },
+            {
+              "message": "no latest version given (--latest)",
+              "rule": "pins-fresh",
+              "state": "n.a."
             }
           ],
           "id": "model",
@@ -2443,6 +2653,11 @@ export default {
               "message": "X.Y.Z",
               "rule": "wiring",
               "state": "ok"
+            },
+            {
+              "message": "no latest version given (--latest)",
+              "rule": "pins-fresh",
+              "state": "n.a."
             }
           ],
           "id": "nothing",
@@ -2505,6 +2720,11 @@ export default {
               "message": "no hook in .pre-commit-config.yaml runs `tierline check`",
               "rule": "wiring",
               "state": "fail"
+            },
+            {
+              "message": "no latest version given (--latest)",
+              "rule": "pins-fresh",
+              "state": "n.a."
             }
           ],
           "id": "no-hook",
@@ -2565,6 +2785,11 @@ export default {
               "message": "no hook in .pre-commit-config.yaml runs `tierline check`",
               "rule": "wiring",
               "state": "fail"
+            },
+            {
+              "message": "no latest version given (--latest)",
+              "rule": "pins-fresh",
+              "state": "n.a."
             }
           ],
           "id": "warn",
@@ -2623,6 +2848,11 @@ export default {
               "message": "X.Y.Z",
               "rule": "wiring",
               "state": "ok"
+            },
+            {
+              "message": "no latest version given (--latest)",
+              "rule": "pins-fresh",
+              "state": "n.a."
             }
           ],
           "id": "tier",
@@ -2686,6 +2916,11 @@ export default {
               "message": "X.Y.Z",
               "rule": "wiring",
               "state": "ok"
+            },
+            {
+              "message": "no latest version given (--latest)",
+              "rule": "pins-fresh",
+              "state": "n.a."
             }
           ],
           "id": "release",
@@ -2744,6 +2979,11 @@ export default {
               "message": "X.Y.Z",
               "rule": "wiring",
               "state": "ok"
+            },
+            {
+              "message": "no latest version given (--latest)",
+              "rule": "pins-fresh",
+              "state": "n.a."
             }
           ],
           "id": "model",

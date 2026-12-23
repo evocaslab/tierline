@@ -17,14 +17,20 @@ categories = ["command-line-utilities", "development-tools"]
 [workspace.dependencies]
 clap = { version = "4.6", features = ["derive"] }
 tierline_core = { package = "evocaslab-tierline-core", path = "crates/tierline-core", version = "0.6.0" }
+petgraph = { version = "0.8", default-features = false, features = ["std", "graphmap"] }
+proc-macro2 = "1.0"
 regex = "1.13"
 rustix = { version = "1.1", features = ["process"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 signal-hook = "0.4"
+syn = { version = "3.0", default-features = false, features = ["full", "parsing", "visit"] }
 tempfile = "3.27"
 thiserror = "2.0"
 toml = "1.2"
+tree-sitter = "0.27"
+tree-sitter-python = "0.25"
+tree-sitter-typescript = "0.23"
 yaml-rust2 = "0.13"
 
 [profile.release]

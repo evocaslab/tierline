@@ -1,23 +1,25 @@
 //! `select`: ask `git` what a branch touched and let the core name the hooks.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Args, ValueEnum};
 use serde::Serialize;
 use tierline_core::check::Checkout;
-use tierline_core::flow::FlowFile;
+use tierline_core::flow::{FlowFile, ZoneFile, Zones};
 use tierline_core::order::Ranking;
-use tierline_core::record::DEFAULT_REF;
+use tierline_core::record::{self, DEFAULT_REF};
 use tierline_core::run;
 use tierline_core::select::{
-    self, Change, Manifest, Mode, Request, Runner, Selection, raw_changes,
+    self, Change, Manifest, Mode, PeriodicState, Request, Runner, Selection, raw_changes,
 };
 
 use crate::checkout::Disk;
 use crate::commands::{Failure, SCHEMA_VERSION, flow_of};
 use crate::ledger;
 use crate::output;
+use crate::report::now;
 
 #[derive(Debug, Args)]
 pub(crate) struct SelectArgs {
@@ -92,11 +94,26 @@ struct Answer {
     zones_map: Option<String>,
 }
 
+/// The parsed zone file of `disk` when any zone uses `zone:<name>` references; `None` when none are used,
+/// or when the file is missing, unreadable or invalid.
+pub(crate) fn zone_file_of(disk: &Disk, zones: &Zones) -> Option<ZoneFile> {
+    if !zones.has_zone_refs() {
+        return None;
+    }
+    let text = disk.read(zones.zone_file_path())?;
+    ZoneFile::parse(&text).ok()
+}
+
 /// The map of zones that judged this selection without skipping anything: what a record keeps as evidence.
-pub(crate) fn shadow_map(file: &FlowFile, selection: &Selection) -> Option<String> {
-    let asked =
-        selection.mode == Mode::Selective && !file.zones.enforce && !file.zones.zones.is_empty();
-    asked.then(|| file.zones.map_id(&file.full_on))
+pub(crate) fn shadow_map(
+    file: &FlowFile,
+    selection: &Selection,
+    zone_file: Option<&ZoneFile>,
+) -> Option<String> {
+    let asked = selection.mode == Mode::Selective
+        && !file.zones.enforces_all()
+        && !file.zones.zones.is_empty();
+    asked.then(|| file.zones.map_id_with_zones(&file.full_on, zone_file))
 }
 
 /// What `git` says about the branch.
@@ -176,6 +193,8 @@ pub(crate) struct Files {
     pub untracked: Vec<String>,
     /// The text of the root hook config.
     pub config: Option<String>,
+    /// The path of the root hook config, when one exists.
+    pub config_path: Option<&'static str>,
 }
 
 pub(crate) fn files_of(disk: &Disk) -> Result<Files, Failure> {
@@ -186,14 +205,15 @@ pub(crate) fn files_of(disk: &Disk) -> Result<Files, Failure> {
     let untracked: Vec<String> = list(&ls(&["--others", "--exclude-standard"])?).collect();
     let mut all: Vec<String> = list(&ls(&[])?).collect();
     all.extend(untracked.iter().cloned());
-    let config = [".pre-commit-config.yaml", ".pre-commit-config.yml"]
+    let config_path = [".pre-commit-config.yaml", ".pre-commit-config.yml"]
         .into_iter()
-        .find(|path| disk.is_file(path))
-        .and_then(|path| disk.read(path));
+        .find(|path| disk.is_file(path));
+    let config = config_path.and_then(|path| disk.read(path));
     Ok(Files {
         all,
         untracked,
         config,
+        config_path,
     })
 }
 
@@ -253,6 +273,88 @@ pub(crate) struct Chosen {
     pub base: Option<String>,
     pub head: Option<String>,
     pub selection: Selection,
+    pub zone_file: Option<ZoneFile>,
+}
+
+/// The current host name, from `HOSTNAME`/`HOST` or `hostname`.
+fn host() -> Option<String> {
+    if let Some(name) = std::env::var_os("HOSTNAME")
+        .or_else(|| std::env::var_os("HOST"))
+        .and_then(|value| value.into_string().ok())
+        .map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty())
+    {
+        return Some(name);
+    }
+    let (code, out) = crate::checkout::run(Path::new("hostname"), &[], Path::new("."));
+    (code == 0)
+        .then(|| out.trim().to_owned())
+        .filter(|value| !value.is_empty())
+}
+
+/// Evaluate dynamic periodic freshness for every tier referenced by `[select.zones.<name>] requires-periodic`.
+fn periodic_states(
+    disk: &Disk,
+    file: &FlowFile,
+    merge_base: Option<&str>,
+) -> BTreeMap<String, PeriodicState> {
+    let mut tiers: BTreeMap<String, Option<f64>> = BTreeMap::new();
+    for zone in file.zones.zones.values() {
+        let Some(tier) = &zone.requires_periodic else {
+            continue;
+        };
+        let age = zone
+            .max_age_s
+            .or_else(|| file.periodic.get(tier).map(|periodic| periodic.max_age_s));
+        tiers
+            .entry(tier.clone())
+            .and_modify(|existing| {
+                *existing = match (*existing, age) {
+                    (Some(a), Some(b)) => Some(a.min(b)),
+                    (Some(a), None) => Some(a),
+                    (None, b) => b,
+                };
+            })
+            .or_insert(age);
+    }
+    if tiers.is_empty() {
+        return BTreeMap::new();
+    }
+    let text = ledger::lines(disk, DEFAULT_REF)
+        .ok()
+        .flatten()
+        .unwrap_or_default();
+    let records = record::parse(&text).records;
+    let machine = host();
+    let at = now();
+    tiers
+        .into_iter()
+        .map(|(tier, max_age_s)| {
+            let state = match (merge_base, max_age_s) {
+                (Some(base), Some(max_age)) => select::periodic_state(
+                    &records,
+                    &tier,
+                    max_age,
+                    machine.as_deref(),
+                    at,
+                    |commit| disk.git(&["merge-base", "--is-ancestor", commit, base]).0 == 0,
+                ),
+                (None, _) => PeriodicState {
+                    ok: false,
+                    passed_hooks: Vec::new(),
+                    has_hooks: false,
+                    reason: Some("no merge base".to_owned()),
+                },
+                (_, None) => PeriodicState {
+                    ok: false,
+                    passed_hooks: Vec::new(),
+                    has_hooks: false,
+                    reason: Some(format!("no max-age configured for {tier}")),
+                },
+            };
+            (tier, state)
+        })
+        .collect()
 }
 
 /// The hooks that the changes since `base` need; without a base every hook.
@@ -274,14 +376,27 @@ pub(crate) fn choose(
     } else {
         manifests_of(disk, &files.all)
     };
+    let base_config = match (diff.base.as_deref(), files.config_path) {
+        (Some(merge_base), Some(path)) if select::config_changed(&diff.changes) => {
+            let spec = format!("{merge_base}:{path}");
+            git(disk, &["show", &spec])
+        }
+        _ => None,
+    };
+    let zone_file = zone_file_of(disk, &file.zones);
+    let periodic = periodic_states(disk, file, diff.base.as_deref());
     let selection = select::select(&Request {
         config: files.config.as_deref(),
+        base_config: base_config.as_deref(),
         files: &files.all,
         changes: &diff.changes,
         full,
         full_on: &file.full_on,
         zones: &file.zones,
+        zone_file: zone_file.as_ref(),
+        periodic: &periodic,
         narrow: &file.narrow,
+        narrow_enforce: file.narrow_enforce,
         manifests: &manifests,
         stages,
         runner,
@@ -290,6 +405,7 @@ pub(crate) fn choose(
         base: diff.base,
         head: diff.head,
         selection,
+        zone_file,
     }
 }
 
@@ -300,6 +416,7 @@ fn reorder(
     stages: &[&str],
     runner: Runner,
     ranking: &Ranking,
+    narrow_enforce: bool,
 ) {
     if ranking.is_empty() {
         return;
@@ -313,7 +430,17 @@ fn reorder(
     );
     if plan.steps.iter().all(|step| step.hook.is_some()) {
         plan.fail_first(ranking);
-        selection.command = plan.steps.into_iter().map(|step| step.command).collect();
+        selection.command = plan
+            .steps
+            .into_iter()
+            .map(|step| {
+                if narrow_enforce {
+                    select::narrowed_command(step.command, &step.packages)
+                } else {
+                    step.command
+                }
+            })
+            .collect();
     }
 }
 
@@ -322,7 +449,10 @@ pub(crate) fn select(args: &SelectArgs) -> Result<ExitCode, Failure> {
     let mut file = flow_of(&disk.root)?;
     let files = files_of(&disk)?;
 
-    file.zones.enforce &= !args.shadow;
+    if args.shadow {
+        file.zones.force_shadow();
+    }
+    file.narrow_enforce &= !args.shadow;
     let chosen = choose(
         &disk,
         &file,
@@ -341,13 +471,14 @@ pub(crate) fn select(args: &SelectArgs) -> Result<ExitCode, Failure> {
             &stages,
             args.runner.runner(),
             &ranking,
+            file.narrow_enforce,
         );
     }
     let answer = Answer {
         schema_version: SCHEMA_VERSION,
         base: chosen.base,
         head: chosen.head,
-        zones_map: shadow_map(&file, &chosen.selection),
+        zones_map: shadow_map(&file, &chosen.selection, chosen.zone_file.as_ref()),
         selection: chosen.selection,
     };
     let line = serde_json::to_string(&answer).map_err(|error| Failure::usage(error.to_string()))?;

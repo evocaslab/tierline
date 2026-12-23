@@ -7,7 +7,7 @@ use clap::{Args, ValueEnum};
 use serde::Serialize;
 use tierline_core::budget;
 use tierline_core::check::{
-    Finding, Options, RULES, State, check as run_rules, required_from_rules,
+    Finding, Options, RULES, State, check as run_rules, required_from_rules, version,
 };
 use tierline_core::flow;
 
@@ -69,7 +69,11 @@ pub(crate) struct CheckArgs {
     /// A saved answer of GitHub's `repos/<owner>/<repo>/rules/branches/<branch>`, for the required checks.
     #[arg(long, conflicts_with = "required")]
     required_file: Option<PathBuf>,
-    /// Leave one rule out (repeatable): agents, tiers, release, changelog, diagram, ci, no-vendored or wiring.
+    /// The latest released version of tierline (X.Y.Z): also judge whether the pins are behind it.
+    #[arg(long, value_name = "VERSION", value_parser = release_version)]
+    latest: Option<String>,
+    /// Leave one rule out (repeatable): agents, tiers, release, changelog, diagram, ci, no-vendored, wiring or
+    /// pins-fresh.
     #[arg(long, value_name = "RULE", value_parser = clap::builder::PossibleValuesParser::new(RULES))]
     skip: Vec<String>,
     /// One JSON object per finding.
@@ -96,6 +100,12 @@ pub(crate) fn not_blank(text: &str) -> Result<String, &'static str> {
     }
 }
 
+fn release_version(text: &str) -> Result<String, &'static str> {
+    version(text)
+        .map(|_| text.to_owned())
+        .ok_or("not an X.Y.Z version")
+}
+
 pub(crate) fn check(args: &CheckArgs) -> Result<ExitCode, Failure> {
     let root = args
         .dir
@@ -120,6 +130,7 @@ pub(crate) fn check(args: &CheckArgs) -> Result<ExitCode, Failure> {
         base: args.base.clone(),
         required,
         skip: args.skip.clone(),
+        latest: args.latest.clone().unwrap_or_default(),
     };
     let disk = Disk { root };
     let findings = run_rules(&disk, &options);

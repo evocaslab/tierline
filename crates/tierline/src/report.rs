@@ -281,7 +281,15 @@ pub(crate) fn shadow(args: &ShadowArgs) -> Result<ExitCode, Failure> {
         min_trees: args.min_trees,
         since,
     };
-    let found = shadow::evidence(&records, &file.zones, &file.full_on, &file.periodic, bar);
+    let zone_file = crate::select::zone_file_of(&disk, &file.zones);
+    let found = shadow::evidence_with_zones(
+        &records,
+        &file.zones,
+        &file.full_on,
+        &file.periodic,
+        zone_file.as_ref(),
+        bar,
+    );
     if args.json {
         json_line(&serde_json::json!({"schema_version": SCHEMA_VERSION, "evidence": found}))?;
     } else {

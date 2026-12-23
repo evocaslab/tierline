@@ -21,6 +21,8 @@ fn the_good_repo_passes_every_rule() {
         "HEAD",
         "--required",
         "dev-flow",
+        "--latest",
+        "0.1.0",
     ]);
     let found = lines(&done.stdout);
     let rules = [
@@ -32,6 +34,7 @@ fn the_good_repo_passes_every_rule() {
         "ci",
         "no-vendored",
         "wiring",
+        "pins-fresh",
     ];
     assert_eq!(found.len(), rules.len(), "{found:#?}");
     for (line, rule) in found.iter().zip(rules) {
@@ -56,6 +59,29 @@ fn a_skipped_rule_is_not_run_and_a_wrong_name_is_refused() {
     );
     let done = repo.run(&["check", "--skip", "nope"]);
     assert_eq!(done.status.code(), Some(2), "{done:?}");
+}
+
+#[test]
+fn pins_behind_the_latest_version_fail() {
+    let repo = Fixture::good();
+    let done = repo.run(&["check", "--latest", "0.2.0"]);
+    assert_eq!(done.status.code(), Some(1), "{done:?}");
+    assert_eq!(
+        lines(&done.stdout),
+        [
+            "dev-flow pins-fresh: behind: minor: .pre-commit-config.yaml pins 0.1.0, latest is 0.2.0",
+            "dev-flow pins-fresh: behind: minor: dev-flow.toml pins 0.1.0, latest is 0.2.0",
+        ]
+    );
+    let done = repo.run(&["check", "--latest", "1.0.0", "--warn"]);
+    assert_eq!(done.status.code(), Some(0), "{done:?}");
+    let done = repo.run(&["check", "--latest", "newest"]);
+    assert_eq!(done.status.code(), Some(2), "{done:?}");
+    let done = repo.run(&["check", "--json"]);
+    assert!(
+        String::from_utf8_lossy(&done.stdout).contains(r#""rule":"pins-fresh","state":"n.a.""#),
+        "{done:?}"
+    );
 }
 
 #[test]
@@ -378,6 +404,14 @@ fn a_new_workflow_is_a_flow_change() {
     repo.write(".github/workflows/extra.yml", "on: [push]\njobs: {}\n");
     repo.commit("extra", LATER);
     repo.fails_with("is older than .github/workflows");
+}
+
+#[test]
+fn a_staged_workflow_change_without_the_model_fails_before_the_commit() {
+    let repo = pinned();
+    repo.replace(CI_PATH, "    steps:\n", "    steps:\n      - run: echo\n");
+    repo.git(&["add", CI_PATH]);
+    repo.fails_with("is older than the staged change of .github/workflows/");
 }
 
 #[test]
@@ -797,4 +831,61 @@ fn a_missing_folder_is_a_usage_error() {
     let done = repo.run(&["check", "nope"]);
     assert_eq!(done.status.code(), Some(2));
     assert_eq!(lines(&done.stderr), ["tierline: nope is not a folder"]);
+}
+
+#[test]
+fn zone_refs_require_zone_file_known_zones_and_every_zone_listed() {
+    let repo = Fixture::good();
+    let flow = repo.read("dev-flow.toml");
+    let zones_toml =
+        "[select]\n[select.zones.docs]\nneeds = [\"zone:docs\"]\nsafe = [\"zone:rust\"]\n";
+
+    // Missing default structure.yaml fails check.
+    repo.write("dev-flow.toml", &format!("{flow}{zones_toml}"));
+    repo.fails_with("zone file `structure.yaml` is missing");
+
+    // Present structure.yaml with an unlisted zone (`infra`) fails check.
+    repo.write(
+        "structure.yaml",
+        "zones:\n  docs:\n    paths: ['^docs/']\n  rust:\n    paths: ['^src/']\n  infra:\n    paths: ['^infra/']\n",
+    );
+    repo.fails_with("[select.zones.docs] leaves zone `infra` unlisted in needs or safe");
+
+    // Unknown zone:<name> fails check.
+    repo.write(
+        "dev-flow.toml",
+        &format!(
+            "{flow}[select]\n[select.zones.docs]\nneeds = [\"zone:docs\"]\nsafe = [\"zone:rust\", \"zone:infra\", \"zone:nope\"]\n"
+        ),
+    );
+    repo.fails_with("[select.zones.docs] references unknown zone `zone:nope`");
+
+    // All zones listed passes check.
+    repo.write(
+        "dev-flow.toml",
+        &format!(
+            "{flow}[select]\n[select.zones.docs]\nneeds = [\"zone:docs\"]\nsafe = [\"zone:rust\", \"zone:infra\"]\n"
+        ),
+    );
+    repo.passes();
+
+    // Custom zone-file override works.
+    repo.write(
+        "zones/custom.yaml",
+        "zones:\n  docs:\n    paths: ['^docs/']\n",
+    );
+    repo.write(
+        "dev-flow.toml",
+        &format!(
+            "{flow}[select]\nzone-file = \"zones/custom.yaml\"\n[select.zones.docs]\nneeds = [\"zone:docs\"]\n"
+        ),
+    );
+    repo.passes();
+
+    // Regex-only zone entry is unaffected even when structure.yaml is present with other zones.
+    repo.write(
+        "dev-flow.toml",
+        &format!("{flow}[select]\n[select.zones.docs]\nneeds = [\"^docs/\"]\n"),
+    );
+    repo.passes();
 }
