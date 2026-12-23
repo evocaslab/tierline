@@ -64,6 +64,10 @@ The `CHANGELOG.md` section of a release groups its entries under the [Keep a Cha
 headings `### Added`, `### Changed`, `### Fixed` and `### Removed`. When a release is breaking, a line starting with
 `Breaking:` under the version says what stops working and what to do. Sections up to 0.3.0 keep their older form.
 
+That section is the text of the GitHub release, with a link to the comparison with the previous tag
+(`scripts/release/notes.sh vX.Y.Z` prints it). A missing or empty section stops the `verify` job. A re-run does not
+change the notes of a release that already exists, so edit those on GitHub.
+
 Pick the number by hand from this table; these checks refuse a wrong one:
 
 - `scripts/release/versions.sh`: the tag equals the version in `Cargo.toml`, `Cargo.lock` and the wheel metadata.
