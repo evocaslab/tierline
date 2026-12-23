@@ -3,6 +3,7 @@
 //! A file that is there but wrong is refused with a one-line message: a caller never falls back to the built-in
 //! values because of it.
 
+mod crates;
 mod gate;
 mod zones;
 
@@ -11,6 +12,7 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 use toml::{Table, Value};
 
+pub use crates::CrateLimits;
 pub(crate) use gate::glob_to_regex;
 pub use gate::{Gate, GateScope};
 pub use zones::{
@@ -34,7 +36,8 @@ pub const KINDS: [&str; 8] = [
 pub const BUDGETS: [&str; 4] = ["commit", "landing", "release", "nightly"];
 
 const TIERS: [&str; 5] = ["T0", "T1", "T2", "T3", "T4"];
-const KEYS: [&str; 16] = [
+const KEYS: [&str; 17] = [
+    "crates",
     "kind",
     "tool",
     "tiers",
@@ -110,6 +113,10 @@ pub struct FlowFile {
     pub gate: Gate,
     /// `[check]` settings (`skip`).
     pub check: Check,
+    /// `[crates]`: the limits of every package.
+    pub crate_limits: CrateLimits,
+    /// `[crates.limit."<package>"]`: the limits of one package.
+    pub crate_overrides: BTreeMap<String, CrateLimits>,
     /// `[fix]`: per-tier safe autofix commands (`tier -> [cmd, ...]`), run before tier checks under `run --fix`.
     pub fix: BTreeMap<String, Vec<String>>,
 }
@@ -380,7 +387,10 @@ pub fn parse(content: &str) -> Result<FlowFile, FlowError> {
     let gate = section(&data, "gate", gate::gate)?;
     let check = section(&data, "check", check_section)?;
     let fix = fix_section(data.get("fix"), &periodic)?;
+    let (crate_limits, crate_overrides) = section(&data, "crates", crates::crates)?;
     Ok(FlowFile {
+        crate_limits,
+        crate_overrides,
         tiers: parsed_tiers,
         locks,
         gate,
@@ -703,6 +713,32 @@ mod tests {
                 got.starts_with("dev-flow.toml: ") && got.contains(expected),
                 "{content}: {got}"
             );
+        }
+    }
+
+    #[test]
+    fn crate_limits_are_read_and_wrong_ones_refused() {
+        let file = parse(
+            "kind = \"tool\"\n[crates]\nmax-cycle-modules = 1\n\
+             [crates.limit.app]\nmax-src-lines = 40000\nreason = \"r\"\n",
+        )
+        .unwrap();
+        assert_eq!(file.crate_limits.max_cycle_modules, Some(1));
+        assert_eq!(file.crate_overrides["app"].max_src_lines, Some(40_000));
+        let cases = [
+            ("crates = 1", "crates must be a table"),
+            (
+                "[crates]\nmax-src-lines = -1",
+                "crates: max-src-lines must be a number, 0 or more",
+            ),
+            (
+                "[crates.limit.app]\nmax-src-lines = 1",
+                "crates.limit.app: refused, it has no reason",
+            ),
+        ];
+        for (content, expected) in cases {
+            let got = why(&format!("kind = \"tool\"\n{content}"));
+            assert!(got.contains(expected), "{content}: {got}");
         }
     }
 

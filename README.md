@@ -145,6 +145,7 @@ skip = ["agents", "diagram"]
 tierline init [DIR] [--kind K]         # the smallest setup that passes check, into a repository without one
 tierline ci [DIR]                      # write .github/workflows/tierline.yml from dev-flow.toml
 tierline ci --check                    # write nothing, exit 1 when that workflow is not current
+tierline crates [DIR] [--json]         # size, test binaries and module cycles of each cargo package; exit 1 over a limit
 tierline check [DIR]                   # one line per broken rule, exit 1; --warn, --json, --skip RULE
 tierline check --base origin/main --required-file rules.json   # also judge the changelog and the required checks
 tierline check --format ommascore      # one check-result/1 record per rule, for `ommascore verdict`
@@ -193,6 +194,24 @@ weekly or monthly; `merge` is not a clock) on its schedule and by hand, then pus
 (`refs/notes/tierline`). Only that job has `contents: write`. A tier that is absent or `"none"` gives no job. The tools
 of the commands are the repository's own composite action `.github/actions/tierline-setup/action.yml` (input `tier`),
 called when the file exists. A command with `${{` or a line break is refused, and so is a second scheduled tier.
+
+`tierline crates` keeps a Rust workspace quick to rebuild. For each package with a `[package]` in its `Cargo.toml` it
+counts the lines in `src` (limit 30000), the integration-test binaries (limit 1, as each one links the whole crate graph
+again) and the groups of top-level modules that use each other (what blocks a split into crates; `--json` names the uses).
+A limit is changed with a flag or in `dev-flow.toml`, and one package's only with a reason:
+
+```toml
+[crates]
+max-cycle-modules = 1        # refuse any cycle; no limit when not set
+
+[crates.limit."big-package"]
+max-src-lines = 40000
+reason = "being split"
+```
+
+The module graph is read from the source: `crate::` and `super::` paths, `use` trees, `crate::` in macro arguments and
+names the crate root re-exports, without test code. It does not see `#[path]`, glob re-exports of the root or paths in
+strings. A release without this command refuses a `dev-flow.toml` with `[crates]`.
 
 The longer reference:
 

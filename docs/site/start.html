@@ -122,6 +122,7 @@ A repository can also turn rules off itself, in <code>dev-flow.toml</code> (<cod
 <div class="code"><div class="code-bar"><span>Shell</span><ui-copy data-target="#code-6"><button type="button" aria-label="Copy the Shell code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-6">tierline<span class="w"> </span>init<span class="w"> </span><span class="o">[</span>DIR<span class="o">]</span><span class="w"> </span><span class="o">[</span>--kind<span class="w"> </span>K<span class="o">]</span><span class="w">         </span><span class="c1"># the smallest setup that passes check, into a repository without one</span>
 tierline<span class="w"> </span>ci<span class="w"> </span><span class="o">[</span>DIR<span class="o">]</span><span class="w">                      </span><span class="c1"># write .github/workflows/tierline.yml from dev-flow.toml</span>
 tierline<span class="w"> </span>ci<span class="w"> </span>--check<span class="w">                    </span><span class="c1"># write nothing, exit 1 when that workflow is not current</span>
+tierline<span class="w"> </span>crates<span class="w"> </span><span class="o">[</span>DIR<span class="o">]</span><span class="w"> </span><span class="o">[</span>--json<span class="o">]</span><span class="w">         </span><span class="c1"># size, test binaries and module cycles of each cargo package; exit 1 over a limit</span>
 tierline<span class="w"> </span>check<span class="w"> </span><span class="o">[</span>DIR<span class="o">]</span><span class="w">                   </span><span class="c1"># one line per broken rule, exit 1; --warn, --json, --skip RULE</span>
 tierline<span class="w"> </span>check<span class="w"> </span>--base<span class="w"> </span>origin/main<span class="w"> </span>--required-file<span class="w"> </span>rules.json<span class="w">   </span><span class="c1"># also judge the changelog and the required checks</span>
 tierline<span class="w"> </span>check<span class="w"> </span>--format<span class="w"> </span>ommascore<span class="w">      </span><span class="c1"># one check-result/1 record per rule, for `ommascore verdict`</span>
@@ -197,6 +198,19 @@ weekly or monthly; <code>merge</code> is not a clock) on its schedule and by han
 (<code>refs/notes/tierline</code>). Only that job has <code>contents: write</code>. A tier that is absent or <code>&quot;none&quot;</code> gives no job. The tools
 of the commands are the repository's own composite action <code>.github/actions/tierline-setup/action.yml</code> (input <code>tier</code>),
 called when the file exists. A command with <code>${{</code> or a line break is refused, and so is a second scheduled tier.</p>
+<p><code>tierline crates</code> keeps a Rust workspace quick to rebuild. For each package with a <code>[package]</code> in its <code>Cargo.toml</code> it
+counts the lines in <code>src</code> (limit 30000), the integration-test binaries (limit 1, as each one links the whole crate graph
+again) and the groups of top-level modules that use each other (what blocks a split into crates; <code>--json</code> names the uses).
+A limit is changed with a flag or in <code>dev-flow.toml</code>, and one package's only with a reason:</p>
+<div class="code"><div class="code-bar"><span>TOML</span><ui-copy data-target="#code-7"><button type="button" aria-label="Copy the TOML code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-7"><span class="k">[crates]</span>
+<span class="n">max-cycle-modules</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="w">        </span><span class="c1"># refuse any cycle; no limit when not set</span>
+
+<span class="k">[crates.limit.</span><span class="s2">"big-package"</span><span class="k">]</span>
+<span class="n">max-src-lines</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">40000</span>
+<span class="n">reason</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"being split"</span></code></pre></div>
+<p>The module graph is read from the source: <code>crate::</code> and <code>super::</code> paths, <code>use</code> trees, <code>crate::</code> in macro arguments and
+names the crate root re-exports, without test code. It does not see <code>#[path]</code>, glob re-exports of the root or paths in
+strings. A release without this command refuses a <code>dev-flow.toml</code> with <code>[crates]</code>.</p>
 <p>The longer reference:</p>
 <ul>
 <li><a href="gate.html">Running the gate</a>: run only the hooks a change needs (<code>select</code>, zones, narrowed cargo
@@ -209,7 +223,7 @@ limits.</li>
 <h2 id="use-with-ai-agents"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-bot"/></svg>Use with AI agents <a class="anchor" href="#use-with-ai-agents" aria-label="Link to Use with AI agents">#</a></h2>
 <p>A coding agent can check a repository with <code>tierline check --json</code> (each object carries <code>schema_version</code>);
 <code>tierline agent-help</code> prints the commands, the exit codes and the JSON shapes. The skill <a href="https://github.com/evocaslab/tierline/blob/main/skills/tierline/SKILL.md"><code>skills/tierline/SKILL.md</code></a> (it needs <code>tierline</code> 0.1.0 or newer on <code>PATH</code>):</p>
-<div class="code"><div class="code-bar"><span>Shell</span><ui-copy data-target="#code-7"><button type="button" aria-label="Copy the Shell code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-7">npx<span class="w"> </span>skills<span class="w"> </span>add<span class="w"> </span>evocaslab/tierline</code></pre></div>
+<div class="code"><div class="code-bar"><span>Shell</span><ui-copy data-target="#code-8"><button type="button" aria-label="Copy the Shell code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-8">npx<span class="w"> </span>skills<span class="w"> </span>add<span class="w"> </span>evocaslab/tierline</code></pre></div>
 <p>Agents read <code>AGENTS.md</code> for the rules of this repo.</p>
     </main>
     </div>
