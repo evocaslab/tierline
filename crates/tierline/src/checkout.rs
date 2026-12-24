@@ -67,6 +67,8 @@ const SIGN_IN: [&str; 4] = [
     "GIT_SSH_VARIANT",
     "GIT_ASKPASS",
 ];
+/// A fetch starts `git`'s maintenance, which prunes worktree records and with them a `HEAD` nothing else names.
+const NO_MAINTENANCE: [&str; 4] = ["-c", "maintenance.auto=false", "-c", "gc.auto=0"];
 /// The lines of an error output that a failure message repeats.
 const SAID: usize = 8;
 
@@ -122,9 +124,10 @@ fn run_on(program: &Path, args: &[OsString], cwd: &Path, index: Option<&Path>) -
 
 impl Disk {
     /// A `git` call that changes something or asks a remote: it says why it failed, signs in as the caller does, and
-    /// never waits at a prompt of `git`.
+    /// never waits at a prompt of `git`. `git` runs no maintenance after it.
     pub(crate) fn git_action(&self, args: &[&str]) -> Result<String, Refused> {
-        let mut command = command(Path::new("git"), &git_args(args), &self.root);
+        let args = [&NO_MAINTENANCE[..], args].concat();
+        let mut command = command(Path::new("git"), &git_args(&args), &self.root);
         for name in SIGN_IN {
             if let Some(value) = std::env::var_os(name) {
                 command.env(name, value);

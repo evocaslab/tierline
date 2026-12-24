@@ -522,6 +522,21 @@ fn a_worktree_git_no_longer_lists_still_holds_its_branch() {
 }
 
 #[test]
+fn the_fetch_never_lets_git_prune_a_worktree_record() {
+    let repo = merged_in_a_worktree();
+    repo.write(".git/worktrees/held/gitdir", "");
+    // Newer `git` does this by default: the maintenance after a fetch prunes worktree records.
+    repo.git(&["config", "maintenance.strategy", "geometric"]);
+    repo.git(&["config", "maintenance.autoDetach", "false"]);
+    let (out, code) = run(&repo, &["branches"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(
+        repo.root().join(".git/worktrees/held/HEAD").is_file(),
+        "{out}"
+    );
+}
+
+#[test]
 fn a_worktree_record_without_a_readable_head_stops_with_its_name() {
     for damage in ["empty", "missing", "a folder"] {
         let repo = merged_in_a_worktree();
@@ -532,7 +547,7 @@ fn a_worktree_record_without_a_readable_head_stops_with_its_name() {
             "missing" => std::fs::remove_file(&head).unwrap(),
             _ => {
                 std::fs::remove_file(&head).unwrap();
-                std::fs::create_dir(&head).unwrap();
+                std::fs::create_dir_all(&head).unwrap();
             }
         }
         let (out, code) = run(&repo, &["branches", "--delete"]);
