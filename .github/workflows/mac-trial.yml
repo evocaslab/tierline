@@ -1,0 +1,180 @@
+# TEMPORARY trial: build the macOS files on an ubuntu runner and check them, then run them on a Mac.
+# Removed before this pull request lands.
+name: mac-trial
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build (${{ matrix.repo }}, ${{ matrix.target }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        repo: [tierline, needs, svgward, brandforge, ommascore]
+        target: [x86_64-apple-darwin, aarch64-apple-darwin]
+        include:
+          - repo: tierline
+            sha: ""
+            packages: -p evocaslab-tierline
+            bins: tierline
+            manifest: crates/tierline/Cargo.toml
+          - repo: needs
+            sha: 321e77ab514e21fa779e526224b92f2a7ddce1ca
+            packages: -p evocaslab-needs
+            bins: needs
+            manifest: crates/needs/Cargo.toml
+          - repo: svgward
+            sha: 6ee95dfbf77f466f2b64ef78d1275d6bebe84127
+            packages: -p evocaslab-svgward
+            bins: svgward
+          - repo: brandforge
+            sha: afd4645dbb0c55159629eae2008fe4534fa24aef
+            packages: -p evocaslab-brandforge
+            bins: brandforge
+          - repo: ommascore
+            sha: 1100b9a1135e02d162e97d067f97911188a2b711
+            packages: -p ommascore -p ommascore-sarif -p ommascore-import
+            bins: ommascore ommascore-sarif ommascore-import
+    env:
+      TARGET: ${{ matrix.target }}
+      PACKAGES: ${{ matrix.packages }}
+      BINS: ${{ matrix.bins }}
+      MANIFEST: ${{ matrix.manifest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          repository: ${{ matrix.repo == 'tierline' && github.repository || format('evocaslab/{0}', matrix.repo) }}
+          ref: ${{ matrix.sha }}
+      - run: rustup toolchain install && rustup target add "$TARGET"
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+        with:
+          tool: cargo-zigbuild@0.25.0
+      - name: Tools, pinned by version and hash
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          cat > "$RUNNER_TEMP/requirements.txt" <<'EOF'
+          maturin==1.16.0 --hash=sha256:837db2f4d93d4899c3ac393fb3cc9eebf35b6002336e5d574f4a4fb6c49fe283
+          ziglang==0.14.1 --hash=sha256:6eb9d4d759b292c83810dbee2e9e8e3fbfbf01d864e6e9811bae711fd74e1c2f
+          EOF
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet --require-hashes -r "$RUNNER_TEMP/requirements.txt"
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+          url="https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign%2F0.29.0"
+          name=apple-codesign-0.29.0-x86_64-unknown-linux-musl
+          curl -fsSL -o "$RUNNER_TEMP/rcodesign.tar.gz" "$url/$name.tar.gz"
+          echo "dbe85cedd8ee4217b64e9a0e4c2aef92ab8bcaaa41f20bde99781ff02e600002  $RUNNER_TEMP/rcodesign.tar.gz" |
+            sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/rcodesign.tar.gz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
+      - name: No Apple SDK here
+        run: |
+          echo "SDKROOT=${SDKROOT:-unset}"
+          echo "MacOSX*.sdk folders: $(find / -maxdepth 6 -type d -name 'MacOSX*.sdk' 2>/dev/null | wc -l)"
+      - name: cargo-zigbuild
+        run: |
+          start=$SECONDS
+          # shellcheck disable=SC2086 # a list of -p flags
+          cargo zigbuild --release --locked --target "$TARGET" $PACKAGES
+          echo "TIME cargo-zigbuild $TARGET $((SECONDS - start))s"
+          mkdir -p "$RUNNER_TEMP/out/zigbuild"
+          for b in $BINS; do cp "target/$TARGET/release/$b" "$RUNNER_TEMP/out/zigbuild/"; done
+          echo "C objects compiled:"
+          find "target/$TARGET/release/build" -name '*.o' | sed -E 's#.*/build/([^/]+)-[0-9a-f]{16}/.*#\1#' | sort | uniq -c
+      - name: maturin --zig
+        if: matrix.manifest
+        run: |
+          start=$SECONDS
+          maturin build --release --locked --zig --target "$TARGET" --out "$RUNNER_TEMP/out/maturin" \
+            --manifest-path "$MANIFEST"
+          echo "TIME maturin $TARGET $((SECONDS - start))s"
+      - name: Inspect signature, minimum macOS, linked libraries
+        run: |
+          objdump="$(command -v llvm-objdump || find /usr/bin -name 'llvm-objdump-*' | sort -V | tail -1)"
+          inspect() {
+            echo "== $1: ${2#"$RUNNER_TEMP"/}"
+            file -b "$2"
+            "$objdump" --macho --private-headers "$2" |
+              grep -E -A4 'cmd (LC_BUILD_VERSION|LC_VERSION_MIN_MACOSX|LC_CODE_SIGNATURE)' |
+              grep -E 'cmd |minos|version|sdk' || true
+            "$objdump" --macho --dylibs-used "$2" | tail -n +2
+            rcodesign print-signature-info "$2" | grep -E 'flags|identifier|signature|CodeSignatureFlags' |
+              head -8 || echo "no signature info"
+          }
+          for b in "$RUNNER_TEMP"/out/zigbuild/*; do inspect zigbuild "$b"; done
+          for w in "$RUNNER_TEMP"/out/maturin/*.whl; do
+            [ -e "$w" ] || continue
+            echo "WHEEL ${w##*/}"
+            unzip -q -o "$w" -d "$RUNNER_TEMP/wheel"
+            for b in "$RUNNER_TEMP"/wheel/*.data/scripts/*; do inspect maturin "$b"; done
+          done
+      - name: The same for the published 0.6.0 macOS wheels (built on macos-latest)
+        if: matrix.repo == 'tierline'
+        run: |
+          objdump="$(command -v llvm-objdump || find /usr/bin -name 'llvm-objdump-*' | sort -V | tail -1)"
+          base=https://files.pythonhosted.org/packages
+          case "$TARGET" in
+            x86_64-*) path=e2/9b/dfdb24fbe87c3e72ba78b8f6a6ed17215b901b822d24680db46bca8d1b6d
+              w=evocaslab_tierline-0.6.0-py3-none-macosx_10_12_x86_64.whl ;;
+            *) path=3e/a5/33e861575a36c777874b4541a88bc978ac10f47790d0bf1e62fe813c9191
+              w=evocaslab_tierline-0.6.0-py3-none-macosx_11_0_arm64.whl ;;
+          esac
+          curl -fsSL -o "$RUNNER_TEMP/$w" "$base/$path/$w"
+          unzip -q -o "$RUNNER_TEMP/$w" -d "$RUNNER_TEMP/published"
+          b="$(echo "$RUNNER_TEMP"/published/*.data/scripts/tierline)"
+          echo "PUBLISHED $w"
+          "$objdump" --macho --private-headers "$b" |
+            grep -E -A4 'cmd (LC_BUILD_VERSION|LC_VERSION_MIN_MACOSX)' | grep -E 'minos|version|sdk'
+          "$objdump" --macho --dylibs-used "$b" | tail -n +2
+          rcodesign print-signature-info "$b" | grep -E 'flags|identifier' | head -4 || echo "no signature info"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mac-${{ matrix.repo }}-${{ matrix.target }}
+          path: ${{ runner.temp }}/out
+          if-no-files-found: error
+          retention-days: 3
+
+  on-a-mac:
+    name: run on a Mac (not required)
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: mac-*
+          path: got
+      - name: Run every binary; install and run the wheel
+        run: |
+          sw_vers
+          uname -m
+          failed=0
+          run() { echo "+ $*"; "$@" 2>&1 | head -12 || { echo "FAILED: $*"; failed=1; }; }
+          for d in got/*/; do
+            for b in "$d"zigbuild/*; do
+              chmod +x "$b"
+              run codesign -dv "$b"
+              case "$b" in
+                *-sarif | *-import) run "$b" --help ;;
+                *) run "$b" --version ;;
+              esac
+            done
+          done
+          for t in x86_64 aarch64; do
+            bin="got/mac-tierline-$t-apple-darwin/zigbuild/tierline"
+            run "$bin" budget commit --dir .
+          done
+          python3 -m venv "$RUNNER_TEMP/wheel"
+          run "$RUNNER_TEMP/wheel/bin/pip" install --quiet got/mac-tierline-aarch64-apple-darwin/maturin/*.whl
+          run "$RUNNER_TEMP/wheel/bin/tierline" --version
+          run "$RUNNER_TEMP/wheel/bin/tierline" budget commit --dir .
+          exit "$failed"
