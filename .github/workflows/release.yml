@@ -56,6 +56,9 @@ jobs:
           tool: just,cargo-deny,cargo-semver-checks
       - run: cargo test --workspace --locked
       - run: cargo deny check
+      # Build the packaged crates here, where there is no publishing token: publish-crates uploads with --no-verify, so
+      # no dependency's build script runs next to the token.
+      - run: cargo package --locked -p evocaslab-tierline-core -p evocaslab-tierline
       # The flow is really followed: the nightly run passed in time (tier records) among other conditions.
       - name: Proof of the development flow
         env:
@@ -254,7 +257,7 @@ jobs:
           packages=()
           if [[ "$CORE" == publish ]]; then packages+=(-p evocaslab-tierline-core); fi
           if [[ "$BIN" == publish ]]; then packages+=(-p evocaslab-tierline); fi
-          cargo publish --locked "${packages[@]}"
+          cargo publish --locked --no-verify "${packages[@]}"
         env:
           CORE: ${{ steps.todo.outputs.evocaslab-tierline-core }}
           BIN: ${{ steps.todo.outputs.evocaslab-tierline }}
