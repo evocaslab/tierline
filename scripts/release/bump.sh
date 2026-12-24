@@ -98,7 +98,7 @@ section="$(awk -v v="${version}" '
 grep -q "^## \[${version//./\\.}\]" CHANGELOG.md || fail "CHANGELOG.md has no ## [${version}] section for the bump ${last} to v${version}"
 
 declared_breaking=0
-if printf '%s\n' "${section}" | grep -Eq '^(- )?Breaking:'; then
+if grep -Eq '^(- )?Breaking:' <<<"${section}"; then
     declared_breaking=1
 fi
 must_break=0
@@ -188,8 +188,8 @@ golden_at_last() {
 
 # A name gone from the golden CLI surface is a removal: only a breaking bump may carry it. Reworded help is not.
 if ((!must_break)) && [[ -d "${golden}" ]]; then
-    before="$(golden_at_last | surface)"
-    after="$(cat "${golden}"/* | surface)"
+    before="$(set -e; golden_at_last | surface)"
+    after="$(set -e; cat "${golden}"/* | surface)"
     removed="$(LC_ALL=C comm -23 <(printf '%s\n' "${before}") <(printf '%s\n' "${after}") | sed '/^$/d')"
     if [[ -n "${removed}" ]]; then
         printf '%s\n' "${removed}" >&2
