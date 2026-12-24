@@ -15,8 +15,9 @@ Breaking: what passed with 0.6.0 may fail now, and the Rust API changed. Move th
   with no check before the tag.
 - `check`, rule `no-vendored`, refuses `scripts/setup/setup-just.sh`; remove it and use `uv tool install rust-just`.
 - Rust API of `evocaslab-tierline-core`, for code that uses it: `check::Options.skip` and `flow::FlowFile.skip` change
-  type; `check::Options`, `check::Finding`, `flow::FlowFile`, `flow::Zone`, `flow::Zones`, `select::Request` and the
-  record types have new public fields; `check::RULES` has more names.
+  type; `check::Options`, `check::Finding`, `flow::FlowFile`, `flow::Zone`, `flow::Zones`, `select::Request`,
+  `select::Selection` and `record::Shadow` have new public fields; `flow::Zone` and `flow::Zones` no longer derive
+  `Eq`; `check::RULES` has more names.
 
 ### Added
 
