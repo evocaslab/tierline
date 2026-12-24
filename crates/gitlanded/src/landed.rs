@@ -1,11 +1,42 @@
 //! `landed`: did the work really reach origin's default branch, and is the primary checkout level with it.
 //!
-//! As in `proof`, what cannot be read is never a pass. The caller fetches first: these answers are about the refs the
+//! What cannot be read is never a pass. The caller fetches first: these answers are about the refs the
 //! clone has.
 
-use super::{Checkout, Finding, State};
+use crate::repo::Repo;
+use crate::text::printable;
 
-const RULE: &str = "landed";
+/// How one answer of `landed` counts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum State {
+    Ok,
+    /// Shown, and it fails nothing.
+    Note,
+    Fail,
+}
+
+/// One printed answer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Finding {
+    pub state: State,
+    pub message: String,
+}
+
+impl Finding {
+    fn new(state: State, message: &str) -> Self {
+        // Messages quote names of the repository under check.
+        let message = printable(message);
+        Self { state, message }
+    }
+
+    fn fail(message: impl AsRef<str>) -> Self {
+        Self::new(State::Fail, message.as_ref())
+    }
+
+    fn ok(message: impl AsRef<str>) -> Self {
+        Self::new(State::Ok, message.as_ref())
+    }
+}
 
 /// Files of a git folder that name the branches a rebase or a bisect holds while `HEAD` is detached.
 const HOLDS: [&str; 4] = [
@@ -17,7 +48,7 @@ const HOLDS: [&str; 4] = [
 
 /// The default branch in the answer of `git ls-remote --symref <remote> HEAD`.
 #[must_use]
-pub fn remote_default(answer: &str) -> Option<String> {
+pub(crate) fn remote_default(answer: &str) -> Option<String> {
     answer
         .lines()
         .filter_map(|line| line.strip_prefix("ref: refs/heads/"))
@@ -29,7 +60,7 @@ pub fn remote_default(answer: &str) -> Option<String> {
 /// The default branch the clone last heard of from `origin`, `main` when it does not say. A rename on `origin` does
 /// not change it: ask `origin` when the network is at hand.
 #[must_use]
-pub fn default_branch(checkout: &dyn Checkout) -> String {
+pub(crate) fn default_branch(checkout: &Repo) -> String {
     let (code, out) = checkout.git(&[
         "symbolic-ref",
         "--quiet",
@@ -47,7 +78,7 @@ pub fn default_branch(checkout: &dyn Checkout) -> String {
 
 /// What the worktrees of the repository hold.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Holds {
+pub(crate) struct Holds {
     /// The branches checked out, or being rebased or bisected, in any worktree.
     pub branches: Vec<String>,
     /// The worktree folders that are not there now: removed by hand, or on a disk that is not mounted.
@@ -62,7 +93,7 @@ pub struct Holds {
 ///
 /// When `git` cannot list the worktrees, the git folder is not there, a `HEAD` is missing, or a record is there and
 /// cannot be read.
-pub fn worktree_holds(checkout: &dyn Checkout) -> Result<Holds, String> {
+pub(crate) fn worktree_holds(checkout: &Repo) -> Result<Holds, String> {
     let ask = |args: &[&str]| {
         let (code, out) = checkout.git(args);
         if code == 0 {
@@ -153,14 +184,14 @@ fn held_in(text: &str) -> impl Iterator<Item = String> + '_ {
 }
 
 /// The commit a revision names.
-pub(super) fn commit(checkout: &dyn Checkout, revision: &str) -> Option<String> {
+pub(crate) fn commit(checkout: &Repo, revision: &str) -> Option<String> {
     let spec = format!("{revision}^{{commit}}");
     let (code, out) = checkout.git(&["rev-parse", "--verify", "-q", "--end-of-options", &spec]);
     (code == 0).then(|| out.trim_end().to_owned())
 }
 
 /// Whether the ref is there. Only exit 1 says it is not; a call that failed says nothing.
-fn exists(checkout: &dyn Checkout, full_ref: &str) -> Result<bool, String> {
+fn exists(checkout: &Repo, full_ref: &str) -> Result<bool, String> {
     let args = ["show-ref", "--verify", "-q", "--", full_ref];
     match checkout.git(&args).0 {
         0 => Ok(true),
@@ -170,21 +201,21 @@ fn exists(checkout: &dyn Checkout, full_ref: &str) -> Result<bool, String> {
 }
 
 /// A note: shown, and it fails nothing.
-fn note(message: String) -> Finding {
-    Finding::new(RULE, State::NotApplicable, message)
+fn note(message: impl AsRef<str>) -> Finding {
+    Finding::new(State::Note, message.as_ref())
 }
 
 fn verdict(holds: bool, yes: String, no: String) -> Finding {
     if holds {
-        Finding::ok(RULE, yes)
+        Finding::ok(yes)
     } else {
-        Finding::fail(RULE, no)
+        Finding::fail(no)
     }
 }
 
 /// The answers about one commit or branch. A branch name is judged as the local branch and as `origin`'s, each by its
 /// full name: a bare one would also resolve to a tag, or to the local branch only.
-fn reference(checkout: &dyn Checkout, name: &str, default: &str) -> Result<Vec<Finding>, String> {
+fn reference(checkout: &Repo, name: &str, default: &str) -> Result<Vec<Finding>, String> {
     let local = format!("refs/heads/{name}");
     let remote = format!("refs/remotes/origin/{name}");
     // `origin/HEAD` is the default branch, never what a caller means by `HEAD`.
@@ -205,10 +236,9 @@ fn reference(checkout: &dyn Checkout, name: &str, default: &str) -> Result<Vec<F
     let mut findings = Vec::new();
     for revision in judged {
         let Some(sha) = commit(checkout, revision) else {
-            return Ok(vec![Finding::fail(
-                RULE,
-                format!("{name}: not a commit or branch known here"),
-            )]);
+            return Ok(vec![Finding::fail(format!(
+                "{name}: not a commit or branch known here"
+            ))]);
         };
         let ancestor = ["merge-base", "--is-ancestor", &sha, &upstream];
         if checkout.git(&ancestor).0 != 0 {
@@ -217,17 +247,13 @@ fn reference(checkout: &dyn Checkout, name: &str, default: &str) -> Result<Vec<F
             } else {
                 String::new()
             };
-            findings.push(Finding::fail(
-                RULE,
-                format!("{name}: NOT an ancestor of origin/{default}{which}"),
-            ));
+            findings.push(Finding::fail(format!(
+                "{name}: NOT an ancestor of origin/{default}{which}"
+            )));
         }
     }
     if findings.is_empty() {
-        findings.push(Finding::ok(
-            RULE,
-            format!("{name}: ancestor of origin/{default}"),
-        ));
+        findings.push(Finding::ok(format!("{name}: ancestor of origin/{default}")));
     }
     if has_local {
         findings.push(match worktree_holds(checkout) {
@@ -245,14 +271,14 @@ fn reference(checkout: &dyn Checkout, name: &str, default: &str) -> Result<Vec<F
 }
 
 /// The answers about the primary checkout: the folder that holds the common git folder.
-fn primary(checkout: &dyn Checkout, default: &str) -> Vec<Finding> {
+fn primary(checkout: &Repo, default: &str) -> Vec<Finding> {
     let (code, out) = checkout.git(&["rev-parse", "--path-format=absolute", "--git-common-dir"]);
     let folder = std::path::Path::new(out.trim_end_matches(['\r', '\n']))
         .parent()
         .and_then(std::path::Path::to_str)
         .filter(|folder| code == 0 && !folder.is_empty());
     let Some(folder) = folder else {
-        return vec![Finding::fail(RULE, "the primary checkout cannot be found")];
+        return vec![Finding::fail("the primary checkout cannot be found")];
     };
     let read = |args: &[&str]| {
         let mut all = vec!["-C", folder];
@@ -266,7 +292,7 @@ fn primary(checkout: &dyn Checkout, default: &str) -> Vec<Finding> {
             format!("primary checkout is on {default}"),
             format!("primary checkout is on {branch}, not {default}"),
         ),
-        None => Finding::fail(RULE, "the branch of the primary checkout cannot be read"),
+        None => Finding::fail("the branch of the primary checkout cannot be read"),
     };
     let tracked = match read(&["status", "--porcelain", "--untracked-files=no"]) {
         Some(changes) => verdict(
@@ -274,7 +300,7 @@ fn primary(checkout: &dyn Checkout, default: &str) -> Vec<Finding> {
             "primary checkout has no tracked changes".to_owned(),
             "primary checkout has uncommitted tracked changes".to_owned(),
         ),
-        None => Finding::fail(RULE, "the changes of the primary checkout cannot be read"),
+        None => Finding::fail("the changes of the primary checkout cannot be read"),
     };
     let head = read(&["rev-parse", "--verify", "-q", "HEAD"]);
     let upstream = commit(checkout, &format!("refs/remotes/origin/{default}"));
@@ -286,14 +312,13 @@ fn primary(checkout: &dyn Checkout, default: &str) -> Vec<Finding> {
     vec![branch, tracked, level]
 }
 
-/// The answers for each of `names` against `origin`'s branch `default`, then those about the primary checkout. A
-/// note has the state `NotApplicable`.
+/// The answers for each of `names` against `origin`'s branch `default`, then those about the primary checkout.
 ///
 /// # Errors
 ///
 /// When `git` cannot say whether a branch of one of the names is there.
-pub fn judge(
-    checkout: &dyn Checkout,
+pub(crate) fn judge(
+    checkout: &Repo,
     default: &str,
     names: &[String],
 ) -> Result<Vec<Finding>, String> {

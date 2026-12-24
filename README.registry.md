@@ -105,16 +105,8 @@ tierline proof [DIR] --nightly-runs nightly.json --runs runs.jsonl   # is the fl
 tierline proof [DIR] --nightly-runs nightly.json --records           # the same, timed by the tier records
 tierline stats [DIR] --log ships.jsonl --since 2026-12-01            # releases, deploys and landing speed
 tierline flaky --since 2026-12-01 --json                            # hook failures followed by a same-tree pass
-tierline landed feat/x abc123          # fetch origin: did each land, is the primary checkout level; exit 1 if not
-tierline branches                      # dry run: merged feat/ fix/ chore/ docs/ branches; --delete removes them
 tierline agent-help                    # one page for agents: commands, exit codes, JSON shapes
 ```
-
-`landed` and `branches` are the two commands that reach the network: they run `git ls-remote`, `git fetch` (and
-`git push` for `branches --delete`) against `origin`; `--no-fetch` judges by what the clone has (never with
-`--delete`). `branches` keeps every branch that is unmerged (squash-merged ones included), checked out, rebased or
-bisected in a worktree (one whose folder is away included), the default branch of `origin`, or at its tip with no
-commits of its own. It deletes a branch only while it is still at the commit judged, and never prunes a worktree record.
 
 The rules of `check`, the generated CI workflow, a smaller `init` profile and the hook forms are in
 [setup and rules](https://github.com/evocaslab/tierline/blob/v0.6.0/docs/reference/setup.md).
@@ -146,6 +138,12 @@ except for these, each with its reason:
 [`crates/splitcheck`](https://github.com/evocaslab/tierline/blob/v0.6.0/crates/splitcheck/README.md) is a second program of this workspace, not released yet: it names
 large source files and packages, dependency cycles and forbidden uses, and fails when one is new or grows. A gate runs
 it as one more hook; it shares no code with `tierline`.
+
+## Branches that landed
+
+[`crates/gitlanded`](https://github.com/evocaslab/tierline/blob/v0.6.0/crates/gitlanded/README.md) is another program of this workspace, not released yet: it says
+whether a branch landed on `origin` and removes merged agent branches. It uses the network and deletes, so it is not
+part of `tierline`.
 
 ## Use with AI agents
 

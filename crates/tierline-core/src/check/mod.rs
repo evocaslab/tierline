@@ -1,12 +1,10 @@
 //! `check`: every rule of the development flow over one checkout.
 
 mod agents;
-pub mod branches;
 mod catalogue;
 mod changelog;
 mod ci;
 mod diagram;
-pub mod landed;
 mod latest;
 mod pins;
 pub mod proof;
@@ -41,12 +39,6 @@ pub trait Checkout {
     fn is_dir(&self, path: &str) -> bool;
     /// The names of the files in a folder, sorted.
     fn files_in(&self, path: &str) -> Vec<String>;
-    /// The names of the folders in a folder, sorted; empty without the folder.
-    ///
-    /// # Errors
-    ///
-    /// When the folder is there and cannot be read.
-    fn folders_in(&self, path: &str) -> Result<Vec<String>, String>;
     /// The text of a script that a recipe line names, only when it is a file inside the repo.
     fn script(&self, word: &str) -> Option<String>;
     /// Exit code and standard output of `git`; 127 when it cannot run.

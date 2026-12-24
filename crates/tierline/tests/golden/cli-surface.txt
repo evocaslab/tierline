@@ -23,8 +23,6 @@ Commands:
   stats          How often the repo releases and, with a ship log, how fast branches land
   flaky          Report hooks that failed and later passed on the same tree
   shadow         Report what the records of shadow mode prove about each zoned hook; exit 1 unless all may be enforced
-  landed         Did the work land? Fetch origin, then check each commit or branch and the primary checkout; exit 1 on a failure
-  branches       List merged agent branches (feat/ fix/ chore/ docs/); delete them only with --delete
   agent-help     Print one page for a coding agent: commands, flags, exit codes and the JSON shapes
   time           Run a command and stop it, with all it started, over twice the tier's time limit (exit 124)
   backlog-files  Fail on any backlog item file (docs/backlog/B-*.md), for a repo whose items live elsewhere
@@ -306,33 +304,6 @@ Options:
       --json                   One JSON object
   -h, --help                   Print help
 
-$ tierline landed --help
-Did the work land? Fetch origin, then check each commit or branch and the primary checkout; exit 1 on a failure
-
-Usage: tierline landed [OPTIONS] <COMMIT_OR_BRANCH>...
-
-Arguments:
-  <COMMIT_OR_BRANCH>...  The commits or branches that should have landed
-
-Options:
-      --dir <DIR>  A checkout or worktree of the repository [default: .]
-      --no-fetch   Judge by the refs the clone has, without `git fetch origin`
-  -h, --help       Print help
-
-$ tierline branches --help
-List merged agent branches (feat/ fix/ chore/ docs/); delete them only with --delete
-
-Usage: tierline branches [OPTIONS] [DIR]
-
-Arguments:
-  [DIR]  A checkout or worktree of the repository [default: .]
-
-Options:
-      --delete    Delete the merged branches, locally and on origin
-      --dry-run   Only report, which is the default
-      --no-fetch  Judge by the refs the clone has, without `git fetch --prune origin`; never with --delete
-  -h, --help      Print help
-
 $ tierline agent-help --help
 Print one page for a coding agent: commands, flags, exit codes and the JSON shapes
 
@@ -460,8 +431,6 @@ Commands
       steps, counted against the limit), --warn-only (never stop), --keep-if-exists FILE (never stop once it exists),
       --long TEXT=S (at least S once a process of the run has TEXT in its command line; --result adds long_seen).
   tierline backlog-files [--staged] [FILE]...    Fail on backlog item files (docs/backlog/B-*.md).
-  tierline landed COMMIT_OR_BRANCH... [--dir DIR] [--no-fetch]    Fetch; on origin's default, primary checkout level?
-  tierline branches [DIR] [--delete] [--no-fetch]    Merged feat/ fix/ chore/ docs/ branches; a dry run by default.
   tierline proof [DIR] [--nightly-runs FILE] [--runs FILE | --records[=REF]] [--name NAME] [--json]
       Whether the flow is really followed: t0, t2, t4, release, model, time; one line each. Exit 1 unless all are ok.
       --nightly-runs: saved `gh run list --branch main --status completed --json conclusion,createdAt,event,workflowName`.
@@ -525,4 +494,4 @@ check-result/1 (check --format ommascore): one object per rule and line:
 Environment: TIERLINE_ATLAS_BIN names the atlas binary; empty means none.
 
 check, select, shard, shadow, budget, backlog-files, proof, stats and record check write nothing; record add and record merge
-write only the notes ref; run writes it too, and runs the hooks. Only landed and branches reach origin.
+write only the notes ref; run writes it too, and runs the hooks. Everything works offline.
