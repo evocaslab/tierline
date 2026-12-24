@@ -1,0 +1,4 @@
+# The tools of mac-wheel.sh (x86_64 Linux wheels), pinned by version and hash. To raise one, take the hash of the
+# manylinux x86_64 wheel from https://pypi.org/pypi/<name>/<version>/json (a release at least 7 days old).
+maturin==1.16.0 --hash=sha256:837db2f4d93d4899c3ac393fb3cc9eebf35b6002336e5d574f4a4fb6c49fe283
+ziglang==0.14.1 --hash=sha256:6eb9d4d759b292c83810dbee2e9e8e3fbfbf01d864e6e9811bae711fd74e1c2f

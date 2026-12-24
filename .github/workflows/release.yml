@@ -99,12 +99,13 @@ jobs:
             os: ubuntu-latest
             target: aarch64-unknown-linux-musl
             manylinux: musllinux_1_2
+          # The macOS wheels are built on Linux (scripts/release/mac-wheel.sh): a release never waits for a Mac.
           - name: macos-x86_64
-            os: macos-latest
+            os: ubuntu-latest
             target: x86_64-apple-darwin
             manylinux: ""
           - name: macos-aarch64
-            os: macos-latest
+            os: ubuntu-latest
             target: aarch64-apple-darwin
             manylinux: ""
           - name: windows-x86_64
@@ -117,7 +118,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Build the macOS wheel on Linux
+        if: endsWith(matrix.target, '-apple-darwin')
+        env:
+          TARGET: ${{ matrix.target }}
+        run: scripts/release/mac-wheel.sh "$TARGET" dist
       - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
+        if: ${{ !endsWith(matrix.target, '-apple-darwin') }}
         with:
           command: build
           target: ${{ matrix.target }}

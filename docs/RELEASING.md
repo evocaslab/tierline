@@ -15,6 +15,10 @@ seen. Check before tagging with `gh run list --workflow tierline.yml --branch ma
 
 Nothing publishes from a branch or from `main`: the workflow starts only when a `v*` tag is pushed.
 
+No release job needs a macOS runner. The macOS wheels are built on ubuntu by `scripts/release/mac-wheel.sh` (maturin
+linking with zig, no Apple SDK), and the macOS archives by the shared release kit in the same way. A dependency that
+links an Apple framework would break that build; it then needs a Mac runner again.
+
 ## One-time setup (before the first tag)
 
 1. GitHub: Settings, Environments, create `pypi` and `crates-io`, each restricted to tags `v*`, no required reviewers.
