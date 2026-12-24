@@ -497,6 +497,107 @@ fn a_hold_record_that_cannot_be_read_stops_with_its_name() {
     let (out, code) = run(&repo, &["branches", "--delete"]);
     assert_eq!(code, 2, "{out}");
     assert!(out.contains("BISECT_START"), "{out}");
+    // The main checkout is no worktree to remove.
+    assert!(!out.contains("git worktree remove"), "{out}");
+}
+
+/// A pushed and merged `feat/held`, checked out in the worktree `.git/held`.
+fn merged_in_a_worktree() -> Fixture {
+    let repo = with_origin();
+    branch(&repo, "feat/held");
+    merge(&repo, "feat/held");
+    repo.git(&["worktree", "add", "-q", ".git/held", "feat/held"]);
+    repo
+}
+
+#[test]
+fn a_worktree_git_no_longer_lists_still_holds_its_branch() {
+    let repo = merged_in_a_worktree();
+    // `git worktree list` leaves out a record with an empty `gitdir`, and exits 0.
+    repo.write(".git/worktrees/held/gitdir", "");
+    let (out, code) = run(&repo, &["branches", "--delete"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(local(&repo).contains("feat/held"), "{out}");
+    assert!(remote(&repo).contains("feat/held"), "{out}");
+}
+
+#[test]
+fn a_worktree_record_without_a_readable_head_stops_with_its_name() {
+    for damage in ["empty", "missing", "a folder"] {
+        let repo = merged_in_a_worktree();
+        repo.write(".git/worktrees/held/gitdir", "");
+        let head = repo.root().join(".git/worktrees/held/HEAD");
+        match damage {
+            "empty" => std::fs::write(&head, "").unwrap(),
+            "missing" => std::fs::remove_file(&head).unwrap(),
+            _ => {
+                std::fs::remove_file(&head).unwrap();
+                std::fs::create_dir(&head).unwrap();
+            }
+        }
+        let (out, code) = run(&repo, &["branches", "--delete"]);
+        assert_eq!(code, 2, "{damage}: {out}");
+        assert!(out.contains("worktrees/held/HEAD"), "{damage}: {out}");
+        assert!(local(&repo).contains("feat/held"), "{damage}: {out}");
+        assert!(remote(&repo).contains("feat/held"), "{damage}: {out}");
+    }
+}
+
+#[test]
+fn a_record_that_cannot_be_reached_is_not_an_absent_one() {
+    let repo = with_origin();
+    // A file where the folder of the record belongs: asking for the record fails, and not with "not found".
+    repo.write(".git/rebase-merge", "");
+    let (out, code) = run(&repo, &["branches", "--delete"]);
+    assert_eq!(code, 2, "{out}");
+    assert!(out.contains("rebase-merge/head-name"), "{out}");
+}
+
+#[test]
+fn a_bare_repository_holds_the_branch_its_head_names() {
+    let repo = with_origin();
+    branch(&repo, "feat/served");
+    merge(&repo, "feat/served");
+    repo.git(&["clone", "-q", "--bare", ".git/origin.git", ".git/bare.git"]);
+    let fetch = "+refs/heads/*:refs/remotes/origin/*";
+    repo.git(&[
+        "-C",
+        ".git/bare.git",
+        "config",
+        "remote.origin.fetch",
+        fetch,
+    ]);
+    repo.git(&[
+        "-C",
+        ".git/bare.git",
+        "symbolic-ref",
+        "HEAD",
+        "refs/heads/feat/served",
+    ]);
+    let (out, code) = run(&repo, &["branches", ".git/bare.git", "--delete"]);
+    assert_eq!(code, 0, "{out}");
+    let heads = repo.git_out(&["-C", ".git/bare.git", "for-each-ref", "refs/heads"]);
+    assert!(heads.contains("refs/heads/feat/served"), "{out}");
+    assert!(remote(&repo).contains("feat/served"), "{out}");
+}
+
+// Linux only: other file systems refuse a name that is not UTF-8.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_git_folder_whose_path_cannot_be_read_back_stops() {
+    use std::os::unix::ffi::OsStrExt as _;
+
+    let repo = with_origin();
+    repo.git(&["clone", "-q", ".git/origin.git", ".git/plain"]);
+    let odd = repo
+        .root()
+        .join(".git")
+        .join(std::ffi::OsStr::from_bytes(b"odd-\xff"));
+    std::fs::rename(repo.root().join(".git/plain"), &odd).unwrap();
+    let done = repo.command(&["branches"]).arg(&odd).output().unwrap();
+    let out = lines(&done.stderr).join("\n");
+    assert_eq!(done.status.code(), Some(2), "{out}");
+    assert!(out.contains("is not a folder"), "{out}");
 }
 
 #[test]
