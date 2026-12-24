@@ -1,4 +1,4 @@
-# Machine setup helpers (scripts/setup/). New machine: `bash scripts/setup/setup-just.sh`, then `just setup-all`.
+# Machine setup helpers (scripts/setup/). New machine: `uv tool install rust-just`, then `just setup-all`.
 
 # Set up this machine: just + completion, project environment + git hooks, repo shortcut, then the check
 [group('setup')]
