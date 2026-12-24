@@ -8,6 +8,17 @@ permissions:
   contents: read
 
 jobs:
+  # The command the release's verify job runs in the publish-without-compiling change.
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - run: cargo package --locked -p evocaslab-tierline-core -p evocaslab-tierline
+
   archives:
     # The attest and release jobs are skipped by dry-run; GitHub still wants the permissions they declare.
     permissions:

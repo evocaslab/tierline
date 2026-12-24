@@ -3,4 +3,4 @@ kind: component
 name: "Release"
 tags: [tier, final]
 lane: Release
-description: "A v* tag (just release-cut) runs release.yml: it first checks the SemVer bump (bump.sh, cargo semver-checks) and that CHANGELOG.md has notes for the version (notes.sh, later the GitHub release text), proves the development flow (proof.sh) and checks every registry README link of this repo (dossier registry --live), then wheels (the macOS ones built on ubuntu runners by scripts/release/mac-wheel.sh), attestations, PyPI, crates.io, GitHub release, then per-target binaries from the shared release kit at a pinned commit."
+description: "A v* tag (just release-cut) runs release.yml: it first checks the SemVer bump (bump.sh, cargo semver-checks) and that CHANGELOG.md has notes for the version (notes.sh, later the GitHub release text), proves the development flow (proof.sh) and checks every registry README link of this repo (dossier registry --live), then wheels (the macOS ones built on ubuntu runners by scripts/release/mac-wheel.sh), attestations, PyPI, crates.io, GitHub release, then per-target binaries from the shared release kit at a pinned commit, also built on Linux."
