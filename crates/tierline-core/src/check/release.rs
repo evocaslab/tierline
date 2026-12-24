@@ -155,24 +155,20 @@ fn unchecked_tags(repo: &Repo<'_>, recipes: &BTreeMap<String, &Value>) -> Vec<Fi
         let mut lines = Vec::new();
         run_order(repo, recipes, name, &mut BTreeSet::new(), &mut lines);
         // each command with whether its failure can stop the release
-        let commands: Vec<(&str, bool)> = lines
+        let mut commands: Vec<(&str, bool)> = Vec::new();
+        let chains = lines
             .iter()
             .filter(|line| !is_comment(line))
-            .flat_map(|line| SEPARATOR.split(line))
-            .flat_map(|chain| {
-                let parts: Vec<&str> = chain.split("||").collect();
-                let swallowed: Vec<bool> = parts
-                    .iter()
-                    .skip(1)
-                    .map(|next| SWALLOWED.is_match(next))
-                    .chain([false])
-                    .collect();
-                parts
-                    .into_iter()
-                    .zip(swallowed.into_iter().map(|lost| !lost))
-            })
-            .filter(|(command, _)| !SAYS.is_match(command))
-            .collect();
+            .flat_map(|line| SEPARATOR.split(line));
+        for chain in chains {
+            let mut parts = chain.split("||").peekable();
+            while let Some(part) = parts.next() {
+                let lost = parts.peek().is_some_and(|next| SWALLOWED.is_match(next));
+                if !SAYS.is_match(part) {
+                    commands.push((part, !lost));
+                }
+            }
+        }
         let Some(tag) = commands
             .iter()
             .position(|(command, _)| tags_version(command))
