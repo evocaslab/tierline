@@ -16,7 +16,8 @@ Commands:
   placement      Print every `[placement."<action>"]` row of dev-flow.toml, one line per action
   offline        Print `offline` of dev-flow.toml: true or false
   prepare        Print the `prepare` command lines of dev-flow.toml, one per line
-  proof          Prove the flow is followed: conditions, each ok, fail or unknown; exit 1 unless all are ok
+  version        Read a version the repository declares in versions.yaml
+  proof         Prove the flow is followed: conditions, each ok, fail or unknown; exit 1 unless all are ok
   stats          How often the repo releases and, with a ship log, how fast branches land
   flaky          Report hooks that failed and later passed on the same tree
   shadow         Report what the records of shadow mode prove about each zoned hook; exit 1 unless all may be enforced
@@ -208,6 +209,18 @@ Options:
       --json       One JSON object
   -h, --help       Print help
 
+$ tierline version --help
+Read a version the repository declares in versions.yaml
+
+Usage: tierline version <COMMAND>
+
+Commands:
+  release  Print the version of the `release` part of versions.yaml; exit 1 when there is none to read
+  help     Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help  Print help
+
 $ tierline proof --help
 Prove the flow is followed: conditions, each ok, fail or unknown; exit 1 unless all are ok
 
@@ -379,6 +392,9 @@ Commands
   tierline offline [--dir DIR] [--json]    true or false: commit and landing checks download nothing (default false).
   tierline prepare [--dir DIR] [--json]
       The `prepare` command lines of dev-flow.toml, one per line. The release limit is `budget release`.
+  tierline version release [DIR] [--ref REF]
+      The version of the part with id `release` of versions.yaml (format versions/0), read from git at REF
+      (default origin/main); exit 1 without one.
   tierline time --tier TIER [--dir DIR] [--wait-log FILE... --wait-open TEXT --wait-done TEXT] [--wait-queue DIR]...
                 [--result FILE] -- COMMAND...
       Run COMMAND, warn over the limit, stop it and all it started past twice the limit; a stop names the slowest step.

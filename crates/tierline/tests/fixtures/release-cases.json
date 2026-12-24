@@ -1,0 +1,91 @@
+[
+  {
+    "name": "toml key",
+    "files": {
+      "Cargo.toml": "[workspace.package]\nversion = \"1.2.3\"\n",
+      "versions.yaml": "format: versions/0\nparts:\n  - {id: release, kind: package, scheme: semver, source: {file: Cargo.toml, key: workspace.package.version}, paths: [Cargo.toml]}\n"
+    },
+    "version": "1.2.3"
+  },
+  {
+    "name": "json key beside another manifest",
+    "files": {
+      "Cargo.toml": "[package]\nversion = \"0.1.0\"\n",
+      "extension/package.json": "{\"version\": \"0.3.0\"}\n",
+      "versions.yaml": "format: versions/0\nparts:\n  - id: release\n    kind: package\n    scheme: semver\n    source: {file: extension/package.json, key: version}\n    paths: [extension/**]\n"
+    },
+    "version": "0.3.0"
+  },
+  {
+    "name": "yaml key with a number",
+    "files": {
+      "flow.yaml": "version: 7\n",
+      "versions.yaml": "format: versions/0\nparts:\n  - {id: release, kind: contract, scheme: counter, source: {file: flow.yaml, key: version}, paths: []}\n"
+    },
+    "version": "7"
+  },
+  {
+    "name": "pattern on a later line",
+    "files": {
+      "tool.py": "import sys\nVERSION = \"2.0.1\"\n",
+      "versions.yaml": "format: versions/0\nparts:\n  - {id: release, kind: app, scheme: semver, source: {file: tool.py, pattern: '^VERSION = \"([^\"]+)\"'}, paths: [tool.py]}\n"
+    },
+    "version": "2.0.1"
+  },
+  {
+    "name": "newest file number of a folder",
+    "files": {
+      "migrations/0001_a.sql": "-- a\n",
+      "migrations/0012_b.sql": "-- b\n",
+      "migrations/notes.md": "no\n",
+      "versions.yaml": "format: versions/0\nparts:\n  - {id: release, kind: schema, scheme: counter, source: {dir: migrations, match: '*.sql'}, paths: []}\n"
+    },
+    "version": "0012"
+  },
+  {
+    "name": "newest file name of a folder",
+    "files": {
+      "releases/2026-01-02": "x\n",
+      "releases/2026-03-04": "x\n",
+      "versions.yaml": "format: versions/0\nparts:\n  - {id: release, kind: image, scheme: date, source: {dir: releases/, head: file-name}, paths: []}\n"
+    },
+    "version": "2026-03-04"
+  },
+  {
+    "name": "no declaration",
+    "files": {"Cargo.toml": "[package]\nversion = \"0.1.0\"\n"},
+    "version": null
+  },
+  {
+    "name": "no release part",
+    "files": {
+      "package.json": "{\"version\": \"1.0.0\"}\n",
+      "versions.yaml": "format: versions/0\nparts:\n  - {id: web, kind: app, scheme: semver, source: {file: package.json, key: version}, paths: []}\n"
+    },
+    "version": null
+  },
+  {
+    "name": "another part is broken",
+    "files": {
+      "package.json": "{\"version\": \"1.0.0\"}\n",
+      "versions.yaml": "format: versions/0\nparts:\n  - {id: release, kind: app, scheme: semver, source: {file: package.json, key: version}, paths: []}\n  - {id: web, kind: nothing, scheme: semver, source: {file: package.json, key: version}, paths: []}\n"
+    },
+    "version": null
+  },
+  {
+    "name": "pattern with two groups",
+    "files": {
+      "v.txt": "1.2\n",
+      "versions.yaml": "format: versions/0\nparts:\n  - {id: release, kind: app, scheme: semver, source: {file: v.txt, pattern: '(\\d)\\.(\\d)'}, paths: []}\n"
+    },
+    "version": null
+  },
+  {
+    "name": "key that is a table",
+    "files": {
+      "Cargo.toml": "[package.version]\nworkspace = true\n",
+      "versions.yaml": "format: versions/0\nparts:\n  - {id: release, kind: app, scheme: semver, source: {file: Cargo.toml, key: package.version}, paths: []}\n"
+    },
+    "version": null
+  }
+]

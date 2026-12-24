@@ -12,6 +12,7 @@ pub mod order;
 mod pattern;
 pub mod plan;
 pub mod record;
+pub mod release;
 pub mod run;
 pub mod select;
 pub mod shadow;

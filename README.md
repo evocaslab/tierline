@@ -95,6 +95,7 @@ tierline budget landing                # the tier's time limit in seconds (dev-f
 tierline placement [--dir D] [--json]  # the [placement."<action>"] rows of dev-flow.toml, one line per action
 tierline offline                       # true or false: dev-flow.toml's offline
 tierline prepare                       # the prepare command lines of dev-flow.toml
+tierline version release [DIR]         # the version of the `release` part of versions.yaml, at --ref (origin/main)
 tierline time --tier commit -- CMD     # run CMD; warn over the limit, stop it and all it started past twice the limit
 tierline backlog-files --staged        # refuse backlog item files in a repository that keeps them elsewhere
 tierline proof [DIR] --nightly-runs nightly.json --runs runs.jsonl   # is the flow really followed here; exit 1
