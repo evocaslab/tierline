@@ -129,8 +129,8 @@ jobs:
       - run: just q-check
 ";
 const MODEL: &str = "docs/architecture/dev-flow/atlas.yaml";
-const SKIPPED: &str =
-    "[check]\nskip = [{ rule = \"diagram\", reason = \"the model is being drawn\" }]\n";
+const SKIPPED: &str = "kind = \"tool\"\n[check]\nskip = [{ rule = \"diagram\", reason = \"the model is being drawn\" }]\n";
+const PINNED: &str = "kind = \"tool\"\ntool = \"0.7.0\"\n";
 
 /// Every rule, in the order `check` prints them.
 pub const CATALOGUE: [Rule; 11] = [
@@ -273,9 +273,9 @@ pub const CATALOGUE: [Rule; 11] = [
                or no CI job (no `SKIP`) runs that hook and no CI job or landing recipe calls `tierline run --tier \
                landing`",
         why: "a check that nothing runs finds nothing",
-        bad: example(&[("dev-flow.toml", "tool = \"0.7.0\"\n")]),
+        bad: example(&[("dev-flow.toml", PINNED)]),
         good: example(&[
-            ("dev-flow.toml", "tool = \"0.7.0\"\n"),
+            ("dev-flow.toml", PINNED),
             (".pre-commit-config.yaml", WIRED),
             (".github/workflows/ci.yml", WORKFLOW),
         ]),
@@ -292,11 +292,11 @@ pub const CATALOGUE: [Rule; 11] = [
                it; the finding says `behind: major`, `minor` or `patch`",
         why: "an old pin misses the rules and fixes of later releases",
         bad: Example {
-            files: &[("dev-flow.toml", "tool = \"0.6.0\"\n")],
+            files: &[("dev-flow.toml", "kind = \"tool\"\ntool = \"0.6.0\"\n")],
             args: &["--latest", "0.7.0"],
         },
         good: Example {
-            files: &[("dev-flow.toml", "tool = \"0.7.0\"\n")],
+            files: &[("dev-flow.toml", PINNED)],
             args: &["--latest", "0.7.0"],
         },
         fix: "move every pin (dev-flow.toml, the hook config, the workflows) to the latest release",
@@ -310,7 +310,10 @@ pub const CATALOGUE: [Rule; 11] = [
         name: "skip without a reason",
         what: "a `--skip` or `[check] skip` entry gives no reason; it does not apply",
         why: "a skip nobody can explain is never looked at again",
-        bad: example(&[("dev-flow.toml", "[check]\nskip = [\"diagram\"]\n")]),
+        bad: example(&[(
+            "dev-flow.toml",
+            "kind = \"tool\"\n[check]\nskip = [\"diagram\"]\n",
+        )]),
         good: example(&[("dev-flow.toml", SKIPPED)]),
         fix: "give the reason: `{ rule = \"...\", reason = \"...\" }` in the file, `--skip RULE=REASON` for a run",
         weight: WEIGHT,
