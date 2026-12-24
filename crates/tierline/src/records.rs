@@ -6,10 +6,8 @@
 use std::path::Path;
 
 use serde::Serialize;
-use tierline_core::check::{Checkout, Finding, State, Suppression};
+use tierline_core::check::{Checkout, Finding, State, Suppression, find};
 
-/// Every rule weighs the same, and enough that one fail rejects under `strict@1` (a fail of weight 40 or more).
-const WEIGHT: u8 = 50;
 /// The rules are deterministic, not guesses.
 const CONFIDENCE: u8 = 100;
 /// The tool in each record.
@@ -66,12 +64,13 @@ pub(crate) fn records(subject: &str, findings: &[Finding]) -> Vec<Record> {
                 .filter(|f| f.state == worst && !f.message.is_empty())
                 .map(|f| f.message.as_str())
                 .collect();
+            let entry = find(rule)?;
             Some(Record {
                 subject: subject.to_owned(),
-                check: format!("dev-flow-{rule}"),
+                check: entry.id.to_owned(),
                 checker: CHECKER,
                 outcome: outcome(worst),
-                weight: WEIGHT,
+                weight: entry.weight,
                 confidence: CONFIDENCE,
                 evidence: evidence.join("; "),
                 suppression: own().find_map(|f| f.suppression.clone()),

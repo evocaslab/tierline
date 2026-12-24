@@ -89,58 +89,74 @@ With <code>pre-commit</code>, use the <code>local</code> form, with the version 
 <h2 id="without-the-house-rules"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-page"/></svg>Without the house rules <a class="anchor" href="#without-the-house-rules" aria-label="Link to Without the house rules">#</a></h2>
 <p><code>tierline init --profile standard</code> writes a smaller setup: a short <code>AGENTS.md</code>, <code>dev-flow.toml</code>, the hook, the
 <code>justfile</code> and the workflow, with no <code>docs/dev-flow.md</code> and no model. The default, <code>evocaslab</code>, writes the full set.
-A repository can also turn rules off itself, in <code>dev-flow.toml</code> (<code>--skip</code> adds to the list):</p>
+A repository can also skip rules itself, in <code>dev-flow.toml</code> (<code>--skip RULE=REASON</code> adds to the list):</p>
 <div class="code"><div class="code-bar"><span>TOML</span><ui-copy data-target="#code-3"><button type="button" aria-label="Copy the TOML code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-3"><span class="k">[check]</span>
-<span class="n">skip</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"agents"</span><span class="p">,</span><span class="w"> </span><span class="s2">"diagram"</span><span class="p">]</span></code></pre></div>
-<p>A skipped rule does not fail the check and is still shown with its answer: a <code>skipped (...)</code> line, or a <code>suppression</code>
-object in <code>--json</code> and <code>--format ommascore</code>. With every rule that applies skipped, <code>check</code> exits 1.</p>
+<span class="n">skip</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span>
+<span class="w">  </span><span class="p">{</span><span class="w"> </span><span class="n">rule</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"agents"</span><span class="p">,</span><span class="w"> </span><span class="n">reason</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"no house flow page here"</span><span class="p">,</span><span class="w"> </span><span class="n">added</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"2026-12-24"</span><span class="w"> </span><span class="p">},</span>
+<span class="w">  </span><span class="p">{</span><span class="w"> </span><span class="n">rule</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"diagram"</span><span class="p">,</span><span class="w"> </span><span class="n">reason</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"the model is being drawn"</span><span class="w"> </span><span class="p">},</span>
+<span class="p">]</span></code></pre></div>
+<p>Every skip needs a reason: one without it does not apply and fails as <code>skip-no-reason</code>. A skip of a rule that ran in
+full and passed fails as <code>skip-unused</code>. A skipped rule does not fail the check and is still shown with its answer and
+the reason: a <code>skipped (...)</code> line, or a <code>suppression</code> object in <code>--json</code> and <code>--format ommascore</code> (<code>added</code> is
+optional, and OmmaScore honours a suppression only with it). The last line on stderr counts the failed, skipped, not
+run and unknown answers. With every rule that applies skipped, <code>check</code> exits 1.</p>
 <h2 id="rules-of-check-and-the-ci-workflow"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-page"/></svg>Rules of check and the CI workflow <a class="anchor" href="#rules-of-check-and-the-ci-workflow" aria-label="Link to Rules of check and the CI workflow">#</a></h2>
 <div class="scroll" tabindex="0" role="group" aria-label="Table"><table>
 <thead>
 <tr>
 <th>Rule of <code>check</code></th>
-<th>What it asks</th>
+<th>What it finds</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td><code>agents</code></td>
-<td><code>AGENTS.md</code> and <code>dev-flow.toml</code> name the repo kind and link the flow</td>
+<td><code>AGENTS.md</code> or <code>dev-flow.toml</code> does not name the repo kind, or <code>AGENTS.md</code> does not link the flow</td>
 </tr>
 <tr>
 <td><code>tiers</code></td>
-<td>each tier names a recipe, hook or workflow that exists; no e2e run (<code>e2e</code>, <code>playwright test</code>, a <code>playwright-hook.sh</code>-style script) is in the landing tier unless the hook selects its files</td>
+<td>a tier names no recipe, hook or workflow that exists, a gate recipe does nothing, an e2e run (<code>e2e</code>, <code>playwright test</code>, a <code>playwright-hook.sh</code>-style script) is in the landing tier without selecting its files, or an enforced zone has no periodic run behind it</td>
 </tr>
 <tr>
 <td><code>release</code></td>
-<td>a shipping repo has its release recipe and tag; a deployed one a smoke recipe too</td>
+<td>a shipping repo has no release recipe that tags after a check; a deployed one has no release or smoke recipe or no <code>deploy-*</code> tag</td>
 </tr>
 <tr>
 <td><code>changelog</code></td>
-<td>a changelog rule, and with <code>--base</code> an entry for a user-visible change</td>
+<td><code>AGENTS.md</code> has no changelog rule, or with <code>--base</code> a user-visible change has no entry</td>
 </tr>
 <tr>
 <td><code>diagram</code></td>
-<td>the dev-flow model exists, is current (by commit dates, commits that only move pins or leave the workflow structure alone aside, or by the hook of <code>[diagram] current-by</code>) and passes <code>atlas check</code> (unknown without the binary)</td>
+<td>the Atlas model of the flow is missing, is not current (by commit dates, commits that only move pins or leave the workflow structure alone aside, or by the hook of <code>[diagram] current-by</code>) or fails <code>atlas check</code> (unknown without the binary)</td>
 </tr>
 <tr>
 <td><code>ci</code></td>
-<td>the workflows exist and the required checks are jobs of the landing tier</td>
+<td>the workflows folder of a shipping repo is empty, or a required check is no job of a landing-tier workflow</td>
 </tr>
 <tr>
 <td><code>no-vendored</code></td>
-<td>no copied check script, and no script or config whose header comment says it is a copy</td>
+<td>a copy of a check script that this tool replaces, or a script or config whose header says it is one</td>
 </tr>
 <tr>
 <td><code>wiring</code></td>
-<td>the hook that runs the check exists, can fail (no <code>--warn</code>) and pins the <code>tool</code> version of <code>dev-flow.toml</code>, and a CI job runs it (no <code>SKIP</code>), or a CI job or a landing recipe calls <code>tierline run --tier landing</code></td>
+<td>no hook that can fail (no <code>--warn</code>) runs <code>tierline check</code> at the <code>tool</code> version of <code>dev-flow.toml</code>, or no CI job (no <code>SKIP</code>) runs that hook and no CI job or landing recipe calls <code>tierline run --tier landing</code></td>
 </tr>
 <tr>
 <td><code>pins-fresh</code></td>
-<td>with <code>--latest X.Y.Z</code> only: no pin of this tool (<code>tool</code>, the hook config, the workflows) is behind it; a failure says <code>behind: major</code>, <code>minor</code> or <code>patch</code></td>
+<td>with <code>--latest X.Y.Z</code> only: a pin of this tool (<code>tool</code>, the hook config, the workflows) is behind it; the finding says <code>behind: major</code>, <code>minor</code> or <code>patch</code></td>
+</tr>
+<tr>
+<td><code>skip-no-reason</code></td>
+<td>a <code>--skip</code> or <code>[check] skip</code> entry gives no reason; it does not apply</td>
+</tr>
+<tr>
+<td><code>skip-unused</code></td>
+<td>a skip with a reason names a rule that ran in full and passed</td>
 </tr>
 </tbody>
 </table></div>
+<p><code>tierline rules</code> lists them with on or off, <code>tierline explain ID</code> prints one entry: why, a bad and a good
+example, the fix, weight, basis and the config keys. A record's <code>check</code> is <code>dev-flow-&lt;rule&gt;</code>.</p>
 <p>The method behind the rules, what each command enforces, and the formats of the files <code>proof</code> and <code>stats</code> read:
 <a href="method.html">the development flow</a> and <a href="tiers.html">the gate tiers</a>.</p>
 <p>Everything works offline. <code>--required-file</code> takes the JSON of GitHub's &quot;rules for a branch&quot;, fetched by the caller.
