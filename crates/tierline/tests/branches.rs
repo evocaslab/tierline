@@ -19,7 +19,9 @@ fn with_origin() -> Fixture {
     let repo = Fixture::empty();
     repo.commit("base", DATE);
     repo.git(&["init", "-q", "--bare", "-b", "main", ".git/origin.git"]);
-    repo.git(&["remote", "add", "origin", ".git/origin.git"]);
+    // Absolute: a relative one would be read from the worktree that fetches.
+    let origin = repo.root().join(".git/origin.git");
+    repo.git(&["remote", "add", "origin", origin.to_str().unwrap()]);
     repo.git(&["push", "-q", "origin", "main"]);
     repo
 }
