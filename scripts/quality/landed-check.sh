@@ -38,7 +38,8 @@ for ref in "$@"; do
         fail "${ref}: NOT an ancestor of origin/${default}"
     fi
     if git show-ref --verify -q "refs/heads/${ref}"; then
-        if git worktree list --porcelain | grep -qx "branch refs/heads/${ref}"; then
+        worktrees="$(git worktree list --porcelain)"
+        if grep -qx "branch refs/heads/${ref}" <<<"${worktrees}"; then
             note "${ref}: a worktree is still on this branch"
         else
             note "${ref}: local branch still exists"
