@@ -66,8 +66,8 @@ Commands
   tierline placement [--dir DIR] [--json]
       Every [placement."ACTION"] row of dev-flow.toml, one line per action (needs-merged-tree, scope, cacheable-by).
   tierline offline [--dir DIR] [--json]    true or false: commit and landing checks download nothing (default false).
-  tierline prepare [--dir DIR] [--json]
-      The `prepare` command lines of dev-flow.toml, one per line. The release limit is `budget release`.
+  tierline prepare [--dir DIR] [--json]    The `prepare` lines of dev-flow.toml; the release limit is `budget release`.
+  tierline version release [DIR] [--ref REF]    The `release` part of versions.yaml at REF (origin/main); exit 1: none.
   tierline time --tier TIER [--dir DIR] [--wait-log FILE... --wait-open TEXT --wait-done TEXT] [--wait-queue DIR]...
                 [--result FILE] -- COMMAND...
       Run COMMAND, warn over the limit, stop it and all it started past twice the limit; a stop names the slowest step.

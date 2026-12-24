@@ -18,6 +18,7 @@ mod select;
 mod shard;
 mod tail;
 mod tree;
+mod version;
 mod waits;
 
 use std::path::PathBuf;
@@ -90,6 +91,9 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Read a version the repository declares in versions.yaml.
+    #[command(subcommand)]
+    Version(version::Action),
     /// Prove the flow is followed: conditions, each ok, fail or unknown; exit 1 unless all are ok.
     Proof(report::ProofArgs),
     /// How often the repo releases and, with a ship log, how fast branches land.
@@ -129,6 +133,7 @@ fn main() -> ExitCode {
         Command::Shard(args) => shard::shard(&args),
         Command::Run(args) => run::run(&args),
         Command::Record(action) => ledger::record(&action),
+        Command::Version(action) => version::version(&action),
         Command::Proof(args) => report::proof(&args),
         Command::Stats(args) => report::stats(&args),
         Command::Flaky(args) => report::flaky(&args),
