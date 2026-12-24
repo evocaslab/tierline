@@ -72,8 +72,8 @@ pub(crate) struct CheckArgs {
     /// The latest released version of tierline (X.Y.Z): also judge whether the pins are behind it.
     #[arg(long, value_name = "VERSION", value_parser = release_version)]
     latest: Option<String>,
-    /// Leave one rule out (repeatable): agents, tiers, release, changelog, diagram, ci, no-vendored, wiring or
-    /// pins-fresh.
+    /// Do not fail on one rule, which still shows as skipped (repeatable): agents, tiers, release, changelog,
+    /// diagram, ci, no-vendored, wiring or pins-fresh.
     #[arg(long, value_name = "RULE", value_parser = clap::builder::PossibleValuesParser::new(RULES))]
     skip: Vec<String>,
     /// One JSON object per finding.

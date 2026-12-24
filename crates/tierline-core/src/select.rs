@@ -563,14 +563,14 @@ pub fn idle_hooks(text: Option<&str>, files: &[String]) -> BTreeSet<String> {
     let Some(Ok(config)) = text.map(config) else {
         return BTreeSet::new();
     };
-    let reaches = |hook: &Hook| {
+    let finds_a_file = |hook: &Hook| {
         let patterns = [&config.files, &config.exclude, &hook.files, &hook.exclude];
         hook.always_run
             || patterns.into_iter().flatten().any(Result::is_err)
             || files.iter().any(|path| passes(&config, hook, path))
     };
     let (reached, idle): (Vec<&Hook>, Vec<&Hook>) =
-        config.hooks.iter().partition(|hook| reaches(hook));
+        config.hooks.iter().partition(|hook| finds_a_file(hook));
     let mut names: BTreeSet<String> = idle.iter().map(|hook| hook.id.clone()).collect();
     for hook in reached {
         names.remove(&hook.id);
