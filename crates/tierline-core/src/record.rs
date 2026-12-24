@@ -195,6 +195,8 @@ pub enum Standing<'a> {
 
 /// Judge a tree by the passes of `tiers`.
 ///
+/// A pass that says it ran no hook (`ran` 0) counts for nothing.
+///
 /// A failure of any tier cancels every pass that is not strictly later than it, and after a failure only a pass
 /// that deferred nothing counts: a selective run may not have run what failed. A pass with no readable time, a
 /// time ahead of `now` or no `deferred` list counts for nothing.
@@ -208,6 +210,7 @@ pub fn standing<'a>(records: &'a [Record], tree: &str, tiers: &[&str], now: i64)
         .max();
     let best = own()
         .filter(|record| record.result == "pass" && tiers.contains(&record.tier.as_str()))
+        .filter(|record| record.ran != Some(0))
         .filter_map(|record| {
             let deferred = record.deferred.as_ref()?.len();
             let at = timestamp(&record.ts).filter(|at| *at <= now + CLOCK_SKEW)?;

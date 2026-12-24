@@ -80,6 +80,19 @@ pub struct Finding {
     pub state: State,
     /// What is wrong, or what was found.
     pub message: String,
+    /// Who skipped the rule; the answer is then shown and does not count.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub suppression: Option<Suppression>,
+}
+
+/// A skip of a rule, in the shape of the `suppression` of a `check-result/1` record.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Suppression {
+    /// `--skip` or `dev-flow.toml [check] skip`.
+    pub who: &'static str,
+    /// `file:dev-flow.toml` for a skip in the file.
+    #[serde(rename = "where", skip_serializing_if = "Option::is_none")]
+    pub place: Option<&'static str>,
 }
 
 impl Finding {
@@ -89,6 +102,7 @@ impl Finding {
             state,
             // Messages quote file names and tags of the repo under check.
             message: crate::text::printable(&message.into()),
+            suppression: None,
         }
     }
 
@@ -102,6 +116,12 @@ impl Finding {
 
     fn ok(rule: &'static str, message: impl Into<String>) -> Self {
         Self::new(rule, State::Ok, message)
+    }
+
+    /// Whether the answer makes the check fail.
+    #[must_use]
+    pub fn fails(&self) -> bool {
+        self.state == State::Fail && self.suppression.is_none()
     }
 
     /// The printed line.
@@ -143,7 +163,8 @@ pub const RULES: [&str; 9] = [
     "pins-fresh",
 ];
 
-/// Every rule's findings for a checkout, without the rules in `options.skip` or `[check] skip` in `dev-flow.toml`.
+/// Every rule's findings for a checkout; those of the rules in `options.skip` or `[check] skip` in `dev-flow.toml`
+/// carry a [`Suppression`].
 pub fn check(checkout: &dyn Checkout, options: &Options) -> Vec<Finding> {
     let repo = Repo::load(checkout, options);
     let flow_skip: &[String] = match &repo.flow {
@@ -151,10 +172,20 @@ pub fn check(checkout: &dyn Checkout, options: &Options) -> Vec<Finding> {
         _ => &[],
     };
     let mut findings = run_all(&repo, options);
-    findings.retain(|finding| {
-        !options.skip.iter().any(|name| name == finding.rule)
-            && !flow_skip.iter().any(|name| name == finding.rule)
-    });
+    for finding in &mut findings {
+        let listed = |names: &[String]| names.iter().any(|name| name == finding.rule);
+        finding.suppression = if listed(&options.skip) {
+            Some(Suppression {
+                who: "--skip",
+                place: None,
+            })
+        } else {
+            listed(flow_skip).then_some(Suppression {
+                who: "dev-flow.toml [check] skip",
+                place: Some("file:dev-flow.toml"),
+            })
+        };
+    }
     findings
 }
 

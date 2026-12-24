@@ -27,6 +27,7 @@ static E2E: Pattern = Pattern::new(|| {
         r"(?i)\be2e\b|\bplaywright test\b|\bplaywright(?:[-_](?:hook|run|e2e|tests?))?\.(?:sh|py|mjs|js|ts)\b",
     )
 });
+static SEPARATOR: Pattern = Pattern::new(|| compile(r"&&|\|\||;"));
 static E2E_SKIPPED: Pattern = Pattern::new(|| compile(r"(?i)skip|E2E=0|no-e2e"));
 
 /// The blocks of a page: split at blank lines and before list items, headings and table rows.
@@ -266,6 +267,89 @@ fn landing_recipes(recipes: &BTreeMap<String, &Value>, t2: &[String]) -> BTreeSe
     seen
 }
 
+/// A recipe's lines with what `just` fills in shown as `{{}}`.
+pub(super) fn recipe_lines(recipe: &Value) -> Vec<String> {
+    recipe["body"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|line| {
+            line.as_array()
+                .into_iter()
+                .flatten()
+                .map(|part| part.as_str().unwrap_or("{{}}"))
+                .collect()
+        })
+        .collect()
+}
+
+/// Whether a recipe line runs no check: nothing but `true`, `:`, `exit 0`, `set`, `echo` and `printf`.
+fn idle_line(line: &str) -> bool {
+    let line = line.trim().trim_start_matches(['@', '-']).trim_start();
+    if line.starts_with('#') {
+        return true;
+    }
+    SEPARATOR.split(line).map(str::trim).all(|command| {
+        let word = command.split_whitespace().next().unwrap_or_default();
+        match word {
+            "" | "true" | ":" | "set" => true,
+            "exit" => command == "exit 0",
+            "echo" | "printf" => !["|", ">", "$(", "`"]
+                .iter()
+                .any(|mark| command.contains(mark)),
+            _ => false,
+        }
+    })
+}
+
+/// Whether the recipe and everything it depends on run no check. A dependency that is not found may run one.
+fn does_nothing(recipes: &BTreeMap<String, &Value>, name: &str) -> bool {
+    let mut wanted = vec![name.to_owned()];
+    let mut seen = BTreeSet::new();
+    while let Some(name) = wanted.pop() {
+        let Some(recipe) = recipes.get(&name) else {
+            return false;
+        };
+        if !seen.insert(name) {
+            continue;
+        }
+        if !recipe_lines(recipe).iter().all(|line| idle_line(line)) {
+            return false;
+        }
+        wanted.extend(
+            recipe["dependencies"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|d| d["recipe"].as_str().map(str::to_owned)),
+        );
+    }
+    true
+}
+
+/// The gate recipes (`q-check` and what the T2 line names) that run no check.
+fn idle_gates(recipes: &BTreeMap<String, &Value>, t2: &[String]) -> Vec<Finding> {
+    let mut gates: BTreeSet<&str> = BTreeSet::from(["q-check"]);
+    for span in spans(t2) {
+        let mut words = span.split_whitespace();
+        if words.next() == Some("just") {
+            gates.extend(words.next());
+        }
+    }
+    gates
+        .into_iter()
+        .filter(|name| does_nothing(recipes, name))
+        .map(|name| {
+            Finding::fail(
+                RULE,
+                format!(
+                    "T2: `just {name}` does nothing (only true, `:`, echo), so it gates nothing"
+                ),
+            )
+        })
+        .collect()
+}
+
 /// Whether a recipe of the landing tier has a line that `wanted` accepts.
 pub(super) fn landing_line(repo: &Repo<'_>, wanted: impl Fn(&str) -> bool) -> bool {
     let Some(dump) = &repo.dump else {
@@ -345,6 +429,7 @@ pub(super) fn check(repo: &Repo<'_>) -> Vec<Finding> {
         ));
     }
     let landing = segments.get(&'2').map_or(&[][..], Vec::as_slice);
+    out.extend(idle_gates(&recipes, landing));
     if let Some(at) = e2e_in_landing(repo, &recipes, landing) {
         out.push(Finding::fail(
             RULE,

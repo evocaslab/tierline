@@ -72,8 +72,8 @@ pub(crate) struct CheckArgs {
     /// The latest released version of tierline (X.Y.Z): also judge whether the pins are behind it.
     #[arg(long, value_name = "VERSION", value_parser = release_version)]
     latest: Option<String>,
-    /// Leave one rule out (repeatable): agents, tiers, release, changelog, diagram, ci, no-vendored, wiring or
-    /// pins-fresh.
+    /// Do not fail on one rule, which still shows as skipped (repeatable): agents, tiers, release, changelog,
+    /// diagram, ci, no-vendored, wiring or pins-fresh.
     #[arg(long, value_name = "RULE", value_parser = clap::builder::PossibleValuesParser::new(RULES))]
     skip: Vec<String>,
     /// One JSON object per finding.
@@ -134,7 +134,11 @@ pub(crate) fn check(args: &CheckArgs) -> Result<ExitCode, Failure> {
     };
     let disk = Disk { root };
     let findings = run_rules(&disk, &options);
-    let failed: Vec<&Finding> = findings.iter().filter(|f| f.state == State::Fail).collect();
+    let failed: Vec<&Finding> = findings.iter().filter(|f| f.fails()).collect();
+    // with every rule that applies skipped, an empty result would read as a clean one
+    let unchecked = findings
+        .iter()
+        .all(|f| f.suppression.is_some() || f.state == State::NotApplicable);
     if matches!(args.format, Some(Format::Ommascore)) {
         let subject = args
             .subject
@@ -164,11 +168,24 @@ pub(crate) fn check(args: &CheckArgs) -> Result<ExitCode, Failure> {
         for finding in &failed {
             output::line(&format!("{prefix}{}", finding.line()));
         }
-        for finding in findings.iter().filter(|f| f.state == State::Unknown) {
-            output::error(&format!("unknown {}", finding.line()));
+        for finding in &findings {
+            if let Some(skip) = &finding.suppression {
+                let state = records::outcome(finding.state);
+                output::error(&format!(
+                    "skipped ({}) dev-flow {}: {state}: {}",
+                    skip.who, finding.rule, finding.message
+                ));
+            } else if finding.state == State::Unknown {
+                output::error(&format!("unknown {}", finding.line()));
+            }
         }
     }
-    Ok(ExitCode::from(u8::from(!failed.is_empty() && !args.warn)))
+    if unchecked {
+        output::error("dev-flow: every rule that applies is skipped, nothing was checked");
+    }
+    Ok(ExitCode::from(u8::from(
+        (unchecked || !failed.is_empty()) && !args.warn,
+    )))
 }
 
 /// The limit of a tier for a repo.

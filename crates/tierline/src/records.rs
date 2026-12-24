@@ -6,7 +6,7 @@
 use std::path::Path;
 
 use serde::Serialize;
-use tierline_core::check::{Checkout, Finding, State};
+use tierline_core::check::{Checkout, Finding, State, Suppression};
 
 /// Every rule weighs the same, and enough that one fail rejects under `strict@1` (a fail of weight 40 or more).
 const WEIGHT: u8 = 50;
@@ -26,6 +26,8 @@ pub(crate) struct Record {
     confidence: u8,
     #[serde(skip_serializing_if = "String::is_empty")]
     evidence: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    suppression: Option<Suppression>,
 }
 
 /// A rule with several findings takes the worst one; its evidence is what those worst findings say.
@@ -38,7 +40,7 @@ const fn rank(state: State) -> u8 {
     }
 }
 
-const fn outcome(state: State) -> &'static str {
+pub(crate) const fn outcome(state: State) -> &'static str {
     match state {
         State::Ok => "pass",
         State::Fail => "fail",
@@ -72,6 +74,7 @@ pub(crate) fn records(subject: &str, findings: &[Finding]) -> Vec<Record> {
                 weight: WEIGHT,
                 confidence: CONFIDENCE,
                 evidence: evidence.join("; "),
+                suppression: own().find_map(|f| f.suppression.clone()),
             })
         })
         .collect()

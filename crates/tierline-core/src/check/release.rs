@@ -1,6 +1,6 @@
 //! `release`: a deployed repo releases, smokes and tags deployments; a tagged one has a release that tags.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 
@@ -20,6 +20,30 @@ static GIT_TAG: Pattern = Pattern::new(|| compile(r"\bgit(?: -C \S+)? tag\b"));
 /// A `git tag` followed by one of these only reads tags.
 static TAG_QUERY: Pattern =
     Pattern::new(|| compile(r"^ +(?:-l\b|--list|--points-at|--contains|--sort|--merged)"));
+static SEPARATOR: Pattern = Pattern::new(|| compile(r"&&|;"));
+/// A command that checks something: a gate or check recipe or script, a hook run, a test run.
+static CHECKS: Pattern = Pattern::new(|| {
+    compile(concat!(
+        r"\bjust\s+(?:(?:[\w:-]*[-_:])?(?:check|gate|test|passed|verify|lint)s?(?:[-_:][\w:-]*)?|ci)",
+        r#"(?:$|[\s"';&|)}])"#,
+        r"|\b(?:gate|check|verify|test)s?(?:[-_][\w-]*)?\.(?:sh|py)\b",
+        r"|\b(?:prek|pre-commit)(?:@\S+)?\s+run\b",
+        r"|\btierline(?:@\S+)?\s+(?:run|record\s+check)\b",
+        r"|\bcargo\s+(?:nextest|test|clippy)\b|\bpytest\b|\bmake\s+(?:check|test)\b",
+        r"|\bgh\s+pr\s+checks\b.*--watch\b",
+        r"|\b(?:npm|pnpm|yarn)\s+(?:run\s+)?(?:test|check)\b",
+    ))
+});
+/// The start of a command that only says something.
+static SAYS: Pattern =
+    Pattern::new(|| compile(r"^[@\s{-]*(?:#|(?:echo|printf|die|fail|refuse|abort)\b)"));
+/// The start of a here-document; `<<<` is a here-string.
+static HEREDOC: Pattern = Pattern::new(|| compile(r#"(?:^|[^<])<<-?\s*["']?([A-Za-z_]\w*)"#));
+static DEPENDENCY_CHECK: Pattern = Pattern::new(|| {
+    compile(r"(?:^|[-_:])(?:check|gate|test|passed|verify|lint)s?(?:$|[-_:])|^ci$")
+});
+/// What follows `||` to let a failed command pass.
+static SWALLOWED: Pattern = Pattern::new(|| compile(r"^\s*(?:(?:true|echo|printf)\b|:(?:\s|$))"));
 static OTHER_TAGGERS: Pattern = Pattern::new(|| {
     compile(
         r#"["']git["'], *["']tag["'], *["']-[as]|\bgh release create\b|\bcargo release\b|release-plz|action-gh-release"#,
@@ -47,6 +71,121 @@ fn recipe_text(repo: &Repo<'_>, recipe: &Value) -> String {
             .filter_map(|word| repo.checkout.script(word.trim_matches(['"', '\'']))),
     );
     texts.join("\n")
+}
+
+/// A script's lines without the text of its here-documents.
+fn script_lines(text: &str) -> Vec<String> {
+    let mut end: Option<String> = None;
+    let mut out = Vec::new();
+    for line in text.lines() {
+        if let Some(word) = &end {
+            if line.trim() == word {
+                end = None;
+            }
+            continue;
+        }
+        end = HEREDOC
+            .captures(line)
+            .and_then(|found| found.get(1))
+            .map(|word| word.as_str().to_owned());
+        out.push(line.to_owned());
+    }
+    out
+}
+
+/// What a recipe runs, in order: what it depends on, its lines with the repo's scripts they call in place, then
+/// what runs after it. A dependency named after a check is written as a call of it.
+fn run_order(
+    repo: &Repo<'_>,
+    recipes: &BTreeMap<String, &Value>,
+    name: &str,
+    seen: &mut BTreeSet<String>,
+    out: &mut Vec<String>,
+) {
+    let Some(recipe) = recipes.get(name) else {
+        return;
+    };
+    if !seen.insert(name.to_owned()) {
+        return;
+    }
+    let priors = usize::try_from(recipe["priors"].as_u64().unwrap_or_default()).unwrap_or_default();
+    let dependencies: Vec<&str> = recipe["dependencies"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|d| d["recipe"].as_str())
+        .collect();
+    let depend = |name: &str, seen: &mut BTreeSet<String>, out: &mut Vec<String>| {
+        if DEPENDENCY_CHECK.is_match(name) {
+            out.push(format!("just {name}"));
+        }
+        run_order(repo, recipes, name, seen, out);
+    };
+    for name in dependencies.iter().take(priors) {
+        depend(name, seen, out);
+    }
+    for line in body_lines(recipe) {
+        let scripts: Vec<String> = line
+            .split_whitespace()
+            .map(|word| word.trim_matches(['"', '\'']))
+            .filter(|word| SCRIPT_FILE.is_match(word))
+            .filter_map(|word| repo.checkout.script(word))
+            .collect();
+        out.push(line);
+        for text in scripts {
+            out.extend(script_lines(&text));
+        }
+    }
+    for name in dependencies.iter().skip(priors) {
+        depend(name, seen, out);
+    }
+}
+
+fn is_comment(line: &str) -> bool {
+    line.trim_start()
+        .trim_start_matches(['@', '-'])
+        .trim_start()
+        .starts_with('#')
+}
+
+/// The release recipes that tag with no check before the tag.
+fn unchecked_tags(repo: &Repo<'_>, recipes: &BTreeMap<String, &Value>) -> Vec<Finding> {
+    let mut out = Vec::new();
+    for name in recipes.keys().filter(|name| RELEASE_NAME.is_match(name)) {
+        let mut lines = Vec::new();
+        run_order(repo, recipes, name, &mut BTreeSet::new(), &mut lines);
+        // each command with whether its failure can stop the release
+        let mut commands: Vec<(&str, bool)> = Vec::new();
+        let chains = lines
+            .iter()
+            .filter(|line| !is_comment(line))
+            .flat_map(|line| SEPARATOR.split(line));
+        for chain in chains {
+            let mut parts = chain.split("||").peekable();
+            while let Some(part) = parts.next() {
+                let lost = parts.peek().is_some_and(|next| SWALLOWED.is_match(next));
+                if !SAYS.is_match(part) {
+                    commands.push((part, !lost));
+                }
+            }
+        }
+        let Some(tag) = commands
+            .iter()
+            .position(|(command, _)| tags_version(command))
+        else {
+            continue;
+        };
+        let check = commands
+            .iter()
+            .position(|(command, stops)| *stops && CHECKS.is_match(command));
+        let what = match check {
+            Some(check) if check < tag => continue,
+            Some(_) => "before its check",
+            None => "with no check before it",
+        };
+        out.push(Finding::fail(RULE, format!("recipe `{name}` tags {what}")));
+    }
+    out
 }
 
 fn deployed(repo: &Repo<'_>, recipes: &BTreeMap<String, &Value>) -> Vec<Finding> {
@@ -92,7 +231,8 @@ pub(super) fn check(repo: &Repo<'_>) -> Vec<Finding> {
     let mut recipes = BTreeMap::new();
     all_recipes(dump, "", &mut recipes);
     if DEPLOYED.contains(&repo.kind.as_str()) {
-        let out = deployed(repo, &recipes);
+        let mut out = deployed(repo, &recipes);
+        out.extend(unchecked_tags(repo, &recipes));
         return if out.is_empty() {
             vec![Finding::ok(RULE, "")]
         } else {
@@ -105,13 +245,17 @@ pub(super) fn check(repo: &Repo<'_>) -> Vec<Finding> {
         .values()
         .any(|recipe| tags_version(&recipe_text(repo, recipe)))
         || (named && repo.workflows.iter().any(|w| tags_version(&w.text)));
-    if tags {
-        vec![Finding::ok(RULE, "")]
-    } else {
-        vec![Finding::fail(
+    if !tags {
+        return vec![Finding::fail(
             RULE,
             format!("a {} has no release recipe that tags vX.Y.Z", repo.kind),
-        )]
+        )];
+    }
+    let out = unchecked_tags(repo, &recipes);
+    if out.is_empty() {
+        vec![Finding::ok(RULE, "")]
+    } else {
+        out
     }
 }
 

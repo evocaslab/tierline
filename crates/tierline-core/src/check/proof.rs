@@ -9,7 +9,7 @@ use serde_json::Value;
 
 use super::repo::{CONFIGS, Repo, WORKFLOWS, Workflow, stem};
 use super::script::{self, First, Shim};
-use super::tiers::{all_recipes, commit_hooks};
+use super::tiers::{all_recipes, commit_hooks, recipe_lines};
 use super::{Checkout, Finding, MODEL_DIR, Options};
 use crate::pattern::{Pattern, compile};
 use crate::record::{self, CLOCK_SKEW, FULL_TIERS, Standing};
@@ -432,22 +432,6 @@ fn t4(repo: &Repo<'_>, record: &Record, now: i64) -> Finding {
         );
     }
     Finding::ok(RULE, message)
-}
-
-/// The body of a recipe as text; what `just` fills in stays visible as `{{}}`.
-fn recipe_lines(recipe: &Value) -> Vec<String> {
-    recipe["body"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|line| {
-            line.as_array()
-                .into_iter()
-                .flatten()
-                .map(|part| part.as_str().unwrap_or("{{}}"))
-                .collect()
-        })
-        .collect()
 }
 
 /// Whether the gate is the first thing the recipe does: its first prior dependency, its first command, or the
