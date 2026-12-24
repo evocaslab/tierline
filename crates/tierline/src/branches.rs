@@ -60,11 +60,12 @@ fn disk(dir: &Path) -> Result<Disk, Failure> {
 
 /// What `git` said, indented under the line that reports the failure.
 fn said(refused: &Refused) -> String {
-    refused
+    let indented: Vec<String> = refused
         .said
         .iter()
         .map(|line| format!("\n  {}", printable(line)))
-        .collect()
+        .collect();
+    indented.concat()
 }
 
 fn must(disk: &Disk, args: &[&str]) -> Result<String, Failure> {
