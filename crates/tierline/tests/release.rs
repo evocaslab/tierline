@@ -62,16 +62,13 @@ fn every_case_reads_or_is_refused() {
         let dir = repo(&case["files"]);
         let done = release(dir.path(), "main");
         let out = String::from_utf8_lossy(&done.stdout);
-        match case["version"].as_str() {
-            Some(version) => {
-                assert_eq!(done.status.code(), Some(0), "{name}: {done:?}");
-                assert_eq!(out, format!("{version}\n"), "{name}");
-            }
-            None => {
-                assert_eq!(done.status.code(), Some(1), "{name}: {done:?}");
-                assert_eq!(out, "", "{name}");
-                assert!(!done.stderr.is_empty(), "{name}");
-            }
+        if let Some(version) = case["version"].as_str() {
+            assert_eq!(done.status.code(), Some(0), "{name}: {done:?}");
+            assert_eq!(out, format!("{version}\n"), "{name}");
+        } else {
+            assert_eq!(done.status.code(), Some(1), "{name}: {done:?}");
+            assert_eq!(out, "", "{name}");
+            assert!(!done.stderr.is_empty(), "{name}");
         }
     }
 }
