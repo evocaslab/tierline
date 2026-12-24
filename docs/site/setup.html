@@ -92,6 +92,8 @@ With <code>pre-commit</code>, use the <code>local</code> form, with the version 
 A repository can also turn rules off itself, in <code>dev-flow.toml</code> (<code>--skip</code> adds to the list):</p>
 <div class="code"><div class="code-bar"><span>TOML</span><ui-copy data-target="#code-3"><button type="button" aria-label="Copy the TOML code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-3"><span class="k">[check]</span>
 <span class="n">skip</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"agents"</span><span class="p">,</span><span class="w"> </span><span class="s2">"diagram"</span><span class="p">]</span></code></pre></div>
+<p>A skipped rule does not fail the check and is still shown with its answer: a <code>skipped (...)</code> line, or a <code>suppression</code>
+object in <code>--json</code> and <code>--format ommascore</code>. With every rule that applies skipped, <code>check</code> exits 1.</p>
 <h2 id="rules-of-check-and-the-ci-workflow"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-page"/></svg>Rules of check and the CI workflow <a class="anchor" href="#rules-of-check-and-the-ci-workflow" aria-label="Link to Rules of check and the CI workflow">#</a></h2>
 <div class="scroll" tabindex="0" role="group" aria-label="Table"><table>
 <thead>

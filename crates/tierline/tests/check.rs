@@ -49,27 +49,25 @@ fn the_good_repo_passes_every_rule() {
 
 #[test]
 fn a_skipped_rule_does_not_fail_but_still_shows_and_a_wrong_name_is_refused() {
+    const BEHIND: &str = ".pre-commit-config.yaml pins 0.1.0, latest is 0.2.0";
     let repo = Fixture::good();
-    std::fs::remove_file(repo.root().join("AGENTS.md")).unwrap();
-    repo.fails_with("dev-flow agents: no AGENTS.md");
-    let done = repo.run(&["check", "--skip", "agents"]);
+    let skipped = ["check", "--latest", "0.2.0", "--skip", "pins-fresh"];
+    let done = repo.run(&skipped);
     assert_eq!(done.status.code(), Some(0), "{done:?}");
     let err = String::from_utf8_lossy(&done.stderr);
-    assert!(
-        err.contains("skipped (--skip) dev-flow agents: fail: no AGENTS.md"),
-        "{err}"
-    );
-    let done = repo.run(&["check", "--json", "--skip", "agents"]);
+    let line = format!("skipped (--skip) dev-flow pins-fresh: fail: behind: minor: {BEHIND}");
+    assert!(err.contains(&line), "{err}");
+    let done = repo.run(&[&skipped[..], &["--json"]].concat());
     let out = String::from_utf8_lossy(&done.stdout);
-    assert!(
-        out.contains(r#""rule":"agents","state":"fail","message":"no AGENTS.md","suppression":{"who":"--skip"}"#),
-        "{out}"
+    let record = format!(
+        r#""rule":"pins-fresh","state":"fail","message":"behind: minor: {BEHIND}","suppression":{{"who":"--skip"}}"#
     );
-    let done = repo.run(&["check", "--format", "ommascore", "--skip", "agents"]);
+    assert!(out.contains(&record), "{out}");
+    let done = repo.run(&[&skipped[..], &["--format", "ommascore"]].concat());
     let out = String::from_utf8_lossy(&done.stdout);
     let record = lines(&done.stdout)
         .into_iter()
-        .find(|line| line.contains("dev-flow-agents"))
+        .find(|line| line.contains("dev-flow-pins-fresh"))
         .unwrap_or_default();
     assert!(
         record.contains(r#""outcome":"fail""#)

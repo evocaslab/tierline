@@ -15,7 +15,7 @@ use tierline_core::budget;
 use tierline_core::check::Checkout as _;
 use tierline_core::record::{self, DEFAULT_REF, HookResult, HookRun, Shadow, Standing};
 use tierline_core::run::{Lane, PACKAGES_VARIABLE, Plan, Sharding, Step, lanes, plan};
-use tierline_core::select::{Mode, Selection};
+use tierline_core::select::{Mode, Selection, idle_hooks};
 use tierline_core::shard::times_from_records;
 
 use crate::checkout::Disk;
@@ -118,6 +118,8 @@ enum Outcome {
     Fail,
     Stopped,
     Carried,
+    /// No hook ran, which proves nothing.
+    Nothing,
 }
 
 #[derive(Serialize)]
@@ -144,6 +146,13 @@ struct Ran {
     count: u64,
     /// The seconds spent waiting for a lock.
     waited_s: f64,
+}
+
+impl Ran {
+    /// Whether no hook ran and none failed.
+    fn nothing(&self) -> bool {
+        self.count == 0 && self.failed.is_empty() && !self.stopped
+    }
 }
 
 /// The limit of the tier in seconds, endless for a tier with none, and whether the repo counts load-fair.
@@ -320,6 +329,8 @@ impl HookCache {
 struct Gate<'a> {
     /// The hook result cache, when it is on.
     cache: Option<&'a HookCache>,
+    /// The hooks no file reaches: the runner skips them.
+    idle: &'a BTreeSet<String>,
     args: &'a RunArgs,
     disk: &'a Disk,
     interrupts: &'a Interrupts,
@@ -353,6 +364,21 @@ impl Gate<'_> {
             )));
         }
         (key, known)
+    }
+
+    /// What a call did: the runner exits 0 for a hook it had no file for, and such a call ran nothing.
+    fn judged(
+        &self,
+        step: &Step,
+        did: (HookResult, Option<f64>),
+        count: &mut u64,
+    ) -> (HookResult, Option<f64>) {
+        let idle = step.hook.as_ref().is_some_and(|id| self.idle.contains(id));
+        if did.0 == HookResult::Pass && idle {
+            *count = count.saturating_sub(1);
+            return (HookResult::Skipped, None);
+        }
+        did
     }
 
     /// Remember a pass under its key.
@@ -580,6 +606,7 @@ fn execute(gate: &Gate<'_>, shard: usize, steps: &[Step]) -> Result<Ran, Failure
                 }
             }
         }
+        (result, seconds) = gate.judged(step, (result, seconds), &mut ran.count);
         if let Some(id) = &step.hook {
             ran.hooks.push(HookRun {
                 id: id.clone(),
@@ -619,11 +646,13 @@ fn execute_all(
     shards: &[&[Step]],
     locks: BTreeMap<String, Vec<String>>,
     cache: Option<&HookCache>,
+    idle: &BTreeSet<String>,
 ) -> Result<Ran, Failure> {
     let (limit, load_fair) = limit_for(&args.tier, &args.dir)?;
     let interrupts = Interrupts::watch()?;
     let gate = Gate {
         cache,
+        idle,
         args,
         disk,
         interrupts: &interrupts,
@@ -885,7 +914,9 @@ fn finish(
     run_s: f64,
     recorded: bool,
 ) -> ExitCode {
-    let (outcome, word, code) = if ran.stopped {
+    let (outcome, word, code) = if ran.nothing() {
+        (Outcome::Nothing, "nothing ran, not a pass", 1)
+    } else if ran.stopped {
         (Outcome::Stopped, "stopped", STOPPED)
     } else if ran.failed.is_empty() {
         (Outcome::Pass, "pass", 0)
@@ -980,7 +1011,8 @@ pub(crate) fn run(args: &RunArgs) -> Result<ExitCode, Failure> {
             zone_modes: chosen.selection.zone_modes.clone(),
         });
     let cache = HookCache::open(&disk, args, &files);
-    let mut ran = execute_all(&disk, args, &order, file.locks, cache.as_ref())?;
+    let idle = idle_hooks(files.config.as_deref(), &files.all);
+    let mut ran = execute_all(&disk, args, &order, file.locks, cache.as_ref(), &idle)?;
     if let Some(cache) = &cache {
         cache.commit(&disk);
     }
@@ -991,6 +1023,7 @@ pub(crate) fn run(args: &RunArgs) -> Result<ExitCode, Failure> {
         hooks_log(path, &ran.hooks)?;
     }
     let left = (plan.deferred.as_deref(), shadow);
-    let recorded = keep(&disk, args, &before, left, &ran, run_s)?;
+    // a run of no hook is no result: nothing is recorded, so nothing can read it as one
+    let recorded = !ran.nothing() && keep(&disk, args, &before, left, &ran, run_s)?;
     Ok(finish(args, tier, &plan, &ran, run_s, recorded))
 }

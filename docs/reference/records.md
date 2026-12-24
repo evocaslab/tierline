@@ -14,6 +14,8 @@ tierline record check HEAD --tier landing                  # one JSON object; ex
 tierline record check HEAD --tier landing --allow-deferred # a selective pass is enough
 ```
 
+A pass with `ran: 0` (no hook ran) proves nothing, with or without `--allow-deferred`.
+
 ```json
 {"schema":"tier-record/1","commit":"<sha>","tree":"<sha>","tier":"landing","result":"pass","tool":"tierline <version>","ts":"2026-12-17T10:00:00Z","run_s":312.5,"deferred":["docs"]}
 ```

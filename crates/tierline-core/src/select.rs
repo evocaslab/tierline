@@ -556,6 +556,28 @@ fn verdict(config: &Config, hook: &Hook, changes: &[Change]) -> Verdict {
     unknown.map_or(Verdict::Skipped, Verdict::Unknown)
 }
 
+/// The hooks that no file of the checkout reaches: the runner skips them, so a call of one runs nothing. `types` are
+/// not asked and a pattern that cannot be trusted counts as reaching, so a hook is named only when it is sure.
+#[must_use]
+pub fn idle_hooks(text: Option<&str>, files: &[String]) -> BTreeSet<String> {
+    let Some(Ok(config)) = text.map(config) else {
+        return BTreeSet::new();
+    };
+    let reaches = |hook: &Hook| {
+        let patterns = [&config.files, &config.exclude, &hook.files, &hook.exclude];
+        hook.always_run
+            || patterns.into_iter().flatten().any(Result::is_err)
+            || files.iter().any(|path| passes(&config, hook, path))
+    };
+    let (reached, idle): (Vec<&Hook>, Vec<&Hook>) =
+        config.hooks.iter().partition(|hook| reaches(hook));
+    let mut names: BTreeSet<String> = idle.iter().map(|hook| hook.id.clone()).collect();
+    for hook in reached {
+        names.remove(&hook.id);
+    }
+    names
+}
+
 /// The first of the asked stages the hook runs in.
 fn slot<'a>(hook: &Hook, stages: &[&'a str]) -> Option<&'a str> {
     stages

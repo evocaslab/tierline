@@ -40,6 +40,9 @@ A repository can also turn rules off itself, in `dev-flow.toml` (`--skip` adds t
 skip = ["agents", "diagram"]
 ```
 
+A skipped rule does not fail the check and is still shown with its answer: a `skipped (...)` line, or a `suppression`
+object in `--json` and `--format ommascore`. With every rule that applies skipped, `check` exits 1.
+
 ## Rules of check and the CI workflow
 
 | Rule of `check` | What it asks |

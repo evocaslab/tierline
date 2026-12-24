@@ -197,7 +197,9 @@ which a hook that reads more than the tree needs (an advisory database, for one)
 <li>The record is written only when the work tree was clean, for a pass also after the run. <code>SKIP</code> and <code>PREK_SKIP</code>
 are refused.</li>
 <li><code>--hooks-log FILE</code> writes <code>{&quot;id&quot;,&quot;result&quot;,&quot;s&quot;}</code> lines, the format <code>record add --hooks</code> reads.</li>
-<li>Exit codes: 0 pass or carried, 1 a hook failed, 2 usage, 3 stopped at twice the limit.</li>
+<li>A run where no hook ran (all <code>manual</code>, deferred, or matching no file) is not a pass: it says so, records
+nothing and exits 1. A hook the runner had no file for is recorded as <code>skipped</code>.</li>
+<li>Exit codes: 0 pass or carried, 1 a hook failed or none ran, 2 usage, 3 stopped at twice the limit.</li>
 <li>It fixes nothing and retries nothing: a hook that rewrites files fails, as in <code>prek</code>.</li>
 <li>With <code>--shards</code> or <code>--budget</code> the hooks are split as <code>shard</code> does it, by the times of the last 20 records,
 and the shards run side by side. A line of output starts with its shard, as in <code>[2]</code>, and each hook has a log in
