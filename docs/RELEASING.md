@@ -19,6 +19,11 @@ No release job needs a macOS runner. The macOS wheels are built on ubuntu by `sc
 linking with zig, no Apple SDK), and the macOS archives by the shared release kit in the same way. A dependency that
 links an Apple framework would break that build; it then needs a Mac runner again.
 
+The macOS archives of 0.7.0 and 0.6.0 need macOS 13 (their wheels do not: 10.12 Intel, 11.0 arm64). From the next
+release the archives have the wheels' minimums, set by the release kit commit that `release.yml` pins. Nothing else is
+needed for it: tag as usual, then check one archive (`otool -l tierline | grep -A3 LC_BUILD_VERSION` on arm64,
+`LC_VERSION_MIN_MACOSX` or `LC_BUILD_VERSION` on Intel).
+
 ## One-time setup (before the first tag)
 
 1. GitHub: Settings, Environments, create `pypi` and `crates-io`, each restricted to tags `v*`, no required reviewers.
