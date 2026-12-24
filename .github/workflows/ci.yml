@@ -133,7 +133,7 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       # The `check` tests read their fixture repos' justfiles with `just`.
-      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: just,cargo-deny
       # This repo's own development flow: by the pinned published version, then by the code under test.
@@ -197,7 +197,7 @@ jobs:
           BASE: ${{ inputs.base }}
         run: git -c user.name=gate -c user.email=gate@localhost merge --no-edit "origin/$BASE"
       - run: rustup toolchain install
-      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: just
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
