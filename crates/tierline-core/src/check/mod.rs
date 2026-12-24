@@ -1,10 +1,12 @@
 //! `check`: every rule of the development flow over one checkout.
 
 mod agents;
+pub mod branches;
 mod catalogue;
 mod changelog;
 mod ci;
 mod diagram;
+pub mod landed;
 mod latest;
 mod pins;
 pub mod proof;

@@ -535,15 +535,21 @@ fn required_checks_are_landing_jobs_and_workflows_are_not_empty() {
 
 #[test]
 fn vendored_copies_are_refused() {
-    for path in [
-        "scripts/needs.py",
-        "scripts/dev_flow_check.py",
-        "scripts/no_backlog_files.py",
+    for (path, instead) in [
+        ("scripts/needs.py", "run this tool"),
+        ("scripts/dev_flow_check.py", "run this tool"),
+        ("scripts/no_backlog_files.py", "run this tool"),
+        ("scripts/quality/landed-check.sh", "run `tierline landed`"),
+        ("scripts/git/cleanup-branches.sh", "run `tierline branches`"),
+        (
+            "scripts/setup/setup-just.sh",
+            "run `uv tool install rust-just`",
+        ),
     ] {
         let repo = Fixture::good();
         repo.write(path, "pass\n");
         repo.fails_with(&format!(
-            "dev-flow no-vendored: {path} is a vendored copy: remove it and run this tool instead"
+            "dev-flow no-vendored: {path} is a vendored copy: remove it and {instead} instead"
         ));
     }
     let repo = Fixture::good();

@@ -104,8 +104,15 @@ tierline proof [DIR] --nightly-runs nightly.json --runs runs.jsonl   # is the fl
 tierline proof [DIR] --nightly-runs nightly.json --records           # the same, timed by the tier records
 tierline stats [DIR] --log ships.jsonl --since 2026-12-01            # releases, deploys and landing speed
 tierline flaky --since 2026-12-01 --json                            # hook failures followed by a same-tree pass
+tierline landed feat/x abc123          # fetch origin: did each land, is the primary checkout level; exit 1 if not
+tierline branches                      # dry run: merged feat/ fix/ chore/ docs/ branches; --delete removes them
 tierline agent-help                    # one page for agents: commands, exit codes, JSON shapes
 ```
+
+`landed` and `branches` are the two commands that reach the network: they run `git fetch` (and `git push` for
+`branches --delete`) against `origin`; `--no-fetch` judges by what the clone has (never with `--delete`).
+`branches` keeps every branch that is unmerged (squash-merged ones included), checked out in a worktree or the
+default branch, and deletes a branch of `origin` only while it is still at the commit judged.
 
 The rules of `check`, the generated CI workflow, a smaller `init` profile and the hook forms are in
 [setup and rules](docs/reference/setup.md).
