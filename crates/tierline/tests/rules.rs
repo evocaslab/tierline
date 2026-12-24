@@ -148,7 +148,8 @@ fn the_rules_table_of_the_setup_page_is_the_catalogue() {
     let rows: String = CATALOGUE
         .iter()
         .map(|rule| format!("| `{}` | {} |\n", rule.short(), rule.what))
-        .collect();
+        .collect::<Vec<_>>()
+        .concat();
     let table = format!("| Rule of `check` | What it finds |\n| --- | --- |\n{rows}\n");
     assert!(
         page.contains(&table),

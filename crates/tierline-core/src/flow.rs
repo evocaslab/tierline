@@ -576,12 +576,13 @@ mod tests {
         .unwrap();
         assert_eq!(reasoned.check.skip[0].rule, "ci");
         assert_eq!(reasoned.check.skip[0].reason, "r");
-        assert!(
+        assert_eq!(
             parse("kind = \"tool\"\n[check]\n")
                 .unwrap()
                 .check
                 .skip
-                .is_empty()
+                .len(),
+            0
         );
         let with_fix = parse(
             "kind = \"tool\"\n[fix]\nT0 = [\"cargo fmt\"]\nlanding = [\"ruff check --fix .\"]\n",
