@@ -8,6 +8,9 @@ something turns red:
 - `run` where no hook ran (every hook `manual`, deferred by the selection, or matching no file) says `nothing ran,
   not a pass`, exits 1 and records nothing. Give the gate at least one hook that runs: `always_run: true`. A hook the
   runner skips for lack of files is recorded as `skipped`, not `pass`.
+- `run --base` whose changes need no hook exits 0, says `nothing selected, N hooks deferred, not recorded` (result
+  `nothing` in `--result`) and writes no record. A repository that lands docs-only changes on
+  `record check --allow-deferred` needs one `always_run` hook, so that such a change still gets a record.
 - `record check` does not accept a recorded pass with `ran: 0`, also with `--allow-deferred`. Run the tier again with
   a hook that runs.
 - `check`, rule `tiers`: a gate recipe (`q-check` and what the T2 line names) that only runs `true`, `:`, `exit 0`,

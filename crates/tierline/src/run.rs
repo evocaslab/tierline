@@ -914,7 +914,12 @@ fn finish(
     run_s: f64,
     recorded: bool,
 ) -> ExitCode {
-    let (outcome, word, code) = if ran.nothing() {
+    // a selective run whose changes need no hook has nothing to do; it proves nothing either, so it is not recorded
+    let deferred = plan.deferred.as_ref().map_or(0, Vec::len);
+    let unneeded = args.base.is_some() && plan.steps.is_empty() && deferred > 0;
+    let (outcome, word, code) = if unneeded {
+        (Outcome::Nothing, "nothing selected", 0)
+    } else if ran.nothing() {
         (Outcome::Nothing, "nothing ran, not a pass", 1)
     } else if ran.stopped {
         (Outcome::Stopped, "stopped", STOPPED)
@@ -928,10 +933,17 @@ fn finish(
     } else {
         format!(", failed: {}", ran.failed.join(", "))
     };
+    let calls = if unneeded {
+        format!("{deferred} hooks deferred, not recorded")
+    } else {
+        format!(
+            "{} of {} calls in {run_s:.1} s{failed}",
+            ran.count,
+            plan.steps.len()
+        )
+    };
     output::line(&tierline_core::text::printable(&format!(
-        "run {tier}: {word}, {} of {} calls in {run_s:.1} s{failed}",
-        ran.count,
-        plan.steps.len()
+        "run {tier}: {word}, {calls}"
     )));
     let fixed: Vec<String> = ran.fixed.iter().cloned().collect();
     if !fixed.is_empty() {

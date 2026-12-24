@@ -185,6 +185,8 @@ tierline run --tier landing --budget 420           # the fewest shards that fit 
 - `--hooks-log FILE` writes `{"id","result","s"}` lines, the format `record add --hooks` reads.
 - A run where no hook ran (all `manual`, deferred, or matching no file) is not a pass: it says so, records
   nothing and exits 1. A hook the runner had no file for is recorded as `skipped`.
+- `run --base` whose changes need no hook exits 0, says so and records nothing, so `record check` still refuses the
+  commit; give the gate one `always_run` hook when such a change has to be proven.
 - Exit codes: 0 pass or carried, 1 a hook failed or none ran, 2 usage, 3 stopped at twice the limit.
 - It fixes nothing and retries nothing: a hook that rewrites files fails, as in `prek`.
 - With `--shards` or `--budget` the hooks are split as `shard` does it, by the times of the last 20 records,

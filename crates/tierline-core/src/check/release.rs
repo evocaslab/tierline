@@ -20,24 +20,30 @@ static GIT_TAG: Pattern = Pattern::new(|| compile(r"\bgit(?: -C \S+)? tag\b"));
 /// A `git tag` followed by one of these only reads tags.
 static TAG_QUERY: Pattern =
     Pattern::new(|| compile(r"^ +(?:-l\b|--list|--points-at|--contains|--sort|--merged)"));
-static SEPARATOR: Pattern = Pattern::new(|| compile(r"&&|\|\||;"));
+static SEPARATOR: Pattern = Pattern::new(|| compile(r"&&|;"));
 /// A command that checks something: a gate or check recipe or script, a hook run, a test run.
 static CHECKS: Pattern = Pattern::new(|| {
     compile(concat!(
-        r"\bjust\s+(?:\S*(?:check|gate|test|passed|verify|lint)\S*|ci\b)",
-        r"|\b(?:gate|check|verify|test)[\w-]*\.(?:sh|py)\b",
+        r"\bjust\s+(?:(?:[\w:-]*[-_:])?(?:check|gate|test|passed|verify|lint)s?(?:[-_:][\w:-]*)?|ci)",
+        r#"(?:$|[\s"';&|)}])"#,
+        r"|\b(?:gate|check|verify|test)s?(?:[-_][\w-]*)?\.(?:sh|py)\b",
         r"|\b(?:prek|pre-commit)(?:@\S+)?\s+run\b",
         r"|\btierline(?:@\S+)?\s+(?:run|record\s+check)\b",
-        r"|\bcargo\s+(?:nextest|test)\b|\bpytest\b|\bmake\s+(?:check|test)\b",
+        r"|\bcargo\s+(?:nextest|test|clippy)\b|\bpytest\b|\bmake\s+(?:check|test)\b",
+        r"|\bgh\s+pr\s+checks\b.*--watch\b",
         r"|\b(?:npm|pnpm|yarn)\s+(?:run\s+)?(?:test|check)\b",
     ))
 });
 /// The start of a command that only says something.
 static SAYS: Pattern =
     Pattern::new(|| compile(r"^[@\s{-]*(?:#|(?:echo|printf|die|fail|refuse|abort)\b)"));
-static HEREDOC: Pattern = Pattern::new(|| compile(r#"<<-?\s*["']?([A-Za-z_]\w*)"#));
-static DEPENDENCY_CHECK: Pattern =
-    Pattern::new(|| compile(r"check|gate|test|passed|verify|lint|^ci$"));
+/// The start of a here-document; `<<<` is a here-string.
+static HEREDOC: Pattern = Pattern::new(|| compile(r#"(?:^|[^<])<<-?\s*["']?([A-Za-z_]\w*)"#));
+static DEPENDENCY_CHECK: Pattern = Pattern::new(|| {
+    compile(r"(?:^|[-_:])(?:check|gate|test|passed|verify|lint)s?(?:$|[-_:])|^ci$")
+});
+/// What follows `||` to let a failed command pass.
+static SWALLOWED: Pattern = Pattern::new(|| compile(r"^\s*(?:(?:true|echo|printf)\b|:(?:\s|$))"));
 static OTHER_TAGGERS: Pattern = Pattern::new(|| {
     compile(
         r#"["']git["'], *["']tag["'], *["']-[as]|\bgh release create\b|\bcargo release\b|release-plz|action-gh-release"#,
@@ -135,21 +141,48 @@ fn run_order(
     }
 }
 
+fn is_comment(line: &str) -> bool {
+    line.trim_start()
+        .trim_start_matches(['@', '-'])
+        .trim_start()
+        .starts_with('#')
+}
+
 /// The release recipes that tag with no check before the tag.
 fn unchecked_tags(repo: &Repo<'_>, recipes: &BTreeMap<String, &Value>) -> Vec<Finding> {
     let mut out = Vec::new();
     for name in recipes.keys().filter(|name| RELEASE_NAME.is_match(name)) {
         let mut lines = Vec::new();
         run_order(repo, recipes, name, &mut BTreeSet::new(), &mut lines);
-        let commands: Vec<&str> = lines
+        // each command with whether its failure can stop the release
+        let commands: Vec<(&str, bool)> = lines
             .iter()
+            .filter(|line| !is_comment(line))
             .flat_map(|line| SEPARATOR.split(line))
-            .filter(|command| !SAYS.is_match(command))
+            .flat_map(|chain| {
+                let parts: Vec<&str> = chain.split("||").collect();
+                let swallowed: Vec<bool> = parts
+                    .iter()
+                    .skip(1)
+                    .map(|next| SWALLOWED.is_match(next))
+                    .chain([false])
+                    .collect();
+                parts
+                    .into_iter()
+                    .zip(swallowed.into_iter().map(|lost| !lost))
+            })
+            .filter(|(command, _)| !SAYS.is_match(command))
             .collect();
-        let Some(tag) = commands.iter().position(|command| tags_version(command)) else {
+        let Some(tag) = commands
+            .iter()
+            .position(|(command, _)| tags_version(command))
+        else {
             continue;
         };
-        let what = match commands.iter().position(|command| CHECKS.is_match(command)) {
+        let check = commands
+            .iter()
+            .position(|(command, stops)| *stops && CHECKS.is_match(command));
+        let what = match check {
             Some(check) if check < tag => continue,
             Some(_) => "before its check",
             None => "with no check before it",
