@@ -447,6 +447,11 @@ mod tests {
             Vec::new()
         }
 
+        fn folders_in(&self, path: &str) -> Result<Vec<String>, String> {
+            let _ = path;
+            Ok(Vec::new())
+        }
+
         fn script(&self, word: &str) -> Option<String> {
             let _ = word;
             None

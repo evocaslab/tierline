@@ -112,8 +112,8 @@ tierline agent-help                    # one page for agents: commands, exit cod
 `landed` and `branches` are the two commands that reach the network: they run `git ls-remote`, `git fetch` (and
 `git push` for `branches --delete`) against `origin`; `--no-fetch` judges by what the clone has (never with
 `--delete`). `branches` keeps every branch that is unmerged (squash-merged ones included), checked out, rebased or
-bisected in a worktree, the default branch of `origin`, or at its tip with no commits of its own. It deletes a branch
-only while it is still at the commit judged.
+bisected in a worktree (one whose folder is away included), the default branch of `origin`, or at its tip with no
+commits of its own. It deletes a branch only while it is still at the commit judged, and never prunes a worktree record.
 
 The rules of `check`, the generated CI workflow, a smaller `init` profile and the hook forms are in
 [setup and rules](docs/reference/setup.md).

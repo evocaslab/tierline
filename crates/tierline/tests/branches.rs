@@ -412,3 +412,135 @@ fn branches_keep_a_branch_with_no_commits_of_its_own_and_say_why() {
         "{out}"
     );
 }
+
+#[test]
+fn an_origin_that_names_no_default_branch_stops_both_unless_not_fetching() {
+    let repo = with_origin();
+    repo.git(&[
+        "-C",
+        ".git/origin.git",
+        "update-ref",
+        "--no-deref",
+        "HEAD",
+        "main",
+    ]);
+    for args in [
+        &["landed", "main"][..],
+        &["branches"],
+        &["branches", "--delete"],
+    ] {
+        let (out, code) = run(&repo, args);
+        assert_eq!(code, 2, "{args:?}: {out}");
+        assert!(out.contains("origin names no default branch"), "{out}");
+    }
+    for args in [
+        &["landed", "--no-fetch", "main"][..],
+        &["branches", "--no-fetch"],
+    ] {
+        let (out, code) = run(&repo, args);
+        assert_eq!(code, 0, "{args:?}: {out}");
+    }
+}
+
+/// A merged branch that a worktree `.git/away` is rebasing, and then the folder is moved away, as when its disk is not
+/// mounted. With `lock`, the worktree is locked first.
+fn rebasing_in_a_folder_that_is_away(lock: bool) -> Fixture {
+    let repo = with_origin();
+    branch(&repo, "feat/rebased");
+    merge(&repo, "feat/rebased");
+    repo.git(&["worktree", "add", "-q", ".git/away", "feat/rebased"]);
+    repo.git(&[
+        "-C",
+        ".git/away",
+        "-c",
+        "sequence.editor=sed -i.bak s/^pick/edit/",
+        "rebase",
+        "-q",
+        "-i",
+        "HEAD~1",
+    ]);
+    if lock {
+        repo.git(&["worktree", "lock", ".git/away"]);
+    }
+    std::fs::rename(
+        repo.root().join(".git/away"),
+        repo.root().join(".git/elsewhere"),
+    )
+    .unwrap();
+    repo
+}
+
+#[test]
+fn a_worktree_whose_folder_is_away_keeps_its_record_and_its_branch() {
+    for lock in [false, true] {
+        let repo = rebasing_in_a_folder_that_is_away(lock);
+        let (out, code) = run(&repo, &["branches", "--delete"]);
+        assert_eq!(code, 0, "locked {lock}: {out}");
+        assert!(
+            local(&repo).contains("feat/rebased"),
+            "locked {lock}: {out}"
+        );
+        assert!(
+            remote(&repo).contains("feat/rebased"),
+            "locked {lock}: {out}"
+        );
+        assert!(repo.root().join(".git/worktrees/away/HEAD").is_file());
+        let listed = out.split("Worktree folders that are away").nth(1);
+        assert!(listed.is_some_and(|l| l.contains("/.git/away")), "{out}");
+    }
+}
+
+#[test]
+fn a_hold_record_that_cannot_be_read_stops_with_its_name() {
+    let repo = with_origin();
+    repo.write(".git/BISECT_START/x", "");
+    let (out, code) = run(&repo, &["branches", "--delete"]);
+    assert_eq!(code, 2, "{out}");
+    assert!(out.contains("BISECT_START"), "{out}");
+}
+
+#[test]
+fn a_show_ref_that_fails_is_unknown_not_an_absent_branch() {
+    let repo = with_origin();
+    branch(&repo, "feat/merged");
+    merge(&repo, "feat/merged");
+    let real = std::env::split_paths(&std::env::var_os("PATH").unwrap())
+        .map(|dir| dir.join("git"))
+        .find(|path| path.is_file())
+        .unwrap();
+    hook(
+        &repo,
+        ".git/fake/git",
+        &format!(
+            "#!/bin/sh\ncase \" $* \" in *' show-ref '*) exit 128 ;; esac\nexec '{}' \"$@\"\n",
+            real.display()
+        ),
+    );
+    let fake = repo.root().join(".git/fake");
+    let path = format!("{}:{}", fake.display(), std::env::var("PATH").unwrap());
+    let done = repo.run_with(&["landed", "feat/merged"], &[("PATH", &path)]);
+    let out = lines(&done.stderr).join("\n");
+    assert_eq!(done.status.code(), Some(2), "{out}");
+    assert!(out.contains("show-ref"), "{out}");
+}
+
+#[test]
+fn network_calls_keep_git_ssh_and_its_variant() {
+    let repo = with_origin();
+    repo.git(&["remote", "set-url", "origin", "ssh://git@example.invalid/x"]);
+    hook(
+        &repo,
+        ".git/own-ssh",
+        "#!/bin/sh\n[ \"$1\" = -G ] && exit 0\necho own-git-ssh \"$@\" >&2\nexit 1\n",
+    );
+    let ssh = repo.root().join(".git/own-ssh");
+    let envs = [
+        ("GIT_SSH", ssh.to_str().unwrap()),
+        ("GIT_SSH_VARIANT", "simple"),
+    ];
+    let done = repo.run_with(&["landed", "main"], &envs);
+    let out = lines(&done.stderr).join("\n");
+    assert_eq!(done.status.code(), Some(2), "{out}");
+    // The `simple` variant takes no options, so the host comes first.
+    assert!(out.contains("own-git-ssh git@example.invalid"), "{out}");
+}

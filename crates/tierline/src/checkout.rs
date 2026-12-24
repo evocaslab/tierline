@@ -61,7 +61,12 @@ pub(crate) fn run(program: &Path, args: &[OsString], cwd: &Path) -> (i32, String
 }
 
 /// The caller's ways to sign in to a remote. They name no repository, so a network call may keep them.
-const SIGN_IN: [&str; 2] = ["GIT_SSH_COMMAND", "GIT_ASKPASS"];
+const SIGN_IN: [&str; 4] = [
+    "GIT_SSH_COMMAND",
+    "GIT_SSH",
+    "GIT_SSH_VARIANT",
+    "GIT_ASKPASS",
+];
 /// The lines of an error output that a failure message repeats.
 const SAID: usize = 8;
 
@@ -218,6 +223,23 @@ impl Checkout for Disk {
             .collect();
         names.sort_unstable();
         names
+    }
+
+    fn folders_in(&self, path: &str) -> Result<Vec<String>, String> {
+        let entries = match std::fs::read_dir(self.root.join(path)) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(error) => return Err(error.to_string()),
+        };
+        let mut names = Vec::new();
+        for entry in entries {
+            let entry = entry.map_err(|error| error.to_string())?;
+            if entry.path().is_dir() {
+                names.push(entry.file_name().to_string_lossy().into_owned());
+            }
+        }
+        names.sort_unstable();
+        Ok(names)
     }
 
     fn script(&self, word: &str) -> Option<String> {

@@ -72,6 +72,8 @@ The method behind the rules, what each command enforces, and the formats of the 
 [the development flow](../methodology/dev-flow.md) and [the gate tiers](../methodology/gate-tiers.md).
 
 Everything works offline, except that `landed` and `branches` have `git` ask, fetch from and push to `origin`.
+Those calls keep the caller's `GIT_SSH_COMMAND`, `GIT_SSH`, `GIT_SSH_VARIANT` and `GIT_ASKPASS`. Other `GIT_*`
+variables, `GIT_CONFIG_*` included, are not passed to `git` (the author and committer ones aside).
 `--required-file` takes the JSON of GitHub's "rules for a branch", fetched by the caller.
 `TIERLINE_ATLAS_BIN` names the atlas binary.
 
