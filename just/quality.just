@@ -46,7 +46,7 @@ q-passed:
 [group('quality')]
 [positional-arguments]
 q-landed *args:
-    scripts/quality/landed-check.sh "$@"
+    cargo run --locked -q -p evocaslab-tierline -- landed "$@"
 
 # Format and lint: cargo fmt and clippy, ruff with UNSAFE fixes (the gate uses safe fixes only; review `git diff`), then the type-hatch check
 [group('quality')]
