@@ -9,6 +9,8 @@
 mod common;
 
 use std::os::unix::fs::PermissionsExt as _;
+use std::process::Command;
+use std::time::{Duration, Instant};
 
 use common::{Fixture, lines};
 
@@ -659,4 +661,54 @@ fn network_calls_keep_git_ssh_and_its_variant() {
     assert_eq!(done.status.code(), Some(2), "{out}");
     // The `simple` variant takes no options, so the host comes first.
     assert!(out.contains("own-git-ssh git@example.invalid"), "{out}");
+}
+
+/// Whether the process still runs; a zombie, which only waits to be reaped, does not.
+fn runs(pid: &str) -> bool {
+    let done = Command::new("ps")
+        .args(["-o", "stat=", "-p", pid])
+        .output()
+        .unwrap();
+    let state = String::from_utf8_lossy(&done.stdout);
+    !state.trim().is_empty() && !state.trim().starts_with('Z')
+}
+
+#[test]
+fn a_call_over_the_time_limit_is_stopped_with_what_it_started() {
+    let repo = with_origin();
+    let real = std::env::split_paths(&std::env::var_os("PATH").unwrap())
+        .map(|dir| dir.join("git"))
+        .find(|path| path.is_file())
+        .unwrap();
+    let pid_file = repo.root().join(".git/child.pid");
+    // Only the fetch hangs, in a child of its own.
+    hook(
+        &repo,
+        ".git/fake/git",
+        &format!(
+            "#!/bin/sh\ncase \" $* \" in *' fetch '*) sleep 60 & echo $! >'{}'; wait ;; esac\nexec '{}' \"$@\"\n",
+            pid_file.display(),
+            real.display()
+        ),
+    );
+    let fake = repo.root().join(".git/fake");
+    let path = format!("{}:{}", fake.display(), std::env::var("PATH").unwrap());
+    let started = Instant::now();
+    let envs = [("PATH", path.as_str()), ("GITLANDED_TOOL_TIMEOUT", "3")];
+    let done = repo.run_with(&["landed", "main"], &envs);
+    assert!(started.elapsed() < Duration::from_secs(30));
+    let out = lines(&done.stderr).join("\n");
+    assert_eq!(done.status.code(), Some(2), "{out}");
+    assert!(
+        out.contains("`git fetch -q origin` failed (exit 124)"),
+        "{out}"
+    );
+    let pid = std::fs::read_to_string(pid_file).unwrap();
+    let pid = pid.trim();
+    // The kill is asynchronous.
+    let end = Instant::now() + Duration::from_secs(10);
+    while runs(pid) && Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(!runs(pid), "the child of git still runs");
 }

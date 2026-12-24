@@ -5,8 +5,8 @@
 
 <p align="center">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/evocaslab/tierline/v0.6.0/brand/generated/animated-dark.svg">
-  <img src="https://raw.githubusercontent.com/evocaslab/tierline/v0.6.0/brand/generated/animated.svg" alt="tierline: every gate tier wired, timed and checked" height="100">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/evocaslab/tierline/v0.7.0/brand/generated/animated-dark.svg">
+  <img src="https://raw.githubusercontent.com/evocaslab/tierline/v0.7.0/brand/generated/animated.svg" alt="tierline: every gate tier wired, timed and checked" height="100">
 </picture>
 </p>
 
@@ -24,11 +24,11 @@ A command-line check of a repository's development flow: tiers from the commit t
 budgets and the gate wiring.
 
 Status: alpha. Before 1.0 a minor release can break the command line or the config format
-([versioning](https://github.com/evocaslab/tierline/blob/v0.6.0/docs/RELEASING.md#which-number-to-bump)). Why it works this way: [decision records](https://github.com/evocaslab/tierline/blob/v0.6.0/docs/decisions).
-[Contributing](https://github.com/evocaslab/tierline/blob/v0.6.0/CONTRIBUTING.md) ·
+([versioning](https://github.com/evocaslab/tierline/blob/v0.7.0/docs/RELEASING.md#which-number-to-bump)). Why it works this way: [decision records](https://github.com/evocaslab/tierline/blob/v0.7.0/docs/decisions/README.md).
+[Contributing](https://github.com/evocaslab/tierline/blob/v0.7.0/CONTRIBUTING.md) ·
 [Security policy](https://github.com/evocaslab/tierline/security/policy).
 
-New to the idea? [tierline in plain words](https://github.com/evocaslab/tierline/blob/v0.6.0/docs/in-plain-words.md).
+New to the idea? [tierline in plain words](https://github.com/evocaslab/tierline/blob/v0.7.0/docs/in-plain-words.md).
 
 ## Install
 
@@ -48,7 +48,7 @@ The setup under [Start a repository](#start-a-repository) also needs [just](http
 Each [release](https://github.com/evocaslab/tierline/releases) also carries the wheels, the sdist, `SHA256SUMS` and
 build-provenance attestations.
 
-To run the check as a commit hook: [hook setup](https://github.com/evocaslab/tierline/blob/v0.6.0/docs/reference/setup.md#as-a-hook).
+To run the check as a commit hook: [hook setup](https://github.com/evocaslab/tierline/blob/v0.7.0/docs/reference/setup.md#as-a-hook).
 
 ## Start a repository
 
@@ -64,7 +64,7 @@ just q-check                  # runs tierline run --tier landing
 ```
 
 The generated `q-check` needs `tierline` and `prek` on PATH, even if you use `pre-commit` for commits.
-Keep any project-specific fixers before the [gate](https://github.com/evocaslab/tierline/blob/v0.6.0/docs/reference/gate.md#run-the-gate) and coverage reports after it in the recipe.
+Keep any project-specific fixers before the [gate](https://github.com/evocaslab/tierline/blob/v0.7.0/docs/reference/gate.md#run-the-gate) and coverage reports after it in the recipe.
 
 `tierline init` writes `AGENTS.md`, `dev-flow.toml`, `.pre-commit-config.yaml` (the `dev-flow` hook), a `justfile` with the landing
 gate `q-check` and a `release` recipe, `.github/workflows/dev-flow.yml`, `docs/dev-flow.md` and a small model in
@@ -84,7 +84,7 @@ tierline rules [DIR]                   # every rule of check, on or off
 tierline explain tiers                 # one rule: what, why, bad and good example, fix, basis
 tierline check --base origin/main --required-file rules.json   # also judge the changelog and the required checks
 tierline check --format ommascore      # one check-result/1 record per rule, for `ommascore verdict`
-tierline check --latest 0.6.0          # also fail a tierline pin that is behind this release, which you look up
+tierline check --latest 0.7.0          # also fail a tierline pin that is behind this release, which you look up
 tierline select --base origin/main     # the hooks the changes need, and the commands that run them (JSON)
 tierline shard --times times.jsonl --budget 420 --cores 16   # split the hooks into shards by their measured time
 tierline run --tier landing                            # run the gate hook by hook, record the result
@@ -109,15 +109,15 @@ tierline agent-help                    # one page for agents: commands, exit cod
 ```
 
 The rules of `check`, the generated CI workflow, a smaller `init` profile and the hook forms are in
-[setup and rules](https://github.com/evocaslab/tierline/blob/v0.6.0/docs/reference/setup.md).
+[setup and rules](https://github.com/evocaslab/tierline/blob/v0.7.0/docs/reference/setup.md).
 
 The longer reference:
 
-- [Running the gate](https://github.com/evocaslab/tierline/blob/v0.6.0/docs/reference/gate.md): run only the hooks a change needs (`select`, zones, narrowed cargo
+- [Running the gate](https://github.com/evocaslab/tierline/blob/v0.7.0/docs/reference/gate.md): run only the hooks a change needs (`select`, zones, narrowed cargo
   hooks, periodic tiers), `run`, fail-first order, locks and shards.
-- [Tier records and verdicts](https://github.com/evocaslab/tierline/blob/v0.6.0/docs/reference/records.md): records as git notes, what counts as proof, and
+- [Tier records and verdicts](https://github.com/evocaslab/tierline/blob/v0.7.0/docs/reference/records.md): records as git notes, what counts as proof, and
   `check --format ommascore`.
-- [Time limits](https://github.com/evocaslab/tierline/blob/v0.6.0/docs/reference/time-limits.md): a loaded machine, waits that do not count, a caller with its own
+- [Time limits](https://github.com/evocaslab/tierline/blob/v0.7.0/docs/reference/time-limits.md): a loaded machine, waits that do not count, a caller with its own
   limits.
 
 ## Rule shape: what is missing
@@ -135,20 +135,20 @@ except for these, each with its reason:
 
 ## Units to split
 
-[`crates/splitcheck`](https://github.com/evocaslab/tierline/blob/v0.6.0/crates/splitcheck/README.md) is a second program of this workspace, not released yet: it names
+[`crates/splitcheck`](https://github.com/evocaslab/tierline/blob/v0.7.0/crates/splitcheck/README.md) is a second program of this workspace, not released yet: it names
 large source files and packages, dependency cycles and forbidden uses, and fails when one is new or grows. A gate runs
 it as one more hook; it shares no code with `tierline`.
 
 ## Branches that landed
 
-[`crates/gitlanded`](https://github.com/evocaslab/tierline/blob/v0.6.0/crates/gitlanded/README.md) is another program of this workspace, not released yet: it says
+[`crates/gitlanded`](https://github.com/evocaslab/tierline/blob/v0.7.0/crates/gitlanded/README.md) is another program of this workspace, not released yet: it says
 whether a branch landed on `origin` and removes merged agent branches. It uses the network and deletes, so it is not
 part of `tierline`.
 
 ## Use with AI agents
 
 A coding agent can check a repository with `tierline check --json` (each object carries `schema_version`);
-`tierline agent-help` prints the commands, the exit codes and the JSON shapes. The skill [`skills/tierline/SKILL.md`](https://github.com/evocaslab/tierline/blob/v0.6.0/skills/tierline/SKILL.md) (it needs `tierline` 0.1.0 or newer on `PATH`):
+`tierline agent-help` prints the commands, the exit codes and the JSON shapes. The skill [`skills/tierline/SKILL.md`](https://github.com/evocaslab/tierline/blob/v0.7.0/skills/tierline/SKILL.md) (it needs `tierline` 0.1.0 or newer on `PATH`):
 
 ```bash
 npx skills add evocaslab/tierline
@@ -159,11 +159,11 @@ Agents read `AGENTS.md` for the rules of this repo.
 ## Develop
 
 `just setup-all`, then `just q-check`. Running from source, the other recipes and the docs site:
-[CONTRIBUTING.md](https://github.com/evocaslab/tierline/blob/v0.6.0/CONTRIBUTING.md). Layout: [ARCHITECTURE.md](https://github.com/evocaslab/tierline/blob/v0.6.0/ARCHITECTURE.md).
+[CONTRIBUTING.md](https://github.com/evocaslab/tierline/blob/v0.7.0/CONTRIBUTING.md). Layout: [ARCHITECTURE.md](https://github.com/evocaslab/tierline/blob/v0.7.0/ARCHITECTURE.md).
 
 ## Needs
 
-Tools and network, generated from [needs.yaml](https://github.com/evocaslab/tierline/blob/v0.6.0/needs.yaml).
+Tools and network, generated from [needs.yaml](https://github.com/evocaslab/tierline/blob/v0.7.0/needs.yaml).
 
 <!-- needs:begin (generated by needs render; do not edit) -->
 | Need | Contexts | Level | Why |
@@ -189,6 +189,6 @@ Tools and network, generated from [needs.yaml](https://github.com/evocaslab/tier
 
 ## License
 
-Code, schemas and templates: MIT or Apache-2.0, at your option: [LICENSE](https://github.com/evocaslab/tierline/blob/v0.6.0/LICENSE). Documentation: CC BY 4.0. The name
-and logo are not licensed: [TRADEMARKS.md](https://github.com/evocaslab/tierline/blob/v0.6.0/TRADEMARKS.md). Third-party files keep their own licence
-([REUSE.toml](https://github.com/evocaslab/tierline/blob/v0.6.0/REUSE.toml)).
+Code, schemas and templates: MIT or Apache-2.0, at your option: [LICENSE](https://github.com/evocaslab/tierline/blob/v0.7.0/LICENSE). Documentation: CC BY 4.0. The name
+and logo are not licensed: [TRADEMARKS.md](https://github.com/evocaslab/tierline/blob/v0.7.0/TRADEMARKS.md). Third-party files keep their own licence
+([REUSE.toml](https://github.com/evocaslab/tierline/blob/v0.7.0/REUSE.toml)).

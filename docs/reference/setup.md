@@ -9,7 +9,7 @@ As a prek hook, built from the pinned release tag (the repository ships `.pre-co
 ```yaml
 repos:
   - repo: https://github.com/evocaslab/tierline
-    rev: v0.6.0
+    rev: v0.7.0
     hooks:
       - id: tierline
 ```
@@ -25,7 +25,7 @@ repos:
         name: dev-flow
         language: python
         entry: tierline check
-        additional_dependencies: ["evocaslab-tierline==0.6.0"]
+        additional_dependencies: ["evocaslab-tierline==0.7.0"]
         pass_filenames: false
 ```
 

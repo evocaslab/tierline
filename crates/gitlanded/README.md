@@ -21,3 +21,6 @@ stopped.
 `branches` keeps every branch that is unmerged (squash-merged ones included), checked out, rebased or bisected in a
 worktree (one whose folder is away included), the default branch of `origin`, or at its tip with no commits of its own.
 It deletes a branch only while it is still at the commit judged, and never lets `git` prune a worktree record.
+
+Limit: an empty branch is kept only while it is at the default branch's tip. After any other landing it counts as
+merged, so `branches --delete` deletes it. No commit is lost; create the branch again.
