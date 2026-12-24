@@ -29,6 +29,7 @@ q-check:
     prek run --all-files
 
 release version:
+    prek run --all-files
     git tag -a deploy-{{ version }} -m x
 
 smoke:

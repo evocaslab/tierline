@@ -7,8 +7,8 @@ Commands
   tierline ci [DIR] [--check]    Write .github/workflows/tierline.yml from dev-flow.toml; --check only compares.
   tierline check [DIR] [--json] [--warn] [--base REF] [--kind K] [--registry-kind K] [--latest X.Y.Z]
                  [--required NAME]... [--required-file FILE] [--format ommascore [--subject NAME]] [--skip RULE]...
-      One line per broken rule. --skip leaves a rule out (agents, tiers, release, changelog, diagram, ci,
-      no-vendored, wiring, pins-fresh). --warn reports and exits 0. --base also asks for a changelog entry.
+      One line per broken rule. A --skip rule (agents, tiers, release, changelog, diagram, ci,
+      no-vendored, wiring, pins-fresh) does not fail but shows as skipped. --warn reports and exits 0. --base also asks for a changelog entry.
       --latest: the latest release, which you look up; pins-fresh fails a tierline pin that is behind it.
       --format ommascore: one check-result/1 record per rule instead (not with --json), for `ommascore verdict`.
   tierline select [DIR] --base REF [--stage pre-commit|manual|pre-push]... [--runner prek|pre-commit] [--shadow]
@@ -30,7 +30,7 @@ Commands
       Run the hooks of the gate, one call each on all files, and record the result on HEAD (tier-record/1 with
       `hooks`). Without --base every hook; with it only what `select` names, the others recorded as deferred.
       A hook narrowed by [select.narrow] gets TIERLINE_PACKAGES="--package a ..." and is recorded as deferred too.
-      Stops at the first failing hook unless --keep-going, and at twice the tier's limit (commit, landing,
+      No hook ran: not a pass, exit 1, nothing recorded (--base needing none: exit 0, nothing recorded). Stops at the first failing hook unless --keep-going, and at twice the tier's limit (commit, landing,
       release, nightly; no limit for other tiers). A tree with a recorded full pass of TIER is not run again
       (`carried`) unless --no-carry. A work tree with changes is run and not recorded. SKIP or PREK_SKIP set:
       refused. --dry-run: print the plan, run nothing. --stage default: pre-commit and pre-push.
@@ -51,7 +51,7 @@ Commands
   tierline record check REF --tier TIER [--allow-deferred] [--dir DIR] [--ref REF]
       Exit 0 when the records prove a pass of the tree of REF at TIER: one JSON object (below), no --json.
       A failure of any tier cancels the passes that are not later; after it only a pass with nothing deferred counts.
-      A pass with deferred hooks needs --allow-deferred. Records are not signed.
+      A pass with deferred hooks needs --allow-deferred; one that ran no hook never counts. Records are not signed.
   tierline record merge REF [--dir DIR] [--ref REF]
       git notes merge -s cat_sort_uniq of a fetched ref (under refs/notes/) into the records. No fetch, no push:
       git fetch origin +refs/notes/tierline:refs/notes/remotes/origin/tierline

@@ -76,6 +76,10 @@ impl Repo {
         repo.git(&["config", "user.email", "t@t"]);
         repo.write(".pre-commit-config.yaml", &config(ids));
         repo.write("dev-flow.toml", &format!("kind = \"tool\"\n{flow}"));
+        // a file for each hook: one that no file matches runs nothing
+        for id in ids {
+            repo.write(&format!("{id}/x"), "x\n");
+        }
         repo.commit("base", "2030-01-01T00:00:00Z");
         let bin = repo.root().parent().unwrap().join("bin");
         std::fs::create_dir_all(&bin).unwrap();
@@ -209,7 +213,7 @@ fn a_run_over_twice_the_limit_is_stopped_and_recorded_as_a_failure() {
 fn a_base_defers_what_the_changes_do_not_need_and_a_dry_run_runs_nothing() {
     let repo = Repo::new(&["a", "b"], "");
     repo.repo.git(&["checkout", "-qb", "work"]);
-    repo.repo.write("b/x", "x\n");
+    repo.repo.write("b/x", "changed\n");
     repo.repo.commit("work", "2030-01-02T00:00:00Z");
 
     let plan = repo.run(&["--base", "main", "--dry-run"]);
@@ -490,4 +494,97 @@ fn failing_declared_fix_command_reports_clearly() {
         err.contains("fix command failed (exit 2): echo bad fix >&2; exit 2: bad fix"),
         "{err}"
     );
+}
+
+/// What a run that ran no hook looks like: no pass, no record.
+fn ran_nothing(repo: &Repo, done: &Output) {
+    assert_eq!(code(done), 1, "{done:?}");
+    let out = String::from_utf8_lossy(&done.stdout);
+    assert!(out.contains("nothing ran, not a pass"), "{out}");
+    let check = repo
+        .repo
+        .run(&["record", "check", "HEAD", "--tier", "landing"]);
+    assert_eq!(code(&check), 1, "{check:?}");
+}
+
+#[test]
+fn a_run_whose_hooks_are_all_manual_is_not_a_pass() {
+    let repo = Repo::new(&[], "");
+    repo.repo.write(
+        ".pre-commit-config.yaml",
+        "repos:\n-   repo: local\n    hooks:\n    -   id: a\n        stages: [manual]\n",
+    );
+    repo.repo.commit("manual", "2030-01-02T00:00:00Z");
+    ran_nothing(&repo, &repo.run(&[]));
+}
+
+#[test]
+fn a_run_whose_hooks_match_no_file_is_not_a_pass() {
+    let repo = Repo::new(&["a"], "");
+    repo.repo
+        .write(".pre-commit-config.yaml", &config(&["none"]));
+    repo.repo.commit("idle", "2030-01-02T00:00:00Z");
+    ran_nothing(&repo, &repo.run(&[]));
+}
+
+#[test]
+fn a_run_of_a_hook_whose_types_match_no_file_is_not_a_pass() {
+    let repo = Repo::new(&[], "");
+    repo.repo.write(
+        ".pre-commit-config.yaml",
+        "repos:\n-   repo: local\n    hooks:\n    -   id: a\n        types: [python]\n",
+    );
+    repo.repo.commit("types", "2030-01-02T00:00:00Z");
+    ran_nothing(&repo, &repo.run(&[]));
+}
+
+#[test]
+fn a_base_whose_changes_need_no_hook_passes_and_records_nothing() {
+    let repo = Repo::new(&["a", "b"], "");
+    repo.repo.git(&["checkout", "-qb", "work"]);
+    repo.repo.write("docs/x.md", "x\n");
+    repo.repo.commit("docs", "2030-01-02T00:00:00Z");
+    let file = repo.outside().join("result.json");
+    let done = repo.run(&["--base", "main", "--result", &file.display().to_string()]);
+    assert_eq!(code(&done), 0, "{done:?}");
+    let out = String::from_utf8_lossy(&done.stdout);
+    assert!(
+        out.contains("nothing selected, 2 hooks deferred, not recorded"),
+        "{out}"
+    );
+    assert_eq!(repo.calls(), Vec::<String>::new());
+    let result: Value = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+    assert_eq!(result["result"], "nothing");
+    assert_eq!(result["recorded"], false);
+    let check = repo.repo.run(&[
+        "record",
+        "check",
+        "HEAD",
+        "--tier",
+        "landing",
+        "--allow-deferred",
+    ]);
+    assert_eq!(code(&check), 1, "{check:?}");
+}
+
+#[test]
+fn a_base_whose_selected_hooks_find_no_file_is_not_a_pass() {
+    let repo = Repo::new(&["a"], "");
+    repo.repo.git(&["checkout", "-qb", "work"]);
+    repo.repo.git(&["rm", "-q", "a/x"]);
+    repo.repo.commit("gone", "2030-01-02T00:00:00Z");
+    ran_nothing(&repo, &repo.run(&["--base", "main"]));
+}
+
+#[test]
+fn a_hook_that_matches_no_file_is_recorded_as_skipped_beside_one_that_ran() {
+    let repo = Repo::new(&["a"], "");
+    repo.repo
+        .write(".pre-commit-config.yaml", &config(&["a", "none"]));
+    repo.repo.commit("idle", "2030-01-02T00:00:00Z");
+    let done = repo.run(&["--order", "config"]);
+    assert_eq!(code(&done), 0, "{done:?}");
+    let record = repo.note();
+    assert_eq!(record["ran"], 1);
+    assert_eq!(results(&record), ["a:pass", "none:skipped"]);
 }

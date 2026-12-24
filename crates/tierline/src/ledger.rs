@@ -375,6 +375,13 @@ fn check(args: &CheckArgs) -> Result<ExitCode, Failure> {
         Standing::Passed(_) => Some("only a selective pass: hooks are deferred".to_owned()),
         Standing::Failed => Some("a failure of this tree is not superseded".to_owned()),
         Standing::Nothing if text.is_none() => Some(format!("no {}", args.place.notes)),
+        Standing::Nothing
+            if records.iter().any(|record| {
+                record.tier == args.tier && record.result == "pass" && record.ran == Some(0)
+            }) =>
+        {
+            Some("the pass ran no hook, so it proves nothing".to_owned())
+        }
         Standing::Nothing => Some("no record that proves a pass of this tree".to_owned()),
     };
     let ok = reason.is_none();

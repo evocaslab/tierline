@@ -102,8 +102,12 @@ fn standard_profile_creates_minimal_house_free_setup_and_passes_check() {
         repo.commit("init", "2030-01-01T00:00:00Z");
         repo.passes();
         let done = repo.run(&["check"]);
+        let (skipped, rest): (Vec<String>, Vec<String>) = lines(&done.stderr)
+            .into_iter()
+            .partition(|line| line.starts_with("skipped (dev-flow.toml [check] skip) "));
+        assert_eq!(skipped.len(), 2, "{kind}: {skipped:?}");
         assert_eq!(
-            lines(&done.stderr),
+            rest,
             [
                 "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
             ],

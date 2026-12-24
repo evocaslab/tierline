@@ -403,3 +403,13 @@ fn hook_results_are_recorded_and_feed_the_shard_times() {
     .concat();
     assert_eq!(run(&repo, &args).status.code(), Some(2));
 }
+
+#[test]
+fn a_recorded_pass_that_ran_no_hook_proves_nothing() {
+    let repo = repo();
+    add(&repo, &[&PASS[..], &["--ran", "0"]].concat());
+    let done = run(&repo, &["record", "check", "HEAD", "--tier", "landing"]);
+    assert_eq!(done.status.code(), Some(1), "{done:?}");
+    let out = String::from_utf8_lossy(&done.stdout);
+    assert!(out.contains("ran no hook"), "{out}");
+}
