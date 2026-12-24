@@ -1,4 +1,4 @@
-# Machine setup helpers (scripts/setup/). New machine: `bash scripts/setup/setup-just.sh`, then `just setup-all`.
+# Machine setup helpers (scripts/setup/). New machine: `uv tool install rust-just`, then `just setup-all`.
 
 # Set up this machine: just + completion, project environment + git hooks, repo shortcut, then the check
 [group('setup')]
@@ -9,11 +9,10 @@ setup-all: setup-just setup-hooks setup-shortcuts setup-check
 setup-check:
     scripts/setup/setup-check.sh
 
-# Install or upgrade `just` for this user (uv tool) plus shell completion for the shell you run it from (or the one named); without just: bash scripts/setup/setup-just.sh
+# Install or upgrade `just` for this user (uv tool); without just, run that command yourself
 [group('setup')]
-[positional-arguments]
-setup-just *shell:
-    scripts/setup/setup-just.sh "$@"
+setup-just:
+    uv tool install --upgrade rust-just
 
 # Sync the uv environment and install the prek git hooks (.pre-commit-config.yaml; markdownlint needs Node.js)
 [group('setup')]

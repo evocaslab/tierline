@@ -6,7 +6,8 @@ Reviewed against the code on 2026-12-19.
 the tiers, their time budgets and the gate wiring. It works offline; `check`, `budget`, `backlog-files`, `proof` and
 `stats` and `shadow` write nothing to the repository, `record` writes only git notes, `init` adds the files of a new setup and changes none, `ci` writes one workflow file, `time` runs the
 command it is given, and `run` runs the repository's hooks through `prek` or `pre-commit` and records the result. When asked, `time` also reads the caller's log files and queue folders to leave waits out of the
-counted seconds, and writes a result file.
+counted seconds, and writes a result file. `landed` and `branches` are the two commands that reach a network: `git`
+fetches from `origin`, and `branches --delete` deletes merged branches there and in the clone.
 
 ## Context
 
@@ -19,6 +20,7 @@ flowchart LR
     tool -->|"calls [subprocess]"| local["git, just [external]"]
     tool -->|"run: one call per hook [subprocess]"| runner["prek or pre-commit [external]"]
     tool -->|"reads and writes records [git notes]"| notes[("Tier records [refs/notes/tierline]")]
+    tool -->|"landed, branches: fetch and delete [git]"| origin["origin remote [external]"]
     classDef person fill:#F2E6ED,stroke:#A8558A,stroke-width:2px,color:#1B1F24
     classDef service fill:#D9EAF3,stroke:#0072B2,stroke-width:2px,color:#1B1F24
     classDef store fill:#E0ECE0,stroke:#2E7D32,stroke-width:2px,color:#1B1F24
@@ -26,7 +28,7 @@ flowchart LR
     class caller person
     class tool service
     class repo,notes store
-    class local,runner external
+    class local,runner,origin external
 ```
 
 ## Containers
@@ -38,7 +40,8 @@ fetches and pushes the ref.
 ## Codemap
 
 - `crates/tierline-core/`: the rules over a `Checkout` trait; no IO, no process calls.
-  - `check/`: one module per rule of `tierline check`; `check/repo.rs` loads what the rules share; `check/proof.rs`
+  - `check/`: one module per rule of `tierline check`; `check/repo.rs` loads what the rules share; `check/landed.rs`
+    and `check/branches.rs` judge what `landed` and `branches` print and delete; `check/proof.rs`
     holds the conditions of `tierline proof`, `check/script.rs` what can be shown from a script or a hook.
   - `ci.rs` turns the text of `dev-flow.toml` into the text of the GitHub Actions workflow.
   - `text.rs` writes out control characters of text that came from a repository or a log.
@@ -50,7 +53,7 @@ fetches and pushes the ref.
     item files.
   - `stats.rs` turns tags, a ship log and git history into the speed report; `time.rs` reads dates and timestamps.
 - `crates/tierline/`: the binary. `report.rs` (`proof`, `stats` and `shadow`: reads the installed hook, the record files and
-  the clock), `commands.rs` (arguments), `ledger.rs` (`record`: tier records as git notes), `select.rs`
+  the clock), `commands.rs` (arguments), `branches.rs` (`landed` and `branches`: fetch, print, delete), `ledger.rs` (`record`: tier records as git notes), `select.rs`
   and `shard.rs` (the changed files and the hook config), `run.rs` (runs the plan, in shards side by side when asked, and records it), `tail.rs` (shows the log of a
   running hook), `init.rs` (writes a new setup from the templates in `init/`), `ci.rs` (writes the workflow, or with `--check` says it
   is not current), `checkout.rs` (reads the repository, runs `git`, `just`
@@ -73,5 +76,5 @@ fetches and pushes the ref.
 
 ## Invariants
 
-- No network access: no HTTP client is a dependency.
+- No network access, except what `git` does for `landed` and `branches`; no HTTP client is a dependency.
 - `tierline-core` does not touch files or processes (its dependencies hold no IO crate).
