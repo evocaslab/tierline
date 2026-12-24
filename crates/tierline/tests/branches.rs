@@ -172,7 +172,7 @@ fn branches_is_a_dry_run_by_default() {
     for args in [&["branches"][..], &["branches", "--dry-run"]] {
         let (out, code) = run(&repo, args);
         assert_eq!(code, 0, "{out}");
-        assert!(out.contains("would run: git update-ref -d refs/heads/feat/merged "));
+        assert!(out.contains("would run: git update-ref --no-deref -d refs/heads/feat/merged "));
         assert!(out.contains("would run: git push --quiet origin --delete feat/merged"));
         assert!(!out.contains("Deleted origin/"), "{out}");
         assert_eq!((local(&repo), remote(&repo)), before);
@@ -267,6 +267,28 @@ fn landed_judges_the_local_and_the_origin_branch_of_a_name_and_never_a_tag() {
             format!("FAIL  {name}: NOT an ancestor of origin/main (refs/remotes/origin/{name})");
         assert!(out.contains(&line), "no {line:?} in {out}");
     }
+}
+
+#[test]
+fn landed_reads_head_as_the_checkout_not_as_origins_default() {
+    let repo = with_origin();
+    repo.git(&["remote", "set-head", "origin", "main"]);
+    repo.git(&["worktree", "add", "-q", "-b", "feat/open", ".git/open"]);
+    repo.git(&[
+        "-C",
+        ".git/open",
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        "x",
+    ]);
+    let (out, code) = run(&repo, &["landed", "HEAD", "--dir", ".git/open"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(
+        out.contains("FAIL  HEAD: NOT an ancestor of origin/main"),
+        "{out}"
+    );
 }
 
 #[test]

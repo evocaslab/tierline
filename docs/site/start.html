@@ -129,10 +129,11 @@ tierline<span class="w"> </span>flaky<span class="w"> </span>--since<span class=
 tierline<span class="w"> </span>landed<span class="w"> </span>feat/x<span class="w"> </span>abc123<span class="w">          </span><span class="c1"># fetch origin: did each land, is the primary checkout level; exit 1 if not</span>
 tierline<span class="w"> </span>branches<span class="w">                      </span><span class="c1"># dry run: merged feat/ fix/ chore/ docs/ branches; --delete removes them</span>
 tierline<span class="w"> </span>agent-help<span class="w">                    </span><span class="c1"># one page for agents: commands, exit codes, JSON shapes</span></code></pre></div>
-<p><code>landed</code> and <code>branches</code> are the two commands that reach the network: they run <code>git fetch</code> (and <code>git push</code> for
-<code>branches --delete</code>) against <code>origin</code>; <code>--no-fetch</code> judges by what the clone has (never with <code>--delete</code>).
-<code>branches</code> keeps every branch that is unmerged (squash-merged ones included), checked out in a worktree or the
-default branch, and deletes a branch of <code>origin</code> only while it is still at the commit judged.</p>
+<p><code>landed</code> and <code>branches</code> are the two commands that reach the network: they run <code>git ls-remote</code>, <code>git fetch</code> (and
+<code>git push</code> for <code>branches --delete</code>) against <code>origin</code>; <code>--no-fetch</code> judges by what the clone has (never with
+<code>--delete</code>). <code>branches</code> keeps every branch that is unmerged (squash-merged ones included), checked out, rebased or
+bisected in a worktree, the default branch of <code>origin</code>, or at its tip with no commits of its own. It deletes a branch
+only while it is still at the commit judged.</p>
 <p>The rules of <code>check</code>, the generated CI workflow, a smaller <code>init</code> profile and the hook forms are in
 <a href="setup.html">setup and rules</a>.</p>
 <p>The longer reference:</p>

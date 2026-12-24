@@ -110,10 +110,11 @@ tierline branches                      # dry run: merged feat/ fix/ chore/ docs/
 tierline agent-help                    # one page for agents: commands, exit codes, JSON shapes
 ```
 
-`landed` and `branches` are the two commands that reach the network: they run `git fetch` (and `git push` for
-`branches --delete`) against `origin`; `--no-fetch` judges by what the clone has (never with `--delete`).
-`branches` keeps every branch that is unmerged (squash-merged ones included), checked out in a worktree or the
-default branch, and deletes a branch of `origin` only while it is still at the commit judged.
+`landed` and `branches` are the two commands that reach the network: they run `git ls-remote`, `git fetch` (and
+`git push` for `branches --delete`) against `origin`; `--no-fetch` judges by what the clone has (never with
+`--delete`). `branches` keeps every branch that is unmerged (squash-merged ones included), checked out, rebased or
+bisected in a worktree, the default branch of `origin`, or at its tip with no commits of its own. It deletes a branch
+only while it is still at the commit judged.
 
 The rules of `check`, the generated CI workflow, a smaller `init` profile and the hook forms are in
 [setup and rules](https://github.com/evocaslab/tierline/blob/v0.6.0/docs/reference/setup.md).

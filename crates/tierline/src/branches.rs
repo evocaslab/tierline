@@ -6,10 +6,11 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::Args;
-use tierline_core::check::{Checkout as _, State, branches, landed};
+use tierline_core::check::branches::{self, Tip};
+use tierline_core::check::{Checkout as _, State, landed};
 use tierline_core::text::printable;
 
-use crate::checkout::{self, Disk};
+use crate::checkout::{self, Disk, Refused};
 use crate::commands::Failure;
 use crate::output;
 use crate::report::folder;
@@ -57,16 +58,35 @@ fn disk(dir: &Path) -> Result<Disk, Failure> {
     Ok(disk)
 }
 
-fn must(disk: &Disk, args: &[&str]) -> Result<(), Failure> {
-    let (code, _) = disk.git(args);
-    if code == 0 {
-        Ok(())
-    } else {
-        Err(Failure::usage(format!(
-            "`git {}` failed (exit {code})",
-            args.join(" ")
-        )))
+/// What `git` said, indented under the line that reports the failure.
+fn said(refused: &Refused) -> String {
+    refused
+        .said
+        .iter()
+        .map(|line| format!("\n  {}", printable(line)))
+        .collect()
+}
+
+fn must(disk: &Disk, args: &[&str]) -> Result<String, Failure> {
+    disk.git_action(args).map_err(|refused| {
+        Failure::usage(format!(
+            "`git {}` failed (exit {}){}",
+            args.join(" "),
+            refused.code,
+            said(&refused)
+        ))
+    })
+}
+
+/// The default branch `origin` has now; without the network, the one this clone last heard of.
+fn default_of(disk: &Disk, network: bool) -> Result<String, Failure> {
+    if network {
+        let answer = must(disk, &["ls-remote", "--symref", "origin", "HEAD"])?;
+        if let Some(name) = landed::remote_default(&answer) {
+            return Ok(name);
+        }
     }
+    Ok(landed::default_branch(disk))
 }
 
 /// The gate processes of this machine, without this one. Nothing where `pgrep` is not there.
@@ -87,7 +107,8 @@ pub(crate) fn landed(args: &LandedArgs) -> Result<ExitCode, Failure> {
     } else {
         must(&disk, &["fetch", "-q", "origin"])?;
     }
-    let findings = landed::judge(&disk, &args.names);
+    let default = default_of(&disk, !args.no_fetch)?;
+    let findings = landed::judge(&disk, &default, &args.names);
     for finding in &findings {
         let mark = match finding.state {
             State::Ok => "ok    ",
@@ -115,11 +136,37 @@ fn delete(disk: &Disk, really: bool, shown: &str, args: &[&str]) -> bool {
         output::line(&format!("would run: git {shown}"));
         return true;
     }
-    let (code, _) = disk.git(args);
-    if code != 0 {
-        output::line(&format!("FAILED (exit {code}, kept): git {shown}"));
+    let done = disk.git_action(args);
+    if let Err(refused) = &done {
+        let code = refused.code;
+        output::line(&format!(
+            "FAILED (exit {code}, kept): git {shown}{}",
+            said(refused)
+        ));
     }
-    code == 0
+    done.is_ok()
+}
+
+/// Delete a merged local branch, only while it is at the commit judged and no worktree holds it.
+fn delete_local(disk: &Disk, really: bool, tip: &Tip) -> bool {
+    let full = format!("refs/heads/{}", tip.name);
+    let shown = format!("update-ref --no-deref -d {full} {}", tip.sha);
+    // Asked again: a worktree may have taken the branch since it was judged.
+    let held =
+        really && landed::worktree_branches(disk).is_none_or(|held| held.contains(&tip.name));
+    if held {
+        output::line(&format!("FAILED (a worktree holds it, kept): git {shown}"));
+        return false;
+    }
+    let command = ["update-ref", "--no-deref", "-d", &full, &tip.sha];
+    let done = delete(disk, really, &shown, &command);
+    if done && really {
+        // As `git branch -D` does; a branch without settings has no section to remove.
+        let section = format!("branch.{}", tip.name);
+        drop(disk.git_action(&["config", "--remove-section", &section]));
+        output::line(&format!("Deleted {} (was {})", tip.name, tip.sha));
+    }
+    done
 }
 
 pub(crate) fn branches(args: &BranchesArgs) -> Result<ExitCode, Failure> {
@@ -132,14 +179,12 @@ pub(crate) fn branches(args: &BranchesArgs) -> Result<ExitCode, Failure> {
     } else {
         output::line("would run: git worktree prune");
     }
-    let plan = branches::plan(&disk).map_err(Failure::usage)?;
+    let default = default_of(&disk, !args.no_fetch)?;
+    let plan = branches::plan(&disk, &default).map_err(Failure::usage)?;
     let mut refused = false;
     output::line(&format!("Merged into origin/{}:", plan.default));
     for tip in &plan.local {
-        // `branch -D` itself refuses a branch a worktree holds, a rebase or bisect there included.
-        let shown = format!("branch --delete --force {}", tip.name);
-        let command = ["branch", "--delete", "--force", "--", &tip.name];
-        refused |= !delete(&disk, args.delete, &shown, &command);
+        refused |= !delete_local(&disk, args.delete, tip);
     }
     for tip in &plan.remote {
         let shown = format!("push --quiet origin --delete {}", tip.name);
@@ -159,7 +204,16 @@ pub(crate) fn branches(args: &BranchesArgs) -> Result<ExitCode, Failure> {
     for line in &plan.unmerged {
         output::line(&printable(line));
     }
-    output::line("Checked out in worktrees (kept):");
+    if !plan.at_tip.is_empty() {
+        output::line(&format!(
+            "At the tip of origin/{}, no commits of their own (kept):",
+            plan.default
+        ));
+        for name in &plan.at_tip {
+            output::line(&format!("  {}", printable(name)));
+        }
+    }
+    output::line("Checked out, rebased or bisected in worktrees (kept):");
     for name in &plan.in_worktrees {
         output::line(&format!("  {}", printable(name)));
     }
