@@ -17,7 +17,7 @@ Commands:
   offline        Print `offline` of dev-flow.toml: true or false
   prepare        Print the `prepare` command lines of dev-flow.toml, one per line
   version        Read a version the repository declares in versions.yaml
-  proof         Prove the flow is followed: conditions, each ok, fail or unknown; exit 1 unless all are ok
+  proof          Prove the flow is followed: conditions, each ok, fail or unknown; exit 1 unless all are ok
   stats          How often the repo releases and, with a ship log, how fast branches land
   flaky          Report hooks that failed and later passed on the same tree
   shadow         Report what the records of shadow mode prove about each zoned hook; exit 1 unless all may be enforced

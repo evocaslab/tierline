@@ -40,14 +40,28 @@ pub enum Head {
 #[derive(Debug)]
 pub enum Source {
     /// The value at a dotted key of a TOML, JSON or YAML file.
-    Key { file: String, key: String },
+    Key {
+        /// The file's path from the repository's root.
+        file: String,
+        /// The dotted key.
+        key: String,
+    },
     /// The group of a multi-line pattern in a file.
-    Pattern { file: String, pattern: Regex },
+    Pattern {
+        /// The file's path from the repository's root.
+        file: String,
+        /// The pattern, with one group.
+        pattern: Regex,
+    },
     /// The newest (last in name order) of a folder's files that match a glob.
     Folder {
+        /// The folder's path from the repository's root.
         dir: String,
+        /// The glob as written, for messages.
         glob: String,
+        /// The glob, compiled.
         files: Regex,
+        /// What of the newest name is the version.
         head: Head,
     },
 }
