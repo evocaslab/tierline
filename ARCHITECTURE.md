@@ -1,6 +1,6 @@
 # Architecture
 
-Reviewed against the code on 2026-12-19.
+Reviewed against the code on 2026-12-24.
 
 `tierline` is a command-line program. A developer or a CI job runs it in a repository to check the development flow:
 the tiers, their time budgets and the gate wiring. It works offline; `check`, `budget`, `backlog-files`, `proof` and
