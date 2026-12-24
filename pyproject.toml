@@ -44,10 +44,10 @@ dev = [
     "radon>=6.0.1",
     # [extra_code_quality]-[END]
     "pydantic>=2.14.4",
-    "typer>=0.29.3",
+    "typer>=0.29.4",
     # Imported by scripts/quality (their PEP 723 blocks ask for it too); the type check reads it from here.
     "pyyaml>=6.0.5",
-    "markdown-it-py>=4.3.0",
+    "markdown-it-py>=4.4.0",
 ]
 
 [tool.pytest.ini_options]
