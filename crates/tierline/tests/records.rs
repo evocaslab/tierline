@@ -8,7 +8,7 @@ mod common;
 use common::{Fixture, lines};
 use serde_json::{Value, json};
 
-const RULES: [&str; 9] = [
+const RULES: [&str; 11] = [
     "agents",
     "tiers",
     "release",
@@ -18,6 +18,8 @@ const RULES: [&str; 9] = [
     "no-vendored",
     "wiring",
     "pins-fresh",
+    "skip-no-reason",
+    "skip-unused",
 ];
 
 fn records(repo: &Fixture, extra: &[&str]) -> (Vec<Value>, i32) {

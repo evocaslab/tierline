@@ -33,29 +33,40 @@ repos:
 
 `tierline init --profile standard` writes a smaller setup: a short `AGENTS.md`, `dev-flow.toml`, the hook, the
 `justfile` and the workflow, with no `docs/dev-flow.md` and no model. The default, `evocaslab`, writes the full set.
-A repository can also turn rules off itself, in `dev-flow.toml` (`--skip` adds to the list):
+A repository can also skip rules itself, in `dev-flow.toml` (`--skip RULE=REASON` adds to the list):
 
 ```toml
 [check]
-skip = ["agents", "diagram"]
+skip = [
+  { rule = "agents", reason = "no house flow page here", added = "2026-12-24" },
+  { rule = "diagram", reason = "the model is being drawn" },
+]
 ```
 
-A skipped rule does not fail the check and is still shown with its answer: a `skipped (...)` line, or a `suppression`
-object in `--json` and `--format ommascore`. With every rule that applies skipped, `check` exits 1.
+Every skip needs a reason: one without it does not apply and fails as `skip-no-reason`. A skip of a rule that ran in
+full and passed fails as `skip-unused`. A skipped rule does not fail the check and is still shown with its answer and
+the reason: a `skipped (...)` line, or a `suppression` object in `--json` and `--format ommascore` (`added` is
+optional, and OmmaScore honours a suppression only with it). The last line on stderr counts the failed, skipped, not
+run and unknown answers. With every rule that applies skipped, `check` exits 1.
 
 ## Rules of check and the CI workflow
 
-| Rule of `check` | What it asks |
+| Rule of `check` | What it finds |
 | --- | --- |
-| `agents` | `AGENTS.md` and `dev-flow.toml` name the repo kind and link the flow |
-| `tiers` | each tier names a recipe, hook or workflow that exists; no e2e run (`e2e`, `playwright test`, a `playwright-hook.sh`-style script) is in the landing tier unless the hook selects its files |
-| `release` | a shipping repo has its release recipe and tag; a deployed one a smoke recipe too |
-| `changelog` | a changelog rule, and with `--base` an entry for a user-visible change |
-| `diagram` | the dev-flow model exists, is current (by commit dates, commits that only move pins or leave the workflow structure alone aside, or by the hook of `[diagram] current-by`) and passes `atlas check` (unknown without the binary) |
-| `ci` | the workflows exist and the required checks are jobs of the landing tier |
-| `no-vendored` | no copied check script, and no script or config whose header comment says it is a copy |
-| `wiring` | the hook that runs the check exists, can fail (no `--warn`) and pins the `tool` version of `dev-flow.toml`, and a CI job runs it (no `SKIP`), or a CI job or a landing recipe calls `tierline run --tier landing` |
-| `pins-fresh` | with `--latest X.Y.Z` only: no pin of this tool (`tool`, the hook config, the workflows) is behind it; a failure says `behind: major`, `minor` or `patch` |
+| `agents` | `AGENTS.md` or `dev-flow.toml` does not name the repo kind, or `AGENTS.md` does not link the flow |
+| `tiers` | a tier names no recipe, hook or workflow that exists, a gate recipe does nothing, an e2e run (`e2e`, `playwright test`, a `playwright-hook.sh`-style script) is in the landing tier without selecting its files, or an enforced zone has no periodic run behind it |
+| `release` | a shipping repo has no release recipe that tags after a check; a deployed one has no release or smoke recipe or no `deploy-*` tag |
+| `changelog` | `AGENTS.md` has no changelog rule, or with `--base` a user-visible change has no entry |
+| `diagram` | the Atlas model of the flow is missing, is not current (by commit dates, commits that only move pins or leave the workflow structure alone aside, or by the hook of `[diagram] current-by`) or fails `atlas check` (unknown without the binary) |
+| `ci` | the workflows folder of a shipping repo is empty, or a required check is no job of a landing-tier workflow |
+| `no-vendored` | a copy of a check script that this tool replaces, or a script or config whose header says it is one |
+| `wiring` | no hook that can fail (no `--warn`) runs `tierline check` at the `tool` version of `dev-flow.toml`, or no CI job (no `SKIP`) runs that hook and no CI job or landing recipe calls `tierline run --tier landing` |
+| `pins-fresh` | with `--latest X.Y.Z` only: a pin of this tool (`tool`, the hook config, the workflows) is behind it; the finding says `behind: major`, `minor` or `patch` |
+| `skip-no-reason` | a `--skip` or `[check] skip` entry gives no reason; it does not apply |
+| `skip-unused` | a skip with a reason names a rule that ran in full and passed |
+
+`tierline rules` lists them with on or off, `tierline explain ID` prints one entry: why, a bad and a good
+example, the fix, weight, basis and the config keys. A record's `check` is `dev-flow-<rule>`.
 
 The method behind the rules, what each command enforces, and the formats of the files `proof` and `stats` read:
 [the development flow](../methodology/dev-flow.md) and [the gate tiers](../methodology/gate-tiers.md).

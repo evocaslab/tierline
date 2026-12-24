@@ -6,11 +6,16 @@ Commands
       there already it writes nothing and exits 1.
   tierline ci [DIR] [--check]    Write .github/workflows/tierline.yml from dev-flow.toml; --check only compares.
   tierline check [DIR] [--json] [--warn] [--base REF] [--kind K] [--registry-kind K] [--latest X.Y.Z]
-                 [--required NAME]... [--required-file FILE] [--format ommascore [--subject NAME]] [--skip RULE]...
-      One line per broken rule. A --skip rule (agents, tiers, release, changelog, diagram, ci,
-      no-vendored, wiring, pins-fresh) does not fail but shows as skipped. --warn reports and exits 0. --base also asks for a changelog entry.
+                 [--required NAME]... [--required-file FILE] [--format ommascore [--subject NAME]] [--skip RULE=REASON]...
+      One line per broken rule; on stderr each skipped, not run or unknown rule with its reason, then a count line.
+      A rule skipped with a reason does not fail but shows as skipped; a skip without one does not apply
+      (skip-no-reason), a skip of a passing rule fails (skip-unused). In dev-flow.toml:
+      [check] skip = [{ rule = "diagram", reason = "...", added = "YYYY-MM-DD" }] (added optional).
+      --warn reports and exits 0. --base also asks for a changelog entry.
       --latest: the latest release, which you look up; pins-fresh fails a tierline pin that is behind it.
       --format ommascore: one check-result/1 record per rule instead (not with --json), for `ommascore verdict`.
+  tierline rules [DIR] [--json]     Every rule of check, on or off (skipped by DIR's dev-flow.toml).
+  tierline explain ID [--json]      One rule: what, why, bad and good example, fix, weight, basis, since, options.
   tierline select [DIR] --base REF [--stage pre-commit|manual|pre-push]... [--runner prek|pre-commit] [--shadow]
       The hooks of .pre-commit-config.yaml that the changes since merge-base(REF, HEAD) need, work not yet committed
       included, and the commands that run them: one JSON object (below), no --json. Runs no hook. DIR is the root of

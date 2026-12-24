@@ -35,6 +35,8 @@ fn the_good_repo_passes_every_rule() {
         "no-vendored",
         "wiring",
         "pins-fresh",
+        "skip-no-reason",
+        "skip-unused",
     ];
     assert_eq!(found.len(), rules.len(), "{found:#?}");
     for (line, rule) in found.iter().zip(rules) {
@@ -51,7 +53,7 @@ fn the_good_repo_passes_every_rule() {
 fn a_skipped_rule_does_not_fail_but_still_shows_and_a_wrong_name_is_refused() {
     const BEHIND: &str = ".pre-commit-config.yaml pins 0.1.0, latest is 0.2.0";
     let repo = Fixture::good();
-    let skipped = ["check", "--latest", "0.2.0", "--skip", "pins-fresh"];
+    let skipped = ["check", "--latest", "0.2.0", "--skip", "pins-fresh=held"];
     let done = repo.run(&skipped);
     assert_eq!(done.status.code(), Some(0), "{done:?}");
     let err = String::from_utf8_lossy(&done.stderr);
@@ -60,7 +62,7 @@ fn a_skipped_rule_does_not_fail_but_still_shows_and_a_wrong_name_is_refused() {
     let done = repo.run(&[&skipped[..], &["--json"]].concat());
     let out = String::from_utf8_lossy(&done.stdout);
     let record = format!(
-        r#""rule":"pins-fresh","state":"fail","message":"behind: minor: {BEHIND}","suppression":{{"who":"--skip"}}"#
+        r#""rule":"pins-fresh","state":"fail","message":"behind: minor: {BEHIND}","suppression":{{"who":"--skip","why":"held"}}"#
     );
     assert!(out.contains(&record), "{out}");
     let done = repo.run(&[&skipped[..], &["--format", "ommascore"]].concat());
@@ -71,7 +73,7 @@ fn a_skipped_rule_does_not_fail_but_still_shows_and_a_wrong_name_is_refused() {
         .unwrap_or_default();
     assert!(
         record.contains(r#""outcome":"fail""#)
-            && record.contains(r#""suppression":{"who":"--skip"}"#),
+            && record.contains(r#""suppression":{"who":"--skip","why":"held"}"#),
         "{out}"
     );
     let done = repo.run(&["check", "--skip", "nope"]);
@@ -912,13 +914,15 @@ fn a_skip_of_the_flow_file_names_the_file() {
     let repo = Fixture::good();
     repo.write(
         "dev-flow.toml",
-        &format!("{FLOW}\n[check]\nskip = [\"agents\"]\n"),
+        &format!(
+            "{FLOW}\n[check]\nskip = [{{ rule = \"agents\", reason = \"r\", added = \"2030-01-01\" }}]\n"
+        ),
     );
     let done = repo.run(&["check", "--json"]);
     let out = String::from_utf8_lossy(&done.stdout);
     assert!(
         out.contains(
-            r#""suppression":{"who":"dev-flow.toml [check] skip","where":"file:dev-flow.toml"}"#
+            r#""suppression":{"who":"dev-flow.toml [check] skip","why":"r","added":"2030-01-01","where":"file:dev-flow.toml"}"#
         ),
         "{out}"
     );
@@ -927,7 +931,7 @@ fn a_skip_of_the_flow_file_names_the_file() {
 #[test]
 fn a_check_with_every_rule_skipped_is_not_clean() {
     let repo = Fixture::good();
-    let skips: Vec<&str> = [
+    let skips: Vec<String> = [
         "agents",
         "tiers",
         "release",
@@ -939,9 +943,10 @@ fn a_check_with_every_rule_skipped_is_not_clean() {
         "pins-fresh",
     ]
     .into_iter()
-    .flat_map(|rule| ["--skip", rule])
+    .map(|rule| format!("{rule}=r"))
     .collect();
-    let args = [&["check"][..], &skips].concat();
+    let mut args = vec!["check"];
+    args.extend(skips.iter().flat_map(|skip| ["--skip", skip.as_str()]));
     let done = repo.run(&args);
     assert_eq!(done.status.code(), Some(1), "{done:?}");
     let err = String::from_utf8_lossy(&done.stderr);
