@@ -48,14 +48,33 @@ fn the_good_repo_passes_every_rule() {
 }
 
 #[test]
-fn a_skipped_rule_is_not_run_and_a_wrong_name_is_refused() {
+fn a_skipped_rule_does_not_fail_but_still_shows_and_a_wrong_name_is_refused() {
     let repo = Fixture::good();
     std::fs::remove_file(repo.root().join("AGENTS.md")).unwrap();
     repo.fails_with("dev-flow agents: no AGENTS.md");
-    let done = repo.run(&["check", "--json", "--skip", "agents"]);
+    let done = repo.run(&["check", "--skip", "agents"]);
+    assert_eq!(done.status.code(), Some(0), "{done:?}");
+    let err = String::from_utf8_lossy(&done.stderr);
     assert!(
-        !String::from_utf8_lossy(&done.stdout).contains(r#""rule":"agents""#),
-        "{done:?}"
+        err.contains("skipped (--skip) dev-flow agents: fail: no AGENTS.md"),
+        "{err}"
+    );
+    let done = repo.run(&["check", "--json", "--skip", "agents"]);
+    let out = String::from_utf8_lossy(&done.stdout);
+    assert!(
+        out.contains(r#""rule":"agents","state":"fail","message":"no AGENTS.md","suppression":{"who":"--skip"}"#),
+        "{out}"
+    );
+    let done = repo.run(&["check", "--format", "ommascore", "--skip", "agents"]);
+    let out = String::from_utf8_lossy(&done.stdout);
+    let record = lines(&done.stdout)
+        .into_iter()
+        .find(|line| line.contains("dev-flow-agents"))
+        .unwrap_or_default();
+    assert!(
+        record.contains(r#""outcome":"fail""#)
+            && record.contains(r#""suppression":{"who":"--skip"}"#),
+        "{out}"
     );
     let done = repo.run(&["check", "--skip", "nope"]);
     assert_eq!(done.status.code(), Some(2), "{done:?}");
@@ -888,4 +907,95 @@ fn zone_refs_require_zone_file_known_zones_and_every_zone_listed() {
         &format!("{flow}[select]\n[select.zones.docs]\nneeds = [\"^docs/\"]\n"),
     );
     repo.passes();
+}
+
+#[test]
+fn a_skip_of_the_flow_file_names_the_file() {
+    let repo = Fixture::good();
+    repo.write(
+        "dev-flow.toml",
+        &format!("{FLOW}\n[check]\nskip = [\"agents\"]\n"),
+    );
+    let done = repo.run(&["check", "--json"]);
+    let out = String::from_utf8_lossy(&done.stdout);
+    assert!(
+        out.contains(
+            r#""suppression":{"who":"dev-flow.toml [check] skip","where":"file:dev-flow.toml"}"#
+        ),
+        "{out}"
+    );
+}
+
+#[test]
+fn a_check_with_every_rule_skipped_is_not_clean() {
+    let repo = Fixture::good();
+    let skips: Vec<&str> = [
+        "agents",
+        "tiers",
+        "release",
+        "changelog",
+        "diagram",
+        "ci",
+        "no-vendored",
+        "wiring",
+        "pins-fresh",
+    ]
+    .into_iter()
+    .flat_map(|rule| ["--skip", rule])
+    .collect();
+    let args = [&["check"][..], &skips].concat();
+    let done = repo.run(&args);
+    assert_eq!(done.status.code(), Some(1), "{done:?}");
+    let err = String::from_utf8_lossy(&done.stderr);
+    assert!(err.contains("nothing was checked"), "{err}");
+    let done = repo.run(&[&args[..], &["--warn"]].concat());
+    assert_eq!(done.status.code(), Some(0), "{done:?}");
+}
+
+#[test]
+fn a_gate_recipe_that_does_nothing_fails() {
+    for body in ["true", ":", "echo ok", "@echo ok && true", "exit 0"] {
+        let repo = Fixture::good();
+        repo.replace(
+            "justfile",
+            "q-check:\n    prek run --all-files\n",
+            &format!("q-check:\n    {body}\n"),
+        );
+        repo.fails_with("dev-flow tiers: T2: `just q-check` does nothing");
+    }
+}
+
+#[test]
+fn a_release_that_tags_before_or_without_its_check_fails() {
+    const NEVER: &str = "dev-flow release: recipe `release` tags with no check before it";
+    const LATE: &str = "dev-flow release: recipe `release` tags before its check";
+    let library = |recipe: &str| {
+        let repo = Fixture::good();
+        repo.write("dev-flow.toml", &FLOW.replace("web-app", "library"));
+        repo.replace("AGENTS.md", "dev-flow: web-app", "dev-flow: library");
+        repo.replace(
+            "justfile",
+            "release version:\n    prek run --all-files\n    git tag -a deploy-{{ version }} -m x\n",
+            recipe,
+        );
+        repo
+    };
+    library("release version:\n    git tag -a v{{ version }} -m x\n").fails_with(NEVER);
+    library("release version:\n    git tag -a v{{ version }} -m x\n    just q-check\n")
+        .fails_with(LATE);
+    library("release version:\n    git tag -a v{{ version }} -m x\n    echo q-check\n")
+        .fails_with(NEVER);
+    library("release version:\n    just q-check && git tag -a v{{ version }} -m x\n").passes();
+    library("release version: q-check\n    git tag -a v{{ version }} -m x\n").passes();
+    let script = library("release version:\n    scripts/release.sh {{ version }}\n");
+    script.write(
+        "scripts/release.sh",
+        "#!/bin/sh\ncat <<EOF\njust q-check\nEOF\ngit tag -a v1 -m x\n",
+    );
+    script.fails_with(NEVER);
+    script.write(
+        "scripts/release.sh",
+        "#!/bin/sh\nscripts/release/check.sh v1\ngit tag -a v1 -m x\n",
+    );
+    script.passes();
 }
