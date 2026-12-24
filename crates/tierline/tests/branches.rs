@@ -172,7 +172,7 @@ fn branches_is_a_dry_run_by_default() {
     for args in [&["branches"][..], &["branches", "--dry-run"]] {
         let (out, code) = run(&repo, args);
         assert_eq!(code, 0, "{out}");
-        assert!(out.contains("would run: git branch --delete --force feat/merged"));
+        assert!(out.contains("would run: git update-ref --no-deref -d refs/heads/feat/merged "));
         assert!(out.contains("would run: git push --quiet origin --delete feat/merged"));
         assert!(!out.contains("Deleted origin/"), "{out}");
         assert_eq!((local(&repo), remote(&repo)), before);
@@ -202,9 +202,11 @@ fn branches_never_delete_the_default_branch_whatever_its_name() {
     repo.git(&["checkout", "-q", "-b", "docs/trunk"]);
     repo.git(&["push", "-q", "origin", "docs/trunk"]);
     repo.git(&[
+        "-C",
+        ".git/origin.git",
         "symbolic-ref",
-        "refs/remotes/origin/HEAD",
-        "refs/remotes/origin/docs/trunk",
+        "HEAD",
+        "refs/heads/docs/trunk",
     ]);
     repo.git(&["checkout", "-q", "main"]);
     let (out, code) = run(&repo, &["branches", "--delete"]);
@@ -225,5 +227,188 @@ fn a_branch_origin_protects_is_reported_and_kept_there() {
     let (out, code) = run(&repo, &["branches", "--delete"]);
     assert_eq!(code, 1, "{out}");
     assert!(out.contains("FAILED"), "{out}");
+    assert!(out.contains("pre-receive hook declined"), "{out}");
     assert!(remote(&repo).contains("feat/merged"));
+}
+
+/// Add `content` as one more commit of `name`, push it, and go back to `main`.
+fn grow(repo: &Fixture, name: &str, content: &str) {
+    repo.git(&["checkout", "-q", name]);
+    repo.write(&format!("{content}.txt"), content);
+    repo.commit(content, DATE);
+    repo.git(&["push", "-q", "origin", name]);
+    repo.git(&["checkout", "-q", "main"]);
+}
+
+fn hook(repo: &Fixture, path: &str, script: &str) {
+    repo.write(path, script);
+    let path = repo.root().join(path);
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+#[test]
+fn landed_judges_the_local_and_the_origin_branch_of_a_name_and_never_a_tag() {
+    let repo = with_origin();
+    branch(&repo, "feat/behind");
+    branch(&repo, "feat/tagged");
+    merge(&repo, "feat/behind");
+    merge(&repo, "feat/tagged");
+    // The local branch stays at a landed commit, origin's has one more.
+    grow(&repo, "feat/behind", "late");
+    repo.git(&["branch", "-f", "feat/behind", "main"]);
+    // Only origin has the branch, and a tag of the same name points at a landed commit.
+    grow(&repo, "feat/tagged", "later");
+    repo.git(&["branch", "-D", "feat/tagged"]);
+    repo.git(&["tag", "feat/tagged", "main"]);
+    for name in ["feat/behind", "feat/tagged"] {
+        let (out, code) = run(&repo, &["landed", name]);
+        assert_eq!(code, 1, "{out}");
+        let line =
+            format!("FAIL  {name}: NOT an ancestor of origin/main (refs/remotes/origin/{name})");
+        assert!(out.contains(&line), "no {line:?} in {out}");
+    }
+}
+
+#[test]
+fn landed_reads_head_as_the_checkout_not_as_origins_default() {
+    let repo = with_origin();
+    repo.git(&["remote", "set-head", "origin", "main"]);
+    repo.git(&["worktree", "add", "-q", "-b", "feat/open", ".git/open"]);
+    repo.git(&[
+        "-C",
+        ".git/open",
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        "x",
+    ]);
+    let (out, code) = run(&repo, &["landed", "HEAD", "--dir", ".git/open"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(
+        out.contains("FAIL  HEAD: NOT an ancestor of origin/main"),
+        "{out}"
+    );
+}
+
+#[test]
+fn a_failed_git_call_says_why() {
+    let repo = with_origin();
+    repo.git(&["remote", "set-url", "origin", "/nonexistent/origin.git"]);
+    for args in [&["landed", "main"][..], &["branches"]] {
+        let (out, code) = run(&repo, args);
+        assert_eq!(code, 2, "{out}");
+        assert!(
+            out.contains("does not appear to be a git repository"),
+            "{out}"
+        );
+    }
+}
+
+#[test]
+fn network_calls_keep_the_callers_ssh_command_and_never_prompt() {
+    let repo = with_origin();
+    repo.git(&["remote", "set-url", "origin", "ssh://git@example.invalid/x"]);
+    let ssh = "echo own-ssh prompt=$GIT_TERMINAL_PROMPT >&2; false";
+    let done = repo.run_with(&["landed", "main"], &[("GIT_SSH_COMMAND", ssh)]);
+    let out = lines(&done.stderr).join("\n");
+    assert_eq!(done.status.code(), Some(2), "{out}");
+    assert!(out.contains("own-ssh prompt=0"), "{out}");
+}
+
+#[test]
+fn branches_keep_a_branch_a_worktree_is_rebasing_or_bisecting() {
+    let repo = with_origin();
+    branch(&repo, "feat/rebased");
+    branch(&repo, "fix/bisected");
+    grow(&repo, "fix/bisected", "second");
+    merge(&repo, "feat/rebased");
+    merge(&repo, "fix/bisected");
+    repo.git(&["worktree", "add", "-q", ".git/rebasing", "feat/rebased"]);
+    repo.git(&[
+        "-C",
+        ".git/rebasing",
+        "-c",
+        "sequence.editor=sed -i.bak s/^pick/edit/",
+        "rebase",
+        "-q",
+        "-i",
+        "HEAD~1",
+    ]);
+    repo.git(&["worktree", "add", "-q", ".git/bisecting", "fix/bisected"]);
+    repo.git(&["-C", ".git/bisecting", "bisect", "start", "HEAD", "HEAD~2"]);
+    let (out, code) = run(&repo, &["branches", "--delete"]);
+    assert_eq!(code, 0, "{out}");
+    let (local, remote) = (local(&repo), remote(&repo));
+    for kept in ["feat/rebased", "fix/bisected"] {
+        assert!(local.contains(kept), "{kept}: {local}");
+        assert!(remote.contains(kept), "{kept}: {remote}");
+    }
+}
+
+#[test]
+fn a_local_branch_that_moved_after_it_was_judged_is_kept() {
+    let repo = with_origin();
+    for name in ["feat/a", "feat/b", "chore/open"] {
+        branch(&repo, name);
+    }
+    merge(&repo, "feat/a");
+    merge(&repo, "feat/b");
+    // While feat/a is deleted, feat/b moves to an unmerged commit.
+    hook(
+        &repo,
+        ".git/hooks/reference-transaction",
+        "#!/bin/sh\n\
+         [ \"$1\" = committed ] && grep -q ' 0\\{40\\} refs/heads/feat/a$' &&\n\
+         git update-ref refs/heads/feat/b refs/heads/chore/open\n\
+         exit 0\n",
+    );
+    let (out, code) = run(&repo, &["branches", "--delete"]);
+    assert_eq!(code, 1, "{out}");
+    let local = local(&repo);
+    assert!(!local.contains("feat/a"), "{local}");
+    assert!(local.contains("feat/b"), "{out}");
+}
+
+#[test]
+fn the_default_branch_is_the_one_origin_has_now() {
+    let repo = with_origin();
+    repo.git(&[
+        "symbolic-ref",
+        "refs/remotes/origin/HEAD",
+        "refs/remotes/origin/main",
+    ]);
+    repo.git(&["checkout", "-q", "-b", "docs/trunk"]);
+    repo.git(&["push", "-q", "origin", "docs/trunk"]);
+    repo.git(&["checkout", "-q", "main"]);
+    repo.git(&[
+        "-C",
+        ".git/origin.git",
+        "symbolic-ref",
+        "HEAD",
+        "refs/heads/docs/trunk",
+    ]);
+    let (out, code) = run(&repo, &["branches", "--delete"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("Merged into origin/docs/trunk:"), "{out}");
+    assert!(remote(&repo).contains("docs/trunk"), "{out}");
+    let (out, _) = run(&repo, &["landed", "main"]);
+    assert!(out.contains("ancestor of origin/docs/trunk"), "{out}");
+}
+
+#[test]
+fn branches_keep_a_branch_with_no_commits_of_its_own_and_say_why() {
+    let repo = with_origin();
+    repo.git(&["branch", "feat/new", "main"]);
+    repo.git(&["push", "-q", "origin", "feat/new"]);
+    let (out, code) = run(&repo, &["branches", "--delete"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(local(&repo).contains("feat/new"), "{out}");
+    assert!(remote(&repo).contains("feat/new"), "{out}");
+    let why = "At the tip of origin/main, no commits of their own (kept):";
+    let listed = out.split(why).nth(1).unwrap_or_default();
+    assert!(
+        listed.contains("  feat/new") && listed.contains("  origin/feat/new"),
+        "{out}"
+    );
 }

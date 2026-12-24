@@ -1,4 +1,5 @@
-//! The checkout on disk: files, `git`, `just` and the atlas binary. Nothing here reaches the network.
+//! The checkout on disk: files, `git`, `just` and the atlas binary. Only `git` reaches the network, and only for
+//! `landed` and `branches`.
 
 use std::ffi::OsString;
 use std::io::ErrorKind;
@@ -59,8 +60,21 @@ pub(crate) fn run(program: &Path, args: &[OsString], cwd: &Path) -> (i32, String
     run_on(program, args, cwd, None)
 }
 
-/// [`run`], with `GIT_INDEX_FILE` set to `index`.
-fn run_on(program: &Path, args: &[OsString], cwd: &Path, index: Option<&Path>) -> (i32, String) {
+/// The caller's ways to sign in to a remote. They name no repository, so a network call may keep them.
+const SIGN_IN: [&str; 2] = ["GIT_SSH_COMMAND", "GIT_ASKPASS"];
+/// The lines of an error output that a failure message repeats.
+const SAID: usize = 8;
+
+/// A `git` call that did not succeed.
+#[derive(Debug)]
+pub(crate) struct Refused {
+    pub code: i32,
+    /// The last lines `git` wrote to its error output.
+    pub said: Vec<String>,
+}
+
+/// A command in `cwd` without the caller's `GIT_*` variables, identity ones aside.
+fn command(program: &Path, args: &[OsString], cwd: &Path) -> Command {
     // omma:ignore rust-command-dynamic the program is git, just or the atlas binary the user names, with no shell
     let mut command = Command::new(program);
     command.args(args).current_dir(cwd).stdin(Stdio::null());
@@ -72,20 +86,58 @@ fn run_on(program: &Path, args: &[OsString], cwd: &Path, index: Option<&Path>) -
             command.env_remove(name);
         }
     }
-    if let Some(index) = index {
-        command.env("GIT_INDEX_FILE", index);
-    }
-    match output_within(&mut command, tool_timeout()) {
+    command
+}
+
+/// Exit code, standard output and error output; 127 when it cannot run, 124 over the time limit.
+fn finish(command: &mut Command) -> (i32, String, String) {
+    let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
+    match output_within(command, tool_timeout()) {
         Ok(done) => (
             done.status.code().unwrap_or(127),
-            String::from_utf8_lossy(&done.stdout).into_owned(),
+            text(&done.stdout),
+            text(&done.stderr),
         ),
-        Err(error) if error.kind() == ErrorKind::TimedOut => (TIMED_OUT, String::new()),
-        Err(_) => (127, String::new()),
+        Err(error) if error.kind() == ErrorKind::TimedOut => {
+            (TIMED_OUT, String::new(), error.to_string())
+        }
+        Err(error) => (127, String::new(), error.to_string()),
     }
 }
 
+/// [`run`], with `GIT_INDEX_FILE` set to `index`.
+fn run_on(program: &Path, args: &[OsString], cwd: &Path, index: Option<&Path>) -> (i32, String) {
+    let mut command = command(program, args, cwd);
+    if let Some(index) = index {
+        command.env("GIT_INDEX_FILE", index);
+    }
+    let (code, out, _) = finish(&mut command);
+    (code, out)
+}
+
 impl Disk {
+    /// A `git` call that changes something or asks a remote: it says why it failed, signs in as the caller does, and
+    /// never waits at a prompt of `git`.
+    pub(crate) fn git_action(&self, args: &[&str]) -> Result<String, Refused> {
+        let mut command = command(Path::new("git"), &git_args(args), &self.root);
+        for name in SIGN_IN {
+            if let Some(value) = std::env::var_os(name) {
+                command.env(name, value);
+            }
+        }
+        command.env("GIT_TERMINAL_PROMPT", "0");
+        let (code, out, err) = finish(&mut command);
+        if code == 0 {
+            return Ok(out);
+        }
+        let lines: Vec<&str> = err.lines().filter(|line| !line.trim().is_empty()).collect();
+        let said = lines[lines.len().saturating_sub(SAID)..]
+            .iter()
+            .map(|line| (*line).to_owned())
+            .collect();
+        Err(Refused { code, said })
+    }
+
     /// [`Checkout::git`] on another index file, so that the caller's index is left alone.
     pub(crate) fn git_on(&self, index: &Path, args: &[&str]) -> (i32, String) {
         run_on(Path::new("git"), &git_args(args), &self.root, Some(index))

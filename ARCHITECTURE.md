@@ -7,7 +7,7 @@ the tiers, their time budgets and the gate wiring. It works offline; `check`, `b
 `stats` and `shadow` write nothing to the repository, `record` writes only git notes, `init` adds the files of a new setup and changes none, `ci` writes one workflow file, `time` runs the
 command it is given, and `run` runs the repository's hooks through `prek` or `pre-commit` and records the result. When asked, `time` also reads the caller's log files and queue folders to leave waits out of the
 counted seconds, and writes a result file. `landed` and `branches` are the two commands that reach a network: `git`
-fetches from `origin`, and `branches --delete` deletes merged branches there and in the clone.
+asks `origin` for its default branch and fetches from it, and `branches --delete` deletes merged branches there and in the clone.
 
 ## Context
 

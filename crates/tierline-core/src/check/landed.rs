@@ -7,8 +7,29 @@ use super::{Checkout, Finding, State};
 
 const RULE: &str = "landed";
 
-/// The default branch of `origin`, `main` when the clone does not say.
-pub(super) fn default_branch(checkout: &dyn Checkout) -> String {
+/// Files of a git folder that name the branches a rebase or a bisect holds while `HEAD` is detached.
+const HOLDS: [&str; 4] = [
+    "rebase-merge/head-name",
+    "rebase-merge/update-refs",
+    "rebase-apply/head-name",
+    "BISECT_START",
+];
+
+/// The default branch in the answer of `git ls-remote --symref <remote> HEAD`.
+#[must_use]
+pub fn remote_default(answer: &str) -> Option<String> {
+    answer
+        .lines()
+        .filter_map(|line| line.strip_prefix("ref: refs/heads/"))
+        .filter_map(|line| line.split('\t').next())
+        .find(|name| !name.is_empty())
+        .map(str::to_owned)
+}
+
+/// The default branch the clone last heard of from `origin`, `main` when it does not say. A rename on `origin` does
+/// not change it: ask `origin` when the network is at hand.
+#[must_use]
+pub fn default_branch(checkout: &dyn Checkout) -> String {
     let (code, out) = checkout.git(&[
         "symbolic-ref",
         "--quiet",
@@ -24,19 +45,57 @@ pub(super) fn default_branch(checkout: &dyn Checkout) -> String {
     }
 }
 
-/// The branches checked out in any worktree; `None` when `git` cannot list them.
-pub(super) fn worktree_branches(checkout: &dyn Checkout) -> Option<Vec<String>> {
+/// The branches a worktree holds: checked out, or being rebased or bisected there. `None` when that cannot be
+/// read for every worktree.
+#[must_use]
+pub fn worktree_branches(checkout: &dyn Checkout) -> Option<Vec<String>> {
     let (code, out) = checkout.git(&["worktree", "list", "--porcelain"]);
-    (code == 0).then(|| {
-        out.lines()
-            .filter_map(|line| line.strip_prefix("branch refs/heads/"))
-            .map(str::to_owned)
-            .collect()
-    })
+    if code != 0 {
+        return None;
+    }
+    let mut held = Vec::new();
+    for record in out.split("\n\n") {
+        let branch = |line: &str| line.strip_prefix("branch refs/heads/").map(str::to_owned);
+        held.extend(record.lines().filter_map(branch));
+        let folder = record
+            .lines()
+            .find_map(|line| line.strip_prefix("worktree "));
+        // A prunable worktree has no folder left to ask.
+        let gone = record.lines().any(|line| line.starts_with("prunable"));
+        if let Some(folder) = folder.filter(|_| !gone) {
+            held.extend(detached_holds(checkout, folder)?);
+        }
+    }
+    held.sort_unstable();
+    held.dedup();
+    Some(held)
+}
+
+/// The branches a rebase or bisect in the worktree `folder` holds.
+fn detached_holds(checkout: &dyn Checkout, folder: &str) -> Option<Vec<String>> {
+    let mut args = vec!["-C", folder, "rev-parse", "--path-format=absolute"];
+    for name in HOLDS {
+        args.extend(["--git-path", name]);
+    }
+    let (code, out) = checkout.git(&args);
+    if code != 0 {
+        return None;
+    }
+    let mut held = Vec::new();
+    for text in out.lines().filter_map(|path| checkout.read(path)) {
+        // `update-refs` also holds commit ids, and a rebase of a detached `HEAD` says so in words.
+        let id = |line: &str| line.len() >= 40 && line.bytes().all(|b| b.is_ascii_hexdigit());
+        held.extend(
+            text.lines()
+                .filter(|line| !line.is_empty() && *line != "detached HEAD" && !id(line))
+                .map(|line| line.strip_prefix("refs/heads/").unwrap_or(line).to_owned()),
+        );
+    }
+    Some(held)
 }
 
 /// The commit a revision names.
-fn commit(checkout: &dyn Checkout, revision: &str) -> Option<String> {
+pub(super) fn commit(checkout: &dyn Checkout, revision: &str) -> Option<String> {
     let spec = format!("{revision}^{{commit}}");
     let (code, out) = checkout.git(&["rev-parse", "--verify", "-q", "--end-of-options", &spec]);
     (code == 0).then(|| out.trim_end().to_owned())
@@ -62,25 +121,54 @@ fn verdict(holds: bool, yes: String, no: String) -> Finding {
     }
 }
 
-/// The answers about one commit or branch.
+/// The answers about one commit or branch. A branch name is judged as the local branch and as `origin`'s, each by its
+/// full name: a bare one would also resolve to a tag, or to the local branch only.
 fn reference(checkout: &dyn Checkout, name: &str, default: &str) -> Vec<Finding> {
-    let Some(sha) = commit(checkout, name) else {
-        return vec![Finding::fail(
-            RULE,
-            format!("{name}: not a commit or branch known here"),
-        )];
-    };
+    let local = format!("refs/heads/{name}");
+    let remote = format!("refs/remotes/origin/{name}");
+    // `origin/HEAD` is the default branch, never what a caller means by `HEAD`.
+    let has_local = name != "HEAD" && exists(checkout, &local);
+    let has_remote = name != "HEAD" && exists(checkout, &remote);
+    let mut judged = Vec::new();
+    if has_local {
+        judged.push(local.as_str());
+    }
+    if has_remote {
+        judged.push(remote.as_str());
+    }
+    let is_branch = !judged.is_empty();
+    if !is_branch {
+        judged.push(name);
+    }
     let upstream = format!("refs/remotes/origin/{default}");
-    let ancestor = checkout
-        .git(&["merge-base", "--is-ancestor", &sha, &upstream])
-        .0
-        == 0;
-    let mut findings = vec![verdict(
-        ancestor,
-        format!("{name}: ancestor of origin/{default}"),
-        format!("{name}: NOT an ancestor of origin/{default}"),
-    )];
-    if exists(checkout, &format!("refs/heads/{name}")) {
+    let mut findings = Vec::new();
+    for revision in judged {
+        let Some(sha) = commit(checkout, revision) else {
+            return vec![Finding::fail(
+                RULE,
+                format!("{name}: not a commit or branch known here"),
+            )];
+        };
+        let ancestor = ["merge-base", "--is-ancestor", &sha, &upstream];
+        if checkout.git(&ancestor).0 != 0 {
+            let which = if is_branch {
+                format!(" ({revision})")
+            } else {
+                String::new()
+            };
+            findings.push(Finding::fail(
+                RULE,
+                format!("{name}: NOT an ancestor of origin/{default}{which}"),
+            ));
+        }
+    }
+    if findings.is_empty() {
+        findings.push(Finding::ok(
+            RULE,
+            format!("{name}: ancestor of origin/{default}"),
+        ));
+    }
+    if has_local {
         findings.push(match worktree_branches(checkout) {
             Some(held) if held.iter().any(|branch| branch == name) => {
                 note(format!("{name}: a worktree is still on this branch"))
@@ -91,7 +179,7 @@ fn reference(checkout: &dyn Checkout, name: &str, default: &str) -> Vec<Finding>
             )),
         });
     }
-    if exists(checkout, &format!("refs/remotes/origin/{name}")) {
+    if has_remote {
         findings.push(note(format!("{name}: remote branch still exists")));
     }
     findings
@@ -139,14 +227,14 @@ fn primary(checkout: &dyn Checkout, default: &str) -> Vec<Finding> {
     vec![branch, tracked, level]
 }
 
-/// The answers for each of `names`, then those about the primary checkout. A note has the state `NotApplicable`.
+/// The answers for each of `names` against `origin`'s branch `default`, then those about the primary checkout. A
+/// note has the state `NotApplicable`.
 #[must_use]
-pub fn judge(checkout: &dyn Checkout, names: &[String]) -> Vec<Finding> {
-    let default = default_branch(checkout);
+pub fn judge(checkout: &dyn Checkout, default: &str, names: &[String]) -> Vec<Finding> {
     let mut findings: Vec<Finding> = names
         .iter()
-        .flat_map(|name| reference(checkout, name, &default))
+        .flat_map(|name| reference(checkout, name, default))
         .collect();
-    findings.extend(primary(checkout, &default));
+    findings.extend(primary(checkout, default));
     findings
 }

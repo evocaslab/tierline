@@ -1,7 +1,7 @@
 //! `branches`: which agent branches are merged and safe to delete. It only reads; the caller fetches and deletes.
 
 use super::Checkout;
-use super::landed::{default_branch, worktree_branches};
+use super::landed::{commit, worktree_branches};
 
 /// Only branches with these prefixes are ever deleted.
 const PREFIXES: [&str; 4] = ["feat/", "fix/", "chore/", "docs/"];
@@ -26,8 +26,10 @@ pub struct Branches {
     pub remote: Vec<Tip>,
     /// One line for each branch that is not merged: last commit day and name.
     pub unmerged: Vec<String>,
-    /// The branches checked out in a worktree.
+    /// The branches a worktree holds: checked out, or being rebased or bisected there.
     pub in_worktrees: Vec<String>,
+    /// Agent branches at the tip of the default branch: kept, they may be newly started.
+    pub at_tip: Vec<String>,
 }
 
 fn output(checkout: &dyn Checkout, args: &[&str]) -> Result<String, String> {
@@ -39,13 +41,15 @@ fn output(checkout: &dyn Checkout, args: &[&str]) -> Result<String, String> {
     }
 }
 
-/// The merged agent branches under `space`, its first `strip` parts left out of their names.
+/// The merged agent branches under `space`, its first `strip` parts left out of their names. Those at the commit
+/// `tip` are named in `at_tip` instead, `shown` before each.
 fn merged(
     checkout: &dyn Checkout,
     upstream: &str,
     space: &str,
     strip: u8,
     keep: &[String],
+    (tip, shown, at_tip): (&str, &str, &mut Vec<String>),
 ) -> Result<Vec<Tip>, String> {
     let merged = format!("--merged={upstream}");
     let format = format!("--format=%(objectname) %(refname:lstrip={strip})");
@@ -55,6 +59,13 @@ fn merged(
         .filter_map(|line| line.split_once(' '))
         .filter(|(_, name)| PREFIXES.iter().any(|prefix| name.starts_with(prefix)))
         .filter(|(_, name)| !keep.iter().any(|kept| kept == name))
+        .filter(|(sha, name)| {
+            let fresh = *sha == tip;
+            if fresh {
+                at_tip.push(format!("{shown}{name}"));
+            }
+            !fresh
+        })
         .map(|(sha, name)| Tip {
             name: name.to_owned(),
             sha: sha.to_owned(),
@@ -62,19 +73,36 @@ fn merged(
         .collect())
 }
 
-/// Judge every branch of the clone against `origin`'s default branch.
+/// Judge every branch of the clone against `origin`'s default branch, named `default`.
 ///
 /// # Errors
 ///
 /// When `git` cannot list the worktrees or the branches: then nothing is known to be safe.
-pub fn plan(checkout: &dyn Checkout) -> Result<Branches, String> {
-    let default = default_branch(checkout);
+pub fn plan(checkout: &dyn Checkout, default: &str) -> Result<Branches, String> {
+    let default = default.to_owned();
     let upstream = format!("refs/remotes/origin/{default}");
     let in_worktrees = worktree_branches(checkout).ok_or("the worktrees cannot be listed")?;
     let mut keep = in_worktrees.clone();
     keep.push(default.clone());
-    let local = merged(checkout, &upstream, "refs/heads", 2, &keep)?;
-    let remote = merged(checkout, &upstream, "refs/remotes/origin", 3, &keep)?;
+    let tip =
+        commit(checkout, &upstream).ok_or_else(|| format!("`{upstream}` is not known here"))?;
+    let mut at_tip = Vec::new();
+    let local = merged(
+        checkout,
+        &upstream,
+        "refs/heads",
+        2,
+        &keep,
+        (&tip, "", &mut at_tip),
+    )?;
+    let remote = merged(
+        checkout,
+        &upstream,
+        "refs/remotes/origin",
+        3,
+        &keep,
+        (&tip, "origin/", &mut at_tip),
+    )?;
     let unmerged = output(
         checkout,
         &[
@@ -92,5 +120,6 @@ pub fn plan(checkout: &dyn Checkout) -> Result<Branches, String> {
         remote,
         unmerged: unmerged.lines().map(str::to_owned).collect(),
         in_worktrees,
+        at_tip,
     })
 }

@@ -71,7 +71,8 @@ example, the fix, weight, basis and the config keys. A record's `check` is `dev-
 The method behind the rules, what each command enforces, and the formats of the files `proof` and `stats` read:
 [the development flow](../methodology/dev-flow.md) and [the gate tiers](../methodology/gate-tiers.md).
 
-Everything works offline. `--required-file` takes the JSON of GitHub's "rules for a branch", fetched by the caller.
+Everything works offline, except that `landed` and `branches` have `git` ask, fetch from and push to `origin`.
+`--required-file` takes the JSON of GitHub's "rules for a branch", fetched by the caller.
 `TIERLINE_ATLAS_BIN` names the atlas binary.
 
 `tierline ci` writes a GitHub Actions workflow with two jobs: `landing` runs the `T2` command of `[tiers]` on a push
