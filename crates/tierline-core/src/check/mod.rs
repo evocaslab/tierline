@@ -1,6 +1,7 @@
 //! `check`: every rule of the development flow over one checkout.
 
 mod agents;
+mod catalogue;
 mod changelog;
 mod ci;
 mod diagram;
@@ -10,13 +11,16 @@ pub mod proof;
 mod release;
 mod repo;
 mod script;
+mod skip;
 mod tiers;
 mod vendored;
 mod wiring;
 
+pub use catalogue::{Basis, CATALOGUE, Example, Rule, find};
 pub use latest::version;
 use repo::Repo;
 use serde::Serialize;
+pub use skip::{Skip, Suppression, about_skips, parts_not_run};
 
 use crate::flow;
 
@@ -85,16 +89,6 @@ pub struct Finding {
     pub suppression: Option<Suppression>,
 }
 
-/// A skip of a rule, in the shape of the `suppression` of a `check-result/1` record.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct Suppression {
-    /// `--skip` or `dev-flow.toml [check] skip`.
-    pub who: &'static str,
-    /// `file:dev-flow.toml` for a skip in the file.
-    #[serde(rename = "where", skip_serializing_if = "Option::is_none")]
-    pub place: Option<&'static str>,
-}
-
 impl Finding {
     fn new(rule: &'static str, state: State, message: impl Into<String>) -> Self {
         Self {
@@ -144,14 +138,14 @@ pub struct Options {
     pub base: String,
     /// The required checks of the default branch; `None`: not read.
     pub required: Option<Vec<String>>,
-    /// Rules to leave out, by name (one of [`RULES`]).
-    pub skip: Vec<String>,
+    /// Skips of this run, besides those of `dev-flow.toml`; each names one of [`RULES`].
+    pub skip: Vec<Skip>,
     /// The latest released version of this tool, for `pins-fresh`; `""`: the rule does not apply.
     pub latest: String,
 }
 
-/// The names of the rules `check` runs, in the order it prints them.
-pub const RULES: [&str; 9] = [
+/// The short names of the rules of `check`, in the order it prints them; [`CATALOGUE`] describes each.
+pub const RULES: [&str; 11] = [
     "agents",
     "tiers",
     "release",
@@ -161,31 +155,20 @@ pub const RULES: [&str; 9] = [
     "no-vendored",
     "wiring",
     "pins-fresh",
+    "skip-no-reason",
+    "skip-unused",
 ];
 
-/// Every rule's findings for a checkout; those of the rules in `options.skip` or `[check] skip` in `dev-flow.toml`
-/// carry a [`Suppression`].
+/// Every rule's findings for a checkout. Those of a rule that `options.skip` or `[check] skip` in `dev-flow.toml`
+/// skips with a reason carry a [`Suppression`].
 pub fn check(checkout: &dyn Checkout, options: &Options) -> Vec<Finding> {
     let repo = Repo::load(checkout, options);
-    let flow_skip: &[String] = match &repo.flow {
+    let in_file: &[Skip] = match &repo.flow {
         Some(Ok(file)) => &file.check.skip,
         _ => &[],
     };
     let mut findings = run_all(&repo, options);
-    for finding in &mut findings {
-        let listed = |names: &[String]| names.iter().any(|name| name == finding.rule);
-        finding.suppression = if listed(&options.skip) {
-            Some(Suppression {
-                who: "--skip",
-                place: None,
-            })
-        } else {
-            listed(flow_skip).then_some(Suppression {
-                who: "dev-flow.toml [check] skip",
-                place: Some("file:dev-flow.toml"),
-            })
-        };
-    }
+    skip::judge(&mut findings, options, in_file);
     findings
 }
 

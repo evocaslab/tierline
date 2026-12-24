@@ -3,7 +3,11 @@ kind = "@KIND@"
 tool = "@VERSION@"
 
 [check]
-skip = ["agents", "diagram"]
+# A skip needs a reason; one without a reason does not apply.
+skip = [
+  { rule = "agents", reason = "the standard profile writes no house flow page" },
+  { rule = "diagram", reason = "the standard profile writes no flow model" },
+]
 
 [tiers]
 T0 = "git commit"

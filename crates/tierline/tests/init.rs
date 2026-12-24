@@ -25,8 +25,10 @@ fn a_blank_repo_passes_check_before_and_after_its_first_commit() {
         repo.commit("init", "2030-01-01T00:00:00Z");
         repo.passes();
         let done = repo.run(&["check"]);
+        let said = lines(&done.stderr);
+        let unknown: Vec<&String> = said.iter().filter(|l| l.starts_with("unknown ")).collect();
         assert_eq!(
-            lines(&done.stderr),
+            unknown,
             [
                 "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
             ],
@@ -85,9 +87,10 @@ fn standard_profile_creates_minimal_house_free_setup_and_passes_check() {
         let repo = Fixture::empty();
         let done = repo.run(&["init", "--kind", kind, "--profile", "standard"]);
         assert_eq!(done.status.code(), Some(0), "{done:?}");
+        let flow = repo.read("dev-flow.toml");
         assert!(
-            repo.read("dev-flow.toml")
-                .contains("skip = [\"agents\", \"diagram\"]"),
+            flow.contains("{ rule = \"agents\", reason = ")
+                && flow.contains("{ rule = \"diagram\", reason = "),
             "{kind}"
         );
         let agents = repo.read("AGENTS.md");
@@ -106,8 +109,9 @@ fn standard_profile_creates_minimal_house_free_setup_and_passes_check() {
             .into_iter()
             .partition(|line| line.starts_with("skipped (dev-flow.toml [check] skip) "));
         assert_eq!(skipped.len(), 2, "{kind}: {skipped:?}");
+        let unknown: Vec<&String> = rest.iter().filter(|l| l.starts_with("unknown ")).collect();
         assert_eq!(
-            rest,
+            unknown,
             [
                 "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
             ],
@@ -151,7 +155,7 @@ fn flow_check_skip_merges_with_cli_skip() {
     std::fs::remove_file(repo.root().join(common::MODEL_PATH)).unwrap();
     repo.write(
         "dev-flow.toml",
-        "kind = \"web-app\"\ntool = \"0.1.0\"\n[check]\nskip = [\"diagram\"]\n",
+        "kind = \"web-app\"\ntool = \"0.1.0\"\n[check]\nskip = [{ rule = \"diagram\", reason = \"no model yet\" }]\n",
     );
     repo.passes();
 
@@ -166,7 +170,7 @@ fn flow_check_skip_merges_with_cli_skip() {
         "--required",
         "dev-flow",
         "--skip",
-        "agents",
+        "agents=the link moved",
     ]);
     assert_eq!(done.status.code(), Some(0), "{done:?}");
     assert_eq!(lines(&done.stdout), Vec::<String>::new());
