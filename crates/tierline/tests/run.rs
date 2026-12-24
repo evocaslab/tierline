@@ -213,7 +213,7 @@ fn a_run_over_twice_the_limit_is_stopped_and_recorded_as_a_failure() {
 fn a_base_defers_what_the_changes_do_not_need_and_a_dry_run_runs_nothing() {
     let repo = Repo::new(&["a", "b"], "");
     repo.repo.git(&["checkout", "-qb", "work"]);
-    repo.repo.write("b/x", "x\n");
+    repo.repo.write("b/x", "changed\n");
     repo.repo.commit("work", "2030-01-02T00:00:00Z");
 
     let plan = repo.run(&["--base", "main", "--dry-run"]);
