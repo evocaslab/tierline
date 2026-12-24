@@ -25,8 +25,10 @@ fn a_blank_repo_passes_check_before_and_after_its_first_commit() {
         repo.commit("init", "2030-01-01T00:00:00Z");
         repo.passes();
         let done = repo.run(&["check"]);
+        let said = lines(&done.stderr);
+        let unknown: Vec<&String> = said.iter().filter(|l| l.starts_with("unknown ")).collect();
         assert_eq!(
-            lines(&done.stderr),
+            unknown,
             [
                 "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
             ],

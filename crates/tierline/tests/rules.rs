@@ -20,7 +20,7 @@ fn findings(example: &Example, rule: &str) -> Vec<Value> {
         repo.write(path, text);
     }
     repo.commit("example", "2030-01-01T00:00:00Z");
-    let done = repo.run(&[&["check", "--json"], example.args].concat());
+    let done = repo.run(&[&["check", "--json"][..], example.args].concat());
     lines(&done.stdout)
         .iter()
         .map(|line| serde_json::from_str::<Value>(line).unwrap())

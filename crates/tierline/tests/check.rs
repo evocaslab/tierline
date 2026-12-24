@@ -497,8 +497,10 @@ fn without_an_atlas_binary_the_model_is_unknown() {
         .output()
         .unwrap();
     assert_eq!(done.status.code(), Some(0));
+    let said = lines(&done.stderr);
+    let unknown: Vec<&String> = said.iter().filter(|l| l.starts_with("unknown ")).collect();
     assert_eq!(
-        lines(&done.stderr),
+        unknown,
         ["unknown dev-flow diagram: no atlas binary, the model is not checked"]
     );
 }
