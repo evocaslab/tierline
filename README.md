@@ -23,7 +23,7 @@ A command-line check of a repository's development flow: tiers from the commit t
 budgets and the gate wiring.
 
 Status: alpha. Before 1.0 a minor release can break the command line or the config format
-([versioning](docs/RELEASING.md#which-number-to-bump)). Why it works this way: [decision records](docs/decisions/).
+([versioning](docs/RELEASING.md#which-number-to-bump)). Why it works this way: [decision records](docs/decisions/README.md).
 [Contributing](CONTRIBUTING.md) ·
 [Security policy](https://github.com/evocaslab/tierline/security/policy).
 
@@ -83,7 +83,7 @@ tierline rules [DIR]                   # every rule of check, on or off
 tierline explain tiers                 # one rule: what, why, bad and good example, fix, basis
 tierline check --base origin/main --required-file rules.json   # also judge the changelog and the required checks
 tierline check --format ommascore      # one check-result/1 record per rule, for `ommascore verdict`
-tierline check --latest 0.6.0          # also fail a tierline pin that is behind this release, which you look up
+tierline check --latest 0.7.0          # also fail a tierline pin that is behind this release, which you look up
 tierline select --base origin/main     # the hooks the changes need, and the commands that run them (JSON)
 tierline shard --times times.jsonl --budget 420 --cores 16   # split the hooks into shards by their measured time
 tierline run --tier landing                            # run the gate hook by hook, record the result

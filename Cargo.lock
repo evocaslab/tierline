@@ -173,7 +173,7 @@ dependencies = [
 
 [[package]]
 name = "evocaslab-gitlanded"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "clap",
  "rustix",
@@ -182,7 +182,7 @@ dependencies = [
 
 [[package]]
 name = "evocaslab-splitcheck"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "clap",
  "petgraph",
@@ -200,7 +200,7 @@ dependencies = [
 
 [[package]]
 name = "evocaslab-tierline"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "clap",
  "evocaslab-tierline-core",
@@ -214,7 +214,7 @@ dependencies = [
 
 [[package]]
 name = "evocaslab-tierline-core"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "regex",
  "serde",
