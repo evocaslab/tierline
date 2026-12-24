@@ -54,12 +54,14 @@ pub struct Holds {
     pub away: Vec<String>,
 }
 
-/// What the worktrees hold. Rebases and bisects are read from the git folders, so a worktree whose own folder is away
-/// still holds its branch.
+/// What the worktrees hold, the main one or the bare repository included. `HEAD`, rebases and bisects are read from
+/// every git folder: a worktree whose own folder is away still holds its branch, and so does one whose record
+/// `git worktree list` leaves out.
 ///
 /// # Errors
 ///
-/// When `git` cannot list the worktrees, or a record of one is there and cannot be read.
+/// When `git` cannot list the worktrees, the git folder is not there, a `HEAD` is missing, or a record is there and
+/// cannot be read.
 pub fn worktree_holds(checkout: &dyn Checkout) -> Result<Holds, String> {
     let ask = |args: &[&str]| {
         let (code, out) = checkout.git(args);
@@ -83,21 +85,39 @@ pub fn worktree_holds(checkout: &dyn Checkout) -> Result<Holds, String> {
         .collect();
     let answer = ask(&["rev-parse", "--path-format=absolute", "--git-common-dir"])?;
     let common = answer.trim_end_matches(['\r', '\n']);
+    if !checkout.is_dir(common) {
+        return Err(format!(
+            "the git folder `{common}` is not a folder that can be read back (a path that is not UTF-8 is not), so what \
+             the worktrees hold is unknown"
+        ));
+    }
     let linked = format!("{common}/worktrees");
-    let advice = "repair it, or remove that worktree with `git worktree remove`";
     let names = checkout
         .folders_in(&linked)
-        .map_err(|error| format!("{linked} cannot be read ({error}): {advice}"))?;
-    let folders = names.iter().map(|name| format!("{linked}/{name}"));
-    for folder in std::iter::once(common.to_owned()).chain(folders) {
-        for record in HOLDS {
+        .map_err(|error| format!("{linked} cannot be read ({error}): repair that folder"))?;
+    let main = (common.to_owned(), "repair that file".to_owned());
+    let records = names.iter().map(|name| {
+        let folder = format!("{linked}/{name}");
+        let advice =
+            format!("repair it, or delete the folder `{folder}` if that worktree is gone for good");
+        (folder, advice)
+    });
+    for (folder, advice) in std::iter::once(main).chain(records) {
+        let read = |record: &str| {
             let path = format!("{folder}/{record}");
-            let Some(read) = checkout.read_strict(&path) else {
-                continue;
-            };
-            let text =
-                read.map_err(|error| format!("{path} cannot be read ({error}): {advice}"))?;
-            branches.extend(held_in(&text));
+            checkout
+                .read_strict(&path)
+                .transpose()
+                .map_err(|error| format!("{path} cannot be read ({error}): {advice}"))
+        };
+        let head = read("HEAD")?.as_deref().and_then(head_branch);
+        branches.extend(
+            head.ok_or_else(|| format!("{folder}/HEAD is missing or names nothing: {advice}"))?,
+        );
+        for record in HOLDS {
+            if let Some(text) = read(record)? {
+                branches.extend(held_in(&text));
+            }
         }
     }
     branches.sort_unstable();
@@ -105,12 +125,30 @@ pub fn worktree_holds(checkout: &dyn Checkout) -> Result<Holds, String> {
     Ok(Holds { branches, away })
 }
 
+/// Whether a line is a commit id.
+fn is_id(line: &str) -> bool {
+    line.len() >= 40 && line.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// The branch a `HEAD` file names, none when it holds a commit id; `None` when it says neither.
+fn head_branch(text: &str) -> Option<Vec<String>> {
+    let line = text.trim_end();
+    if let Some(target) = line.strip_prefix("ref:") {
+        // A `reftable` repository keeps the placeholder `.invalid` here and the real `HEAD` in its tables.
+        let branch = target
+            .trim_start()
+            .strip_prefix("refs/heads/")
+            .filter(|name| *name != ".invalid");
+        return Some(branch.map(str::to_owned).into_iter().collect());
+    }
+    is_id(line).then(Vec::new)
+}
+
 /// The branches a record of a rebase or bisect names. `update-refs` also holds commit ids, and a rebase of a detached
 /// `HEAD` says so in words.
 fn held_in(text: &str) -> impl Iterator<Item = String> + '_ {
-    let id = |line: &str| line.len() >= 40 && line.bytes().all(|b| b.is_ascii_hexdigit());
     text.lines()
-        .filter(move |line| !line.is_empty() && *line != "detached HEAD" && !id(line))
+        .filter(|line| !line.is_empty() && *line != "detached HEAD" && !is_id(line))
         .map(|line| line.strip_prefix("refs/heads/").unwrap_or(line).to_owned())
 }
 

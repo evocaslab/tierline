@@ -67,6 +67,8 @@ const SIGN_IN: [&str; 4] = [
     "GIT_SSH_VARIANT",
     "GIT_ASKPASS",
 ];
+/// A fetch starts `git`'s maintenance, which prunes worktree records and with them a `HEAD` nothing else names.
+const NO_MAINTENANCE: [&str; 4] = ["-c", "maintenance.auto=false", "-c", "gc.auto=0"];
 /// The lines of an error output that a failure message repeats.
 const SAID: usize = 8;
 
@@ -122,9 +124,10 @@ fn run_on(program: &Path, args: &[OsString], cwd: &Path, index: Option<&Path>) -
 
 impl Disk {
     /// A `git` call that changes something or asks a remote: it says why it failed, signs in as the caller does, and
-    /// never waits at a prompt of `git`.
+    /// never waits at a prompt of `git`. `git` runs no maintenance after it.
     pub(crate) fn git_action(&self, args: &[&str]) -> Result<String, Refused> {
-        let mut command = command(Path::new("git"), &git_args(args), &self.root);
+        let args = [&NO_MAINTENANCE[..], args].concat();
+        let mut command = command(Path::new("git"), &git_args(&args), &self.root);
         for name in SIGN_IN {
             if let Some(value) = std::env::var_os(name) {
                 command.env(name, value);
@@ -234,7 +237,8 @@ impl Checkout for Disk {
         let mut names = Vec::new();
         for entry in entries {
             let entry = entry.map_err(|error| error.to_string())?;
-            if entry.path().is_dir() {
+            let kind = std::fs::metadata(entry.path()).map_err(|error| error.to_string())?;
+            if kind.is_dir() {
                 names.push(entry.file_name().to_string_lossy().into_owned());
             }
         }
@@ -315,14 +319,16 @@ impl Checkout for Disk {
 }
 
 pub(crate) fn read_strict(path: &Path) -> Option<Result<String, String>> {
-    if !path.is_symlink() && !path.exists() {
-        return None;
+    // Only "not found" is absent: a permission error, say, says nothing about the file.
+    match std::fs::symlink_metadata(path) {
+        Err(error) if error.kind() == ErrorKind::NotFound => None,
+        Err(error) => Some(Err(error.to_string())),
+        Ok(_) => Some(
+            std::fs::read_to_string(path)
+                .map(|read| newlines(&read))
+                .map_err(|error| error.to_string()),
+        ),
     }
-    Some(
-        std::fs::read_to_string(path)
-            .map(|read| newlines(&read))
-            .map_err(|error| error.to_string()),
-    )
 }
 
 /// The repo's `dev-flow.toml`, `None` without one.
