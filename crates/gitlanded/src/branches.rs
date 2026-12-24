@@ -1,14 +1,14 @@
 //! `branches`: which agent branches are merged and safe to delete. It only reads; the caller fetches and deletes.
 
-use super::Checkout;
-use super::landed::{Holds, commit, worktree_holds};
+use crate::landed::{Holds, commit, worktree_holds};
+use crate::repo::Repo;
 
 /// Only branches with these prefixes are ever deleted.
 const PREFIXES: [&str; 4] = ["feat/", "fix/", "chore/", "docs/"];
 
 /// A branch and the commit it was judged at: a deletion must not take a later one.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Tip {
+pub(crate) struct Tip {
     /// The name without `refs/heads/` or `origin/`.
     pub name: String,
     /// The full commit id.
@@ -17,7 +17,7 @@ pub struct Tip {
 
 /// What may be deleted and what is kept.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Branches {
+pub(crate) struct Branches {
     /// The default branch of `origin`.
     pub default: String,
     /// Merged local agent branches that no worktree holds.
@@ -34,7 +34,7 @@ pub struct Branches {
     pub at_tip: Vec<String>,
 }
 
-fn output(checkout: &dyn Checkout, args: &[&str]) -> Result<String, String> {
+fn output(checkout: &Repo, args: &[&str]) -> Result<String, String> {
     let (code, out) = checkout.git(args);
     if code == 0 {
         Ok(out)
@@ -46,7 +46,7 @@ fn output(checkout: &dyn Checkout, args: &[&str]) -> Result<String, String> {
 /// The merged agent branches under `space`, its first `strip` parts left out of their names. Those at the commit
 /// `tip` are named in `at_tip` instead, `shown` before each.
 fn merged(
-    checkout: &dyn Checkout,
+    checkout: &Repo,
     upstream: &str,
     space: &str,
     strip: u8,
@@ -80,7 +80,7 @@ fn merged(
 /// # Errors
 ///
 /// When the worktrees or the branches cannot be read: then nothing is known to be safe.
-pub fn plan(checkout: &dyn Checkout, default: &str) -> Result<Branches, String> {
+pub(crate) fn plan(checkout: &Repo, default: &str) -> Result<Branches, String> {
     let default = default.to_owned();
     let upstream = format!("refs/remotes/origin/{default}");
     let Holds {

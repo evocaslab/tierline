@@ -1,6 +1,5 @@
 //! `tierline`: the one binary. Parse the arguments and run one subcommand.
 
-mod branches;
 mod checkout;
 mod ci;
 mod commands;
@@ -107,10 +106,6 @@ enum Command {
     Flaky(report::FlakyArgs),
     /// Report what the records of shadow mode prove about each zoned hook; exit 1 unless all may be enforced.
     Shadow(report::ShadowArgs),
-    /// Did the work land? Fetch origin, then check each commit or branch and the primary checkout; exit 1 on a failure.
-    Landed(branches::LandedArgs),
-    /// List merged agent branches (feat/ fix/ chore/ docs/); delete them only with --delete.
-    Branches(branches::BranchesArgs),
     /// Print one page for a coding agent: commands, flags, exit codes and the JSON shapes.
     AgentHelp,
     /// Used by `time`: start a session, then become the command.
@@ -149,8 +144,6 @@ fn main() -> ExitCode {
         Command::Stats(args) => report::stats(&args),
         Command::Flaky(args) => report::flaky(&args),
         Command::Shadow(args) => report::shadow(&args),
-        Command::Landed(args) => branches::landed(&args),
-        Command::Branches(args) => branches::branches(&args),
         Command::AgentHelp => Ok(commands::agent_help()),
         Command::Budget { tier, dir, json } => commands::budget(&tier, &dir, json),
         Command::Placement { dir, json } => commands::placement(&dir, json),

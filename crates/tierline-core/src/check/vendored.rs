@@ -5,12 +5,10 @@ use super::repo::Repo;
 
 const RULE: &str = "no-vendored";
 /// Each path of a replaced script, and what to run instead.
-const PATHS: [(&str, &str); 6] = [
+const PATHS: [(&str, &str); 4] = [
     ("scripts/needs.py", "run this tool"),
     ("scripts/dev_flow_check.py", "run this tool"),
     ("scripts/no_backlog_files.py", "run this tool"),
-    ("scripts/quality/landed-check.sh", "run `tierline landed`"),
-    ("scripts/git/cleanup-branches.sh", "run `tierline branches`"),
     (
         "scripts/setup/setup-just.sh",
         "run `uv tool install rust-just`",

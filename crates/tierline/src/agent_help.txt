@@ -81,8 +81,6 @@ Commands
       steps, counted against the limit), --warn-only (never stop), --keep-if-exists FILE (never stop once it exists),
       --long TEXT=S (at least S once a process of the run has TEXT in its command line; --result adds long_seen).
   tierline backlog-files [--staged] [FILE]...    Fail on backlog item files (docs/backlog/B-*.md).
-  tierline landed COMMIT_OR_BRANCH... [--dir DIR] [--no-fetch]    Fetch; on origin's default, primary checkout level?
-  tierline branches [DIR] [--delete] [--no-fetch]    Merged feat/ fix/ chore/ docs/ branches; a dry run by default.
   tierline proof [DIR] [--nightly-runs FILE] [--runs FILE | --records[=REF]] [--name NAME] [--json]
       Whether the flow is really followed: t0, t2, t4, release, model, time; one line each. Exit 1 unless all are ok.
       --nightly-runs: saved `gh run list --branch main --status completed --json conclusion,createdAt,event,workflowName`.
@@ -146,4 +144,4 @@ check-result/1 (check --format ommascore): one object per rule and line:
 Environment: TIERLINE_ATLAS_BIN names the atlas binary; empty means none.
 
 check, select, shard, shadow, budget, backlog-files, proof, stats and record check write nothing; record add and record merge
-write only the notes ref; run writes it too, and runs the hooks. Only landed and branches reach origin.
+write only the notes ref; run writes it too, and runs the hooks. Everything works offline.

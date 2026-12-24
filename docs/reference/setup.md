@@ -59,7 +59,7 @@ run and unknown answers. With every rule that applies skipped, `check` exits 1.
 | `changelog` | `AGENTS.md` has no changelog rule, or with `--base` a user-visible change has no entry |
 | `diagram` | the Atlas model of the flow is missing, is not current (by commit dates, commits that only move pins or leave the workflow structure alone aside, or by the hook of `[diagram] current-by`) or fails `atlas check` (unknown without the binary) |
 | `ci` | the workflows folder of a shipping repo is empty, or a required check is no job of a landing-tier workflow |
-| `no-vendored` | a copy of a script that this tool or another released tool replaces (the check scripts, `landed-check.sh`, `cleanup-branches.sh`, `setup-just.sh`), or a script or config whose header says it is a copy |
+| `no-vendored` | a copy of a script that this tool or another released tool replaces (the check scripts, `setup-just.sh`), or a script or config whose header says it is a copy |
 | `wiring` | no hook that can fail (no `--warn`) runs `tierline check` at the `tool` version of `dev-flow.toml`, or no CI job (no `SKIP`) runs that hook and no CI job or landing recipe calls `tierline run --tier landing` |
 | `pins-fresh` | with `--latest X.Y.Z` only: a pin of this tool (`tool`, the hook config, the workflows) is behind it; the finding says `behind: major`, `minor` or `patch` |
 | `skip-no-reason` | a `--skip` or `[check] skip` entry gives no reason; it does not apply |
@@ -71,10 +71,7 @@ example, the fix, weight, basis and the config keys. A record's `check` is `dev-
 The method behind the rules, what each command enforces, and the formats of the files `proof` and `stats` read:
 [the development flow](../methodology/dev-flow.md) and [the gate tiers](../methodology/gate-tiers.md).
 
-Everything works offline, except that `landed` and `branches` have `git` ask, fetch from and push to `origin`.
-Those calls keep the caller's `GIT_SSH_COMMAND`, `GIT_SSH`, `GIT_SSH_VARIANT` and `GIT_ASKPASS`. Other `GIT_*`
-variables, `GIT_CONFIG_*` included, are not passed to `git` (the author and committer ones aside).
-`--required-file` takes the JSON of GitHub's "rules for a branch", fetched by the caller.
+Everything works offline. `--required-file` takes the JSON of GitHub's "rules for a branch", fetched by the caller.
 `TIERLINE_ATLAS_BIN` names the atlas binary.
 
 `tierline ci` writes a GitHub Actions workflow with two jobs: `landing` runs the `T2` command of `[tiers]` on a push

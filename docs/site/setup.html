@@ -135,7 +135,7 @@ run and unknown answers. With every rule that applies skipped, <code>check</code
 </tr>
 <tr>
 <td><code>no-vendored</code></td>
-<td>a copy of a script that this tool or another released tool replaces (the check scripts, <code>landed-check.sh</code>, <code>cleanup-branches.sh</code>, <code>setup-just.sh</code>), or a script or config whose header says it is a copy</td>
+<td>a copy of a script that this tool or another released tool replaces (the check scripts, <code>setup-just.sh</code>), or a script or config whose header says it is a copy</td>
 </tr>
 <tr>
 <td><code>wiring</code></td>
@@ -159,10 +159,7 @@ run and unknown answers. With every rule that applies skipped, <code>check</code
 example, the fix, weight, basis and the config keys. A record's <code>check</code> is <code>dev-flow-&lt;rule&gt;</code>.</p>
 <p>The method behind the rules, what each command enforces, and the formats of the files <code>proof</code> and <code>stats</code> read:
 <a href="method.html">the development flow</a> and <a href="tiers.html">the gate tiers</a>.</p>
-<p>Everything works offline, except that <code>landed</code> and <code>branches</code> have <code>git</code> ask, fetch from and push to <code>origin</code>.
-Those calls keep the caller's <code>GIT_SSH_COMMAND</code>, <code>GIT_SSH</code>, <code>GIT_SSH_VARIANT</code> and <code>GIT_ASKPASS</code>. Other <code>GIT_*</code>
-variables, <code>GIT_CONFIG_*</code> included, are not passed to <code>git</code> (the author and committer ones aside).
-<code>--required-file</code> takes the JSON of GitHub's &quot;rules for a branch&quot;, fetched by the caller.
+<p>Everything works offline. <code>--required-file</code> takes the JSON of GitHub's &quot;rules for a branch&quot;, fetched by the caller.
 <code>TIERLINE_ATLAS_BIN</code> names the atlas binary.</p>
 <p><code>tierline ci</code> writes a GitHub Actions workflow with two jobs: <code>landing</code> runs the <code>T2</code> command of <code>[tiers]</code> on a push
 to <code>main</code>, a pull request and by hand; <code>nightly</code> runs the command of the scheduled <code>[periodic.&lt;name&gt;]</code> tier (daily,

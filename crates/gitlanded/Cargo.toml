@@ -1,0 +1,30 @@
+[package]
+name = "evocaslab-gitlanded"
+description = "gitlanded: did a branch land on origin, and which merged agent branches can go"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords = ["git", "branches", "worktree", "cleanup", "cli"]
+categories.workspace = true
+readme = "README.md"
+# Not released, and the name is a working name. It shares the workspace only to be built and gated with it, and depends
+# on no tierline crate.
+publish = false
+
+[[bin]]
+name = "gitlanded"
+path = "src/main.rs"
+
+[dependencies]
+clap.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+rustix.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

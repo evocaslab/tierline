@@ -4,4 +4,4 @@
 [group('git')]
 [positional-arguments]
 git-cleanup *args:
-    cargo run --locked -q -p evocaslab-tierline -- branches "$@"
+    cargo run --locked -q -p evocaslab-gitlanded -- branches "$@"

@@ -1,4 +1,4 @@
-//! `landed` and `branches` on real repositories with a bare `origin`.
+//! `gitlanded landed` and `gitlanded branches` on real repositories with a bare `origin`.
 
 #![cfg(unix)]
 #![expect(

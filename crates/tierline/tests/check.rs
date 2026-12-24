@@ -539,8 +539,6 @@ fn vendored_copies_are_refused() {
         ("scripts/needs.py", "run this tool"),
         ("scripts/dev_flow_check.py", "run this tool"),
         ("scripts/no_backlog_files.py", "run this tool"),
-        ("scripts/quality/landed-check.sh", "run `tierline landed`"),
-        ("scripts/git/cleanup-branches.sh", "run `tierline branches`"),
         (
             "scripts/setup/setup-just.sh",
             "run `uv tool install rust-just`",

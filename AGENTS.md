@@ -50,8 +50,8 @@ This file holds what binds work in this repo.
   same commit that introduces it. Never copy a pinned version into it.
 - **Privacy**: this repo is meant to become public. Generic code and fixtures only: no names, paths, machine names
   or data of any other private project, in files or commit messages.
-- **Offline**: no network access in the tool; no HTTP client is a dependency. The one exception: `landed` and
-  `branches` have `git` fetch from and push to `origin`.
+- **Offline**: no network access in the tool; no HTTP client is a dependency
+  ([D-261224](docs/decisions/D-261224-tierline-holds-offline-checks-only.md)).
 - Changelog: a user-visible change adds a line under `## [Unreleased]` in `CHANGELOG.md` or a `changelog:` line in
   its commit message (`changelog: none` for an internal change).
 - Change repo files with the Edit and Write tools, never `cat >`, `sed -i` or a heredoc through Bash: the command guard
