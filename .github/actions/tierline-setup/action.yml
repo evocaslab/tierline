@@ -19,3 +19,8 @@ runs:
       with:
         tool: just,cargo-deny,cargo-nextest
     - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+    # The hook environments of prek (gitleaks is built from Go, reuse and markdownlint are installed), 30 s cold.
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/prek
+        key: prek-${{ runner.os }}-${{ hashFiles('.pre-commit-config.yaml', 'rust-toolchain.toml') }}

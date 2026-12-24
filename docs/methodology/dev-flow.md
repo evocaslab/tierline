@@ -68,7 +68,8 @@ current-by = "model-current" # a hook that fails when the model is out of date
 moves pins does not count: an action's SHA or version tag with its version comment (`uses:`), a hook `rev`, and the
 versions in `additional_dependencies`. Nor does a workflow edit that leaves its structure alone (names, comments,
 `with:` options, cache steps, `retention-days`); triggers, jobs, `needs:`, `if:`, `continue-on-error:`, actions and
-`run:` commands are the structure. A change of the model that is staged counts as newer than every commit, so the
+`run:` commands are the structure. A staged change of that kind without a staged model fails before the commit,
+not only after it. A change of the model that is staged counts as newer than every commit, so the
 commit that changes the flow can carry it. A repo whose hooks
 change often and whose model is generated or compared by its own hook names that hook in `current-by`: the hook must
 exist in a commit or landing stage, and the dates are then not compared.

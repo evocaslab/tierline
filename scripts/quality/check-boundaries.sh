@@ -10,4 +10,11 @@ if grep -Eq '^[[:space:]]*(evocaslab-)?tierline([[:space:]]*=|\.workspace)' "${m
   echo "boundary violated: tierline-core depends on the tierline CLI crate" >&2
   exit 1
 fi
-echo "ok: tierline-core does not depend on the CLI crate"
+
+# `splitcheck` shares the workspace and nothing else, so that it can move to a repository of its own.
+if grep -q 'tierline[_-]' <(sed -n '/dependencies\]/,$p' "${root}/crates/splitcheck/Cargo.toml") ||
+  grep -q 'splitcheck' "${manifest}" "${root}/crates/tierline/Cargo.toml"; then
+  echo "boundary violated: splitcheck and the tierline crates must not depend on each other" >&2
+  exit 1
+fi
+echo "ok: tierline-core does not depend on the CLI crate, splitcheck stands alone"

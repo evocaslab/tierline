@@ -21,10 +21,9 @@ Full list of the recipes AGENTS.md points to.
 - `just git-cleanup`: delete agent branches already merged into `origin/main`.
 - `just setup-all`: set up a machine (just + completion, uv environment + git hooks, repo shortcut), then
   `just setup-check` (read-only report). `just setup-upgrade`: uv, uv tools, hook revisions.
-- `just docs-backlog` (`--status <s>`): open backlog items by status.
-- `just docs-questions` (`--answered`): open maintainer questions (GitHub issues); `just docs-questions-ask`
-  asks one; `scripts/docs/questions.sh wait [minutes]` blocks until one gets an answer (only when nothing else is
-  pickable).
+- `just docs-questions` (`--answered`): open maintainer questions (GitHub issues); `just docs-questions-ask
+  --title "<question>" --body-file <file>` asks one.
+- `just docs-actions`, `just docs-actions-add`: the same for steps only the maintainer can do.
 - `just docs-chores`: recurring chores with the last run (`Chore: <id>` commit trailer) and whether they are due.
 - markdownlint (a prek hook) needs Node.js on PATH.
 

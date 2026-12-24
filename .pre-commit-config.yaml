@@ -76,7 +76,7 @@ repos:
 
 -   repo: https://github.com/fsfe/reuse-tool
     # Every file has a licence and a copyright holder (REUSE.toml).
-    rev: v6.2.0
+    rev: v6.3.0
     hooks:
     -   id: reuse
 
@@ -107,13 +107,6 @@ repos:
 -   repo: local
     # Hooks with local scripts.
     hooks:
-    -   id: backlog
-        # Backlog files: frontmatter, known status, id = file name, a title.
-        name: backlog
-        entry: uv run --script scripts/docs/backlog.py --check
-        language: system
-        files: ^docs/backlog/
-        pass_filenames: false
     -   id: gate-integrity-tests
         # Tests of check_gate_integrity.py (just q-integrity).
         name: gate integrity tests
@@ -180,7 +173,7 @@ repos:
     # The repo's documents, the README masthead and README.registry.md (the copy PyPI and crates.io show, absolute
     # links only). A commit SHA: no released dossier version has the `registry` check yet. After a README or version
     # change: `uvx --from git+https://github.com/evocaslab/dossier@<this rev> dossier registry --write`.
-    rev: ba288baf4aa5d1dd162c3d0f94720c6ad4f7a3c2
+    rev: f4a79e960a4591a48c27a38f97eab53e45293086
     hooks:
     -   id: dossier
 - repo: local

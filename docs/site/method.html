@@ -39,6 +39,7 @@
         <ul>
         <li><a href="index.html"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-play"/></svg>Try it</a></li>
         <li><a href="start.html"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-download"/></svg>Get started</a></li>
+        <li><a href="setup.html"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-check"/></svg>Setup and rules</a></li>
         <li><a href="gate.html"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-terminal"/></svg>Running the gate</a></li>
         <li><a href="records.html"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-check"/></svg>Records</a></li>
         <li><a href="limits.html"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-clock"/></svg>Time limits</a></li>
@@ -185,7 +186,8 @@ record runs itself; the caller's wrapper does.</p>
 moves pins does not count: an action's SHA or version tag with its version comment (<code>uses:</code>), a hook <code>rev</code>, and the
 versions in <code>additional_dependencies</code>. Nor does a workflow edit that leaves its structure alone (names, comments,
 <code>with:</code> options, cache steps, <code>retention-days</code>); triggers, jobs, <code>needs:</code>, <code>if:</code>, <code>continue-on-error:</code>, actions and
-<code>run:</code> commands are the structure. A change of the model that is staged counts as newer than every commit, so the
+<code>run:</code> commands are the structure. A staged change of that kind without a staged model fails before the commit,
+not only after it. A change of the model that is staged counts as newer than every commit, so the
 commit that changes the flow can carry it. A repo whose hooks
 change often and whose model is generated or compared by its own hook names that hook in <code>current-by</code>: the hook must
 exist in a commit or landing stage, and the dates are then not compared.</p>

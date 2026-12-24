@@ -8,7 +8,7 @@ mod common;
 use common::{Fixture, lines};
 use serde_json::{Value, json};
 
-const RULES: [&str; 8] = [
+const RULES: [&str; 9] = [
     "agents",
     "tiers",
     "release",
@@ -17,6 +17,7 @@ const RULES: [&str; 8] = [
     "ci",
     "no-vendored",
     "wiring",
+    "pins-fresh",
 ];
 
 fn records(repo: &Fixture, extra: &[&str]) -> (Vec<Value>, i32) {
@@ -41,7 +42,8 @@ fn outcome<'a>(found: &'a [Value], rule: &str) -> &'a Value {
 #[test]
 fn a_good_repo_gives_one_passing_record_per_rule() {
     let repo = Fixture::good();
-    let (found, code) = records(&repo, &["--base", "HEAD", "--subject", "me/app"]);
+    let extra = ["--base", "HEAD", "--subject", "me/app", "--latest", "0.1.0"];
+    let (found, code) = records(&repo, &extra);
     assert_eq!(code, 0);
     assert_eq!(found.len(), RULES.len(), "{found:#?}");
     for (record, rule) in found.iter().zip(RULES) {
