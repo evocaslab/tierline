@@ -57,6 +57,7 @@ const PLACEMENT_KEYS: [&str; 3] = ["needs-merged-tree", "scope", "cacheable-by"]
 const DIAGRAM_KEYS: [&str; 1] = ["current-by"];
 const RUN_KEYS: [&str; 1] = ["locks"];
 const CHECK_KEYS: [&str; 1] = ["skip"];
+const SKIP_KEYS: [&str; 3] = ["rule", "reason", "added"];
 const SCOPES: [&str; 2] = ["changed-files", "all"];
 const CACHEABLE_BY: [&str; 2] = ["tree", "none"];
 
@@ -143,8 +144,8 @@ impl FlowFile {
 /// `[check]` of `dev-flow.toml`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Check {
-    /// Rules to leave out (`[check] skip`), each one of [`crate::check::RULES`].
-    pub skip: Vec<String>,
+    /// Rules to leave out (`[check] skip`), each of one of [`crate::check::RULES`], with its reason.
+    pub skip: Vec<crate::check::Skip>,
 }
 
 /// One `[placement."<action>"]` row; a key the row does not set is `None`.
@@ -448,25 +449,52 @@ fn check_section(value: &Value) -> Result<Check, FlowError> {
         return Ok(Check::default());
     };
     let Value::Array(items) = raw else {
-        return invalid("check.skip must be a list of rule names");
+        return invalid("check.skip must be a list of rule names or {rule, reason} tables");
     };
     let mut skip = Vec::with_capacity(items.len());
     for (index, item) in (1_usize..).zip(items) {
-        let Some(rule) = item.as_str() else {
-            return invalid(format!(
-                "check.skip {index} must be one of {}",
-                crate::check::RULES.join(", ")
-            ));
-        };
-        if !crate::check::RULES.contains(&rule) {
-            return invalid(format!(
-                "check.skip: unknown rule `{rule}` (one of {})",
-                crate::check::RULES.join(", ")
-            ));
-        }
-        skip.push(rule.to_owned());
+        skip.push(skip_entry(index, item)?);
     }
     Ok(Check { skip })
+}
+
+/// One `check.skip` entry: a rule name, which has no reason, or a `{rule, reason, added}` table.
+fn skip_entry(index: usize, item: &Value) -> Result<crate::check::Skip, FlowError> {
+    let name = format!("check.skip {index}");
+    let (rule, reason, added) = match item {
+        Value::String(rule) => (rule.as_str(), None, None),
+        Value::Table(_) => {
+            let found = table(item, &name, &SKIP_KEYS)?;
+            let text = |key: &str| match found.get(key) {
+                None => Ok(None),
+                Some(Value::String(value)) => Ok(Some(value.as_str())),
+                Some(_) => invalid(format!("{name}.{key} must be a string")),
+            };
+            let Some(rule) = text("rule")? else {
+                return invalid(format!("{name} names no rule"));
+            };
+            (rule, text("reason")?, text("added")?)
+        }
+        _ => {
+            return invalid(format!(
+                "{name} must be a rule name or a {{rule, reason}} table"
+            ));
+        }
+    };
+    let Some(known) = crate::check::find(rule) else {
+        return invalid(format!(
+            "check.skip: unknown rule `{rule}` (one of {})",
+            crate::check::RULES.join(", ")
+        ));
+    };
+    if added.is_some_and(|day| day.len() != 10 || crate::time::date(day).is_none()) {
+        return invalid(format!("{name}.added must be a YYYY-MM-DD date"));
+    }
+    Ok(crate::check::Skip {
+        rule: known.short().to_owned(),
+        reason: reason.unwrap_or_default().trim().to_owned(),
+        added: added.map(str::to_owned),
+    })
 }
 
 fn fix_section(
@@ -539,10 +567,22 @@ mod tests {
         );
         let with_check =
             parse("kind = \"tool\"\n[check]\nskip = [\"agents\", \"diagram\"]\n").unwrap();
-        assert_eq!(with_check.check.skip, ["agents", "diagram"]);
+        let rules: Vec<&str> = with_check.check.skip.iter().map(|s| &*s.rule).collect();
+        assert_eq!(rules, ["agents", "diagram"]);
+        assert!(with_check.check.skip.iter().all(|s| s.reason.is_empty()));
+        let reasoned = parse(
+            "kind = \"tool\"\n[check]\nskip = [{ rule = \"dev-flow-ci\", reason = \" r \" }]\n",
+        )
+        .unwrap();
+        assert_eq!(reasoned.check.skip[0].rule, "ci");
+        assert_eq!(reasoned.check.skip[0].reason, "r");
         assert_eq!(
-            parse("kind = \"tool\"\n[check]\n").unwrap().check.skip,
-            Vec::<String>::new()
+            parse("kind = \"tool\"\n[check]\n")
+                .unwrap()
+                .check
+                .skip
+                .len(),
+            0
         );
         let with_fix = parse(
             "kind = \"tool\"\n[fix]\nT0 = [\"cargo fmt\"]\nlanding = [\"ruff check --fix .\"]\n",
@@ -585,9 +625,18 @@ mod tests {
             ("[check]\nx = 1", "check has unknown keys: x"),
             (
                 "[check]\nskip = \"agents\"",
-                "check.skip must be a list of rule names",
+                "check.skip must be a list of rule names or {rule, reason} tables",
             ),
-            ("[check]\nskip = [1]", "check.skip 1 must be one of"),
+            ("[check]\nskip = [1]", "check.skip 1 must be a rule name"),
+            ("[check]\nskip = [{}]", "check.skip 1 names no rule"),
+            (
+                "[check]\nskip = [{ rule = \"ci\", why = \"x\" }]",
+                "check.skip 1 has unknown keys: why",
+            ),
+            (
+                "[check]\nskip = [{ rule = \"ci\", added = \"soon\" }]",
+                "check.skip 1.added must be a YYYY-MM-DD date",
+            ),
             (
                 "[check]\nskip = [\"bogus\"]",
                 "check.skip: unknown rule `bogus`",

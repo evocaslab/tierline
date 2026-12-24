@@ -6,11 +6,13 @@ Commands
       there already it writes nothing and exits 1.
   tierline ci [DIR] [--check]    Write .github/workflows/tierline.yml from dev-flow.toml; --check only compares.
   tierline check [DIR] [--json] [--warn] [--base REF] [--kind K] [--registry-kind K] [--latest X.Y.Z]
-                 [--required NAME]... [--required-file FILE] [--format ommascore [--subject NAME]] [--skip RULE]...
-      One line per broken rule. A --skip rule (agents, tiers, release, changelog, diagram, ci,
-      no-vendored, wiring, pins-fresh) does not fail but shows as skipped. --warn reports and exits 0. --base also asks for a changelog entry.
+                 [--required NAME]... [--required-file FILE] [--format ommascore [--subject NAME]] [--skip RULE=REASON]...
+      One line per broken rule; skipped, not run and unknown rules and a count go to stderr. --warn: exit 0. --base
+      also asks for a changelog entry. A skip needs a reason (skip-no-reason) and a failing rule (skip-unused); in
+      dev-flow.toml: [check] skip = [{ rule = "diagram", reason = "...", added = "YYYY-MM-DD" }] (added optional).
       --latest: the latest release, which you look up; pins-fresh fails a tierline pin that is behind it.
       --format ommascore: one check-result/1 record per rule instead (not with --json), for `ommascore verdict`.
+  tierline rules [DIR] [--json], explain ID [--json]    Every rule of check, on or off; one rule in full.
   tierline select [DIR] --base REF [--stage pre-commit|manual|pre-push]... [--runner prek|pre-commit] [--shadow]
       The hooks of .pre-commit-config.yaml that the changes since merge-base(REF, HEAD) need, work not yet committed
       included, and the commands that run them: one JSON object (below), no --json. Runs no hook. DIR is the root of
@@ -100,8 +102,7 @@ Exit codes
   1  a rule is broken, a condition is not ok, no proven pass or a pass not recorded, a refused file, or a budget the repository may not set
   2  wrong usage, or a folder, tool or file that cannot be read
   run: 0 all passed or carried, 1 a hook failed or interrupted, 2 usage, 3 stopped at twice the limit
-  time passes on the command's own exit code (128 + signal when it is killed); 124 when it was stopped over the
-  limit, 127 when it cannot be started.
+  time passes on the command's own exit code (128 + signal when killed); 124 stopped over the limit, 127 not started.
 
 JSON (--json on check, budget, placement, offline, prepare, proof and stats; backlog-files has none)
   check, proof: one object per rule or condition and line:
@@ -137,8 +138,7 @@ JSON (--json on check, budget, placement, offline, prepare, proof and stats; bac
   placement: {"schema_version":1,"placement":{"lint":{"scope":"all","needs-merged-tree":true}}}; keys not set are absent.
   offline: {"schema_version":1,"offline":true}; prepare: {"schema_version":1,"prepare":["cmd",...]}.
   A refused dev-flow.toml: one `tierline: dev-flow.toml: ...` line on stderr, exit 1.
-  stats: one object: {"schema_version":1,"tags":[...],"repos":[...],"failed_stages":[...]}; repos only with --log.
-  A breaking change to a shape raises schema_version.
+  stats: one object: {"schema_version":1,"tags":[...],"repos":[...],"failed_stages":[...]}; repos only with --log.  A breaking change to a shape raises schema_version.
 check-result/1 (check --format ommascore): one object per rule and line:
   {"subject":"owner/name","check":"dev-flow-tiers","checker":"tierline X.Y.Z","outcome":"pass","weight":50,
    "confidence":100,"evidence":"..."}

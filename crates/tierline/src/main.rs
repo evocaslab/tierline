@@ -38,6 +38,10 @@ struct Cli {
 enum Command {
     /// Check one repo against the development flow; exit 1 with one line per broken rule.
     Check(commands::CheckArgs),
+    /// List every rule of `check` and whether the repo has it on.
+    Rules(commands::RulesArgs),
+    /// Print the catalogue entry of one rule: what, why, a bad and a good example, the fix.
+    Explain(commands::ExplainArgs),
     /// Write the smallest setup that passes `check` into a git repository that has none of it.
     Init(init::InitArgs),
     /// Write .github/workflows/tierline.yml from dev-flow.toml; with --check, exit 1 when it is not current.
@@ -126,6 +130,8 @@ enum Command {
 fn main() -> ExitCode {
     let done = match Cli::parse().command {
         Command::Check(args) => commands::check(&args),
+        Command::Rules(args) => commands::rules(&args),
+        Command::Explain(args) => commands::explain(&args),
         Command::Init(args) => init::init(&args),
         Command::Ci(args) => ci::ci(&args),
         Command::Select(args) => select::select(&args),

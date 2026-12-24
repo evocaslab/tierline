@@ -84,12 +84,25 @@ export default {
               "message": "no latest version given (--latest)",
               "rule": "pins-fresh",
               "state": "n.a."
+            },
+            {
+              "message": "",
+              "rule": "skip-no-reason",
+              "state": "ok"
+            },
+            {
+              "message": "",
+              "rule": "skip-unused",
+              "state": "ok"
             }
           ],
           "id": "nothing",
           "lines": [
             "unknown dev-flow diagram: no atlas binary, the model is not checked",
-            "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
+            "unknown dev-flow ci: the required check names were not read (--required or --required-file)",
+            "not run dev-flow pins-fresh: no latest version given (--latest)",
+            "not run dev-flow changelog: the entry of a change (no --base)",
+            "dev-flow: 11 rules: 0 failed, 0 skipped, 2 not run, 2 unknown"
           ]
         },
         {
@@ -144,6 +157,16 @@ export default {
               "message": "no latest version given (--latest)",
               "rule": "pins-fresh",
               "state": "n.a."
+            },
+            {
+              "message": "",
+              "rule": "skip-no-reason",
+              "state": "ok"
+            },
+            {
+              "message": "",
+              "rule": "skip-unused",
+              "state": "ok"
             }
           ],
           "id": "no-hook",
@@ -152,7 +175,10 @@ export default {
             "dev-flow tiers: T0: no commit-stage hook in .pre-commit-config.yaml",
             "dev-flow wiring: no hook in .pre-commit-config.yaml runs `tierline check`",
             "unknown dev-flow diagram: no atlas binary, the model is not checked",
-            "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
+            "unknown dev-flow ci: the required check names were not read (--required or --required-file)",
+            "not run dev-flow pins-fresh: no latest version given (--latest)",
+            "not run dev-flow changelog: the entry of a change (no --base)",
+            "dev-flow: 11 rules: 2 failed, 0 skipped, 2 not run, 2 unknown"
           ]
         },
         {
@@ -202,13 +228,26 @@ export default {
               "message": "no latest version given (--latest)",
               "rule": "pins-fresh",
               "state": "n.a."
+            },
+            {
+              "message": "",
+              "rule": "skip-no-reason",
+              "state": "ok"
+            },
+            {
+              "message": "",
+              "rule": "skip-unused",
+              "state": "ok"
             }
           ],
           "id": "warn",
           "lines": [
             "dev-flow wiring: no hook in .pre-commit-config.yaml runs `tierline check`",
             "unknown dev-flow diagram: no atlas binary, the model is not checked",
-            "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
+            "unknown dev-flow ci: the required check names were not read (--required or --required-file)",
+            "not run dev-flow pins-fresh: no latest version given (--latest)",
+            "not run dev-flow changelog: the entry of a change (no --base)",
+            "dev-flow: 11 rules: 1 failed, 0 skipped, 2 not run, 2 unknown"
           ]
         },
         {
@@ -258,13 +297,26 @@ export default {
               "message": "no latest version given (--latest)",
               "rule": "pins-fresh",
               "state": "n.a."
+            },
+            {
+              "message": "",
+              "rule": "skip-no-reason",
+              "state": "ok"
+            },
+            {
+              "message": "",
+              "rule": "skip-unused",
+              "state": "ok"
             }
           ],
           "id": "tier",
           "lines": [
             "dev-flow tiers: T2 maps to no recipe, hook or workflow that exists (it names `just q-full`)",
             "unknown dev-flow diagram: no atlas binary, the model is not checked",
-            "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
+            "unknown dev-flow ci: the required check names were not read (--required or --required-file)",
+            "not run dev-flow pins-fresh: no latest version given (--latest)",
+            "not run dev-flow changelog: the entry of a change (no --base)",
+            "dev-flow: 11 rules: 1 failed, 0 skipped, 2 not run, 2 unknown"
           ]
         },
         {
@@ -314,13 +366,26 @@ export default {
               "message": "no latest version given (--latest)",
               "rule": "pins-fresh",
               "state": "n.a."
+            },
+            {
+              "message": "",
+              "rule": "skip-no-reason",
+              "state": "ok"
+            },
+            {
+              "message": "",
+              "rule": "skip-unused",
+              "state": "ok"
             }
           ],
           "id": "release",
           "lines": [
             "dev-flow release: a tool has no release recipe that tags vX.Y.Z",
             "unknown dev-flow diagram: no atlas binary, the model is not checked",
-            "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
+            "unknown dev-flow ci: the required check names were not read (--required or --required-file)",
+            "not run dev-flow pins-fresh: no latest version given (--latest)",
+            "not run dev-flow changelog: the entry of a change (no --base)",
+            "dev-flow: 11 rules: 1 failed, 0 skipped, 2 not run, 2 unknown"
           ]
         },
         {
@@ -370,12 +435,25 @@ export default {
               "message": "no latest version given (--latest)",
               "rule": "pins-fresh",
               "state": "n.a."
+            },
+            {
+              "message": "",
+              "rule": "skip-no-reason",
+              "state": "ok"
+            },
+            {
+              "message": "",
+              "rule": "skip-unused",
+              "state": "ok"
             }
           ],
           "id": "model",
           "lines": [
             "dev-flow diagram: no docs/architecture/dev-flow/atlas.yaml",
-            "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
+            "unknown dev-flow ci: the required check names were not read (--required or --required-file)",
+            "not run dev-flow pins-fresh: no latest version given (--latest)",
+            "not run dev-flow changelog: the entry of a change (no --base)",
+            "dev-flow: 11 rules: 1 failed, 0 skipped, 2 not run, 1 unknown"
           ]
         }
       ]
@@ -431,12 +509,25 @@ export default {
               "message": "no latest version given (--latest)",
               "rule": "pins-fresh",
               "state": "n.a."
+            },
+            {
+              "message": "",
+              "rule": "skip-no-reason",
+              "state": "ok"
+            },
+            {
+              "message": "",
+              "rule": "skip-unused",
+              "state": "ok"
             }
           ],
           "id": "nothing",
           "lines": [
             "unknown dev-flow diagram: no atlas binary, the model is not checked",
-            "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
+            "unknown dev-flow ci: the required check names were not read (--required or --required-file)",
+            "not run dev-flow pins-fresh: no latest version given (--latest)",
+            "not run dev-flow changelog: the entry of a change (no --base)",
+            "dev-flow: 11 rules: 0 failed, 0 skipped, 2 not run, 2 unknown"
           ]
         },
         {
@@ -491,6 +582,16 @@ export default {
               "message": "no latest version given (--latest)",
               "rule": "pins-fresh",
               "state": "n.a."
+            },
+            {
+              "message": "",
+              "rule": "skip-no-reason",
+              "state": "ok"
+            },
+            {
+              "message": "",
+              "rule": "skip-unused",
+              "state": "ok"
             }
           ],
           "id": "no-hook",
@@ -499,7 +600,10 @@ export default {
             "dev-flow tiers: T0: no commit-stage hook in .pre-commit-config.yaml",
             "dev-flow wiring: no hook in .pre-commit-config.yaml runs `tierline check`",
             "unknown dev-flow diagram: no atlas binary, the model is not checked",
-            "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
+            "unknown dev-flow ci: the required check names were not read (--required or --required-file)",
+            "not run dev-flow pins-fresh: no latest version given (--latest)",
+            "not run dev-flow changelog: the entry of a change (no --base)",
+            "dev-flow: 11 rules: 2 failed, 0 skipped, 2 not run, 2 unknown"
           ]
         },
         {
@@ -549,13 +653,26 @@ export default {
               "message": "no latest version given (--latest)",
               "rule": "pins-fresh",
               "state": "n.a."
+            },
+            {
+              "message": "",
+              "rule": "skip-no-reason",
+              "state": "ok"
+            },
+            {
+              "message": "",
+              "rule": "skip-unused",
+              "state": "ok"
             }
           ],
           "id": "warn",
           "lines": [
             "dev-flow wiring: no hook in .pre-commit-config.yaml runs `tierline check`",
             "unknown dev-flow diagram: no atlas binary, the model is not checked",
-            "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
+            "unknown dev-flow ci: the required check names were not read (--required or --required-file)",
+            "not run dev-flow pins-fresh: no latest version given (--latest)",
+            "not run dev-flow changelog: the entry of a change (no --base)",
+            "dev-flow: 11 rules: 1 failed, 0 skipped, 2 not run, 2 unknown"
           ]
         },
         {
@@ -605,13 +722,26 @@ export default {
               "message": "no latest version given (--latest)",
               "rule": "pins-fresh",
               "state": "n.a."
+            },
+            {
+              "message": "",
+              "rule": "skip-no-reason",
+              "state": "ok"
+            },
+            {
+              "message": "",
+              "rule": "skip-unused",
+              "state": "ok"
             }
           ],
           "id": "tier",
           "lines": [
             "dev-flow tiers: T2 maps to no recipe, hook or workflow that exists (it names `just q-full`)",
             "unknown dev-flow diagram: no atlas binary, the model is not checked",
-            "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
+            "unknown dev-flow ci: the required check names were not read (--required or --required-file)",
+            "not run dev-flow pins-fresh: no latest version given (--latest)",
+            "not run dev-flow changelog: the entry of a change (no --base)",
+            "dev-flow: 11 rules: 1 failed, 0 skipped, 2 not run, 2 unknown"
           ]
         },
         {
@@ -661,13 +791,26 @@ export default {
               "message": "no latest version given (--latest)",
               "rule": "pins-fresh",
               "state": "n.a."
+            },
+            {
+              "message": "",
+              "rule": "skip-no-reason",
+              "state": "ok"
+            },
+            {
+              "message": "",
+              "rule": "skip-unused",
+              "state": "ok"
             }
           ],
           "id": "release",
           "lines": [
             "dev-flow release: a library has no release recipe that tags vX.Y.Z",
             "unknown dev-flow diagram: no atlas binary, the model is not checked",
-            "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
+            "unknown dev-flow ci: the required check names were not read (--required or --required-file)",
+            "not run dev-flow pins-fresh: no latest version given (--latest)",
+            "not run dev-flow changelog: the entry of a change (no --base)",
+            "dev-flow: 11 rules: 1 failed, 0 skipped, 2 not run, 2 unknown"
           ]
         },
         {
@@ -717,12 +860,25 @@ export default {
               "message": "no latest version given (--latest)",
               "rule": "pins-fresh",
               "state": "n.a."
+            },
+            {
+              "message": "",
+              "rule": "skip-no-reason",
+              "state": "ok"
+            },
+            {
+              "message": "",
+              "rule": "skip-unused",
+              "state": "ok"
             }
           ],
           "id": "model",
           "lines": [
             "dev-flow diagram: no docs/architecture/dev-flow/atlas.yaml",
-            "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
+            "unknown dev-flow ci: the required check names were not read (--required or --required-file)",
+            "not run dev-flow pins-fresh: no latest version given (--latest)",
+            "not run dev-flow changelog: the entry of a change (no --base)",
+            "dev-flow: 11 rules: 1 failed, 0 skipped, 2 not run, 1 unknown"
           ]
         }
       ]
@@ -778,12 +934,25 @@ export default {
               "message": "no latest version given (--latest)",
               "rule": "pins-fresh",
               "state": "n.a."
+            },
+            {
+              "message": "",
+              "rule": "skip-no-reason",
+              "state": "ok"
+            },
+            {
+              "message": "",
+              "rule": "skip-unused",
+              "state": "ok"
             }
           ],
           "id": "nothing",
           "lines": [
             "unknown dev-flow diagram: no atlas binary, the model is not checked",
-            "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
+            "unknown dev-flow ci: the required check names were not read (--required or --required-file)",
+            "not run dev-flow pins-fresh: no latest version given (--latest)",
+            "not run dev-flow changelog: the entry of a change (no --base)",
+            "dev-flow: 11 rules: 0 failed, 0 skipped, 2 not run, 2 unknown"
           ]
         },
         {
@@ -838,6 +1007,16 @@ export default {
               "message": "no latest version given (--latest)",
               "rule": "pins-fresh",
               "state": "n.a."
+            },
+            {
+              "message": "",
+              "rule": "skip-no-reason",
+              "state": "ok"
+            },
+            {
+              "message": "",
+              "rule": "skip-unused",
+              "state": "ok"
             }
           ],
           "id": "no-hook",
@@ -846,7 +1025,10 @@ export default {
             "dev-flow tiers: T0: no commit-stage hook in .pre-commit-config.yaml",
             "dev-flow wiring: no hook in .pre-commit-config.yaml runs `tierline check`",
             "unknown dev-flow diagram: no atlas binary, the model is not checked",
-            "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
+            "unknown dev-flow ci: the required check names were not read (--required or --required-file)",
+            "not run dev-flow pins-fresh: no latest version given (--latest)",
+            "not run dev-flow changelog: the entry of a change (no --base)",
+            "dev-flow: 11 rules: 2 failed, 0 skipped, 2 not run, 2 unknown"
           ]
         },
         {
@@ -896,13 +1078,26 @@ export default {
               "message": "no latest version given (--latest)",
               "rule": "pins-fresh",
               "state": "n.a."
+            },
+            {
+              "message": "",
+              "rule": "skip-no-reason",
+              "state": "ok"
+            },
+            {
+              "message": "",
+              "rule": "skip-unused",
+              "state": "ok"
             }
           ],
           "id": "warn",
           "lines": [
             "dev-flow wiring: no hook in .pre-commit-config.yaml runs `tierline check`",
             "unknown dev-flow diagram: no atlas binary, the model is not checked",
-            "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
+            "unknown dev-flow ci: the required check names were not read (--required or --required-file)",
+            "not run dev-flow pins-fresh: no latest version given (--latest)",
+            "not run dev-flow changelog: the entry of a change (no --base)",
+            "dev-flow: 11 rules: 1 failed, 0 skipped, 2 not run, 2 unknown"
           ]
         },
         {
@@ -952,13 +1147,26 @@ export default {
               "message": "no latest version given (--latest)",
               "rule": "pins-fresh",
               "state": "n.a."
+            },
+            {
+              "message": "",
+              "rule": "skip-no-reason",
+              "state": "ok"
+            },
+            {
+              "message": "",
+              "rule": "skip-unused",
+              "state": "ok"
             }
           ],
           "id": "tier",
           "lines": [
             "dev-flow tiers: T2 maps to no recipe, hook or workflow that exists (it names `just q-full`)",
             "unknown dev-flow diagram: no atlas binary, the model is not checked",
-            "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
+            "unknown dev-flow ci: the required check names were not read (--required or --required-file)",
+            "not run dev-flow pins-fresh: no latest version given (--latest)",
+            "not run dev-flow changelog: the entry of a change (no --base)",
+            "dev-flow: 11 rules: 1 failed, 0 skipped, 2 not run, 2 unknown"
           ]
         },
         {
@@ -1008,13 +1216,26 @@ export default {
               "message": "no latest version given (--latest)",
               "rule": "pins-fresh",
               "state": "n.a."
+            },
+            {
+              "message": "",
+              "rule": "skip-no-reason",
+              "state": "ok"
+            },
+            {
+              "message": "",
+              "rule": "skip-unused",
+              "state": "ok"
             }
           ],
           "id": "release",
           "lines": [
             "dev-flow release: a desktop-app has no release recipe that tags vX.Y.Z",
             "unknown dev-flow diagram: no atlas binary, the model is not checked",
-            "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
+            "unknown dev-flow ci: the required check names were not read (--required or --required-file)",
+            "not run dev-flow pins-fresh: no latest version given (--latest)",
+            "not run dev-flow changelog: the entry of a change (no --base)",
+            "dev-flow: 11 rules: 1 failed, 0 skipped, 2 not run, 2 unknown"
           ]
         },
         {
@@ -1064,12 +1285,25 @@ export default {
               "message": "no latest version given (--latest)",
               "rule": "pins-fresh",
               "state": "n.a."
+            },
+            {
+              "message": "",
+              "rule": "skip-no-reason",
+              "state": "ok"
+            },
+            {
+              "message": "",
+              "rule": "skip-unused",
+              "state": "ok"
             }
           ],
           "id": "model",
           "lines": [
             "dev-flow diagram: no docs/architecture/dev-flow/atlas.yaml",
-            "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
+            "unknown dev-flow ci: the required check names were not read (--required or --required-file)",
+            "not run dev-flow pins-fresh: no latest version given (--latest)",
+            "not run dev-flow changelog: the entry of a change (no --base)",
+            "dev-flow: 11 rules: 1 failed, 0 skipped, 2 not run, 1 unknown"
           ]
         }
       ]
@@ -1125,12 +1359,26 @@ export default {
               "message": "no latest version given (--latest)",
               "rule": "pins-fresh",
               "state": "n.a."
+            },
+            {
+              "message": "",
+              "rule": "skip-no-reason",
+              "state": "ok"
+            },
+            {
+              "message": "",
+              "rule": "skip-unused",
+              "state": "ok"
             }
           ],
           "id": "nothing",
           "lines": [
+            "not run dev-flow release: ships nothing",
+            "not run dev-flow changelog: ships nothing",
             "unknown dev-flow diagram: no atlas binary, the model is not checked",
-            "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
+            "unknown dev-flow ci: the required check names were not read (--required or --required-file)",
+            "not run dev-flow pins-fresh: no latest version given (--latest)",
+            "dev-flow: 11 rules: 0 failed, 0 skipped, 3 not run, 2 unknown"
           ]
         },
         {
@@ -1185,6 +1433,16 @@ export default {
               "message": "no latest version given (--latest)",
               "rule": "pins-fresh",
               "state": "n.a."
+            },
+            {
+              "message": "",
+              "rule": "skip-no-reason",
+              "state": "ok"
+            },
+            {
+              "message": "",
+              "rule": "skip-unused",
+              "state": "ok"
             }
           ],
           "id": "no-hook",
@@ -1192,8 +1450,12 @@ export default {
             "dev-flow tiers: T0 maps to no recipe, hook or workflow that exists (it names `pre-commit`, `git commit`)",
             "dev-flow tiers: T0: no commit-stage hook in .pre-commit-config.yaml",
             "dev-flow wiring: no hook in .pre-commit-config.yaml runs `tierline check`",
+            "not run dev-flow release: ships nothing",
+            "not run dev-flow changelog: ships nothing",
             "unknown dev-flow diagram: no atlas binary, the model is not checked",
-            "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
+            "unknown dev-flow ci: the required check names were not read (--required or --required-file)",
+            "not run dev-flow pins-fresh: no latest version given (--latest)",
+            "dev-flow: 11 rules: 2 failed, 0 skipped, 3 not run, 2 unknown"
           ]
         },
         {
@@ -1243,13 +1505,27 @@ export default {
               "message": "no latest version given (--latest)",
               "rule": "pins-fresh",
               "state": "n.a."
+            },
+            {
+              "message": "",
+              "rule": "skip-no-reason",
+              "state": "ok"
+            },
+            {
+              "message": "",
+              "rule": "skip-unused",
+              "state": "ok"
             }
           ],
           "id": "warn",
           "lines": [
             "dev-flow wiring: no hook in .pre-commit-config.yaml runs `tierline check`",
+            "not run dev-flow release: ships nothing",
+            "not run dev-flow changelog: ships nothing",
             "unknown dev-flow diagram: no atlas binary, the model is not checked",
-            "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
+            "unknown dev-flow ci: the required check names were not read (--required or --required-file)",
+            "not run dev-flow pins-fresh: no latest version given (--latest)",
+            "dev-flow: 11 rules: 1 failed, 0 skipped, 3 not run, 2 unknown"
           ]
         },
         {
@@ -1299,13 +1575,27 @@ export default {
               "message": "no latest version given (--latest)",
               "rule": "pins-fresh",
               "state": "n.a."
+            },
+            {
+              "message": "",
+              "rule": "skip-no-reason",
+              "state": "ok"
+            },
+            {
+              "message": "",
+              "rule": "skip-unused",
+              "state": "ok"
             }
           ],
           "id": "tier",
           "lines": [
             "dev-flow tiers: T2 maps to no recipe, hook or workflow that exists (it names `just q-full`)",
+            "not run dev-flow release: ships nothing",
+            "not run dev-flow changelog: ships nothing",
             "unknown dev-flow diagram: no atlas binary, the model is not checked",
-            "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
+            "unknown dev-flow ci: the required check names were not read (--required or --required-file)",
+            "not run dev-flow pins-fresh: no latest version given (--latest)",
+            "dev-flow: 11 rules: 1 failed, 0 skipped, 3 not run, 2 unknown"
           ]
         },
         {
@@ -1355,12 +1645,26 @@ export default {
               "message": "no latest version given (--latest)",
               "rule": "pins-fresh",
               "state": "n.a."
+            },
+            {
+              "message": "",
+              "rule": "skip-no-reason",
+              "state": "ok"
+            },
+            {
+              "message": "",
+              "rule": "skip-unused",
+              "state": "ok"
             }
           ],
           "id": "release",
           "lines": [
+            "not run dev-flow release: ships nothing",
+            "not run dev-flow changelog: ships nothing",
             "unknown dev-flow diagram: no atlas binary, the model is not checked",
-            "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
+            "unknown dev-flow ci: the required check names were not read (--required or --required-file)",
+            "not run dev-flow pins-fresh: no latest version given (--latest)",
+            "dev-flow: 11 rules: 0 failed, 0 skipped, 3 not run, 2 unknown"
           ]
         },
         {
@@ -1410,12 +1714,26 @@ export default {
               "message": "no latest version given (--latest)",
               "rule": "pins-fresh",
               "state": "n.a."
+            },
+            {
+              "message": "",
+              "rule": "skip-no-reason",
+              "state": "ok"
+            },
+            {
+              "message": "",
+              "rule": "skip-unused",
+              "state": "ok"
             }
           ],
           "id": "model",
           "lines": [
             "dev-flow diagram: no docs/architecture/dev-flow/atlas.yaml",
-            "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
+            "not run dev-flow release: ships nothing",
+            "not run dev-flow changelog: ships nothing",
+            "unknown dev-flow ci: the required check names were not read (--required or --required-file)",
+            "not run dev-flow pins-fresh: no latest version given (--latest)",
+            "dev-flow: 11 rules: 1 failed, 0 skipped, 3 not run, 1 unknown"
           ]
         }
       ]
@@ -1476,6 +1794,16 @@ export default {
               "message": "no latest version given (--latest)",
               "rule": "pins-fresh",
               "state": "n.a."
+            },
+            {
+              "message": "",
+              "rule": "skip-no-reason",
+              "state": "ok"
+            },
+            {
+              "message": "",
+              "rule": "skip-unused",
+              "state": "ok"
             }
           ],
           "id": "nothing",
@@ -1483,7 +1811,10 @@ export default {
             "dev-flow release: a web-app has no smoke recipe (`just smoke`)",
             "dev-flow release: a web-app has no deploy-* tag",
             "unknown dev-flow diagram: no atlas binary, the model is not checked",
-            "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
+            "unknown dev-flow ci: the required check names were not read (--required or --required-file)",
+            "not run dev-flow pins-fresh: no latest version given (--latest)",
+            "not run dev-flow changelog: the entry of a change (no --base)",
+            "dev-flow: 11 rules: 1 failed, 0 skipped, 2 not run, 2 unknown"
           ]
         },
         {
@@ -1543,6 +1874,16 @@ export default {
               "message": "no latest version given (--latest)",
               "rule": "pins-fresh",
               "state": "n.a."
+            },
+            {
+              "message": "",
+              "rule": "skip-no-reason",
+              "state": "ok"
+            },
+            {
+              "message": "",
+              "rule": "skip-unused",
+              "state": "ok"
             }
           ],
           "id": "no-hook",
@@ -1553,7 +1894,10 @@ export default {
             "dev-flow release: a web-app has no deploy-* tag",
             "dev-flow wiring: no hook in .pre-commit-config.yaml runs `tierline check`",
             "unknown dev-flow diagram: no atlas binary, the model is not checked",
-            "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
+            "unknown dev-flow ci: the required check names were not read (--required or --required-file)",
+            "not run dev-flow pins-fresh: no latest version given (--latest)",
+            "not run dev-flow changelog: the entry of a change (no --base)",
+            "dev-flow: 11 rules: 3 failed, 0 skipped, 2 not run, 2 unknown"
           ]
         },
         {
@@ -1608,6 +1952,16 @@ export default {
               "message": "no latest version given (--latest)",
               "rule": "pins-fresh",
               "state": "n.a."
+            },
+            {
+              "message": "",
+              "rule": "skip-no-reason",
+              "state": "ok"
+            },
+            {
+              "message": "",
+              "rule": "skip-unused",
+              "state": "ok"
             }
           ],
           "id": "warn",
@@ -1616,7 +1970,10 @@ export default {
             "dev-flow release: a web-app has no deploy-* tag",
             "dev-flow wiring: no hook in .pre-commit-config.yaml runs `tierline check`",
             "unknown dev-flow diagram: no atlas binary, the model is not checked",
-            "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
+            "unknown dev-flow ci: the required check names were not read (--required or --required-file)",
+            "not run dev-flow pins-fresh: no latest version given (--latest)",
+            "not run dev-flow changelog: the entry of a change (no --base)",
+            "dev-flow: 11 rules: 2 failed, 0 skipped, 2 not run, 2 unknown"
           ]
         },
         {
@@ -1671,6 +2028,16 @@ export default {
               "message": "no latest version given (--latest)",
               "rule": "pins-fresh",
               "state": "n.a."
+            },
+            {
+              "message": "",
+              "rule": "skip-no-reason",
+              "state": "ok"
+            },
+            {
+              "message": "",
+              "rule": "skip-unused",
+              "state": "ok"
             }
           ],
           "id": "tier",
@@ -1679,7 +2046,10 @@ export default {
             "dev-flow release: a web-app has no smoke recipe (`just smoke`)",
             "dev-flow release: a web-app has no deploy-* tag",
             "unknown dev-flow diagram: no atlas binary, the model is not checked",
-            "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
+            "unknown dev-flow ci: the required check names were not read (--required or --required-file)",
+            "not run dev-flow pins-fresh: no latest version given (--latest)",
+            "not run dev-flow changelog: the entry of a change (no --base)",
+            "dev-flow: 11 rules: 2 failed, 0 skipped, 2 not run, 2 unknown"
           ]
         },
         {
@@ -1739,6 +2109,16 @@ export default {
               "message": "no latest version given (--latest)",
               "rule": "pins-fresh",
               "state": "n.a."
+            },
+            {
+              "message": "",
+              "rule": "skip-no-reason",
+              "state": "ok"
+            },
+            {
+              "message": "",
+              "rule": "skip-unused",
+              "state": "ok"
             }
           ],
           "id": "release",
@@ -1747,7 +2127,10 @@ export default {
             "dev-flow release: a web-app has no smoke recipe (`just smoke`)",
             "dev-flow release: a web-app has no deploy-* tag",
             "unknown dev-flow diagram: no atlas binary, the model is not checked",
-            "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
+            "unknown dev-flow ci: the required check names were not read (--required or --required-file)",
+            "not run dev-flow pins-fresh: no latest version given (--latest)",
+            "not run dev-flow changelog: the entry of a change (no --base)",
+            "dev-flow: 11 rules: 1 failed, 0 skipped, 2 not run, 2 unknown"
           ]
         },
         {
@@ -1802,6 +2185,16 @@ export default {
               "message": "no latest version given (--latest)",
               "rule": "pins-fresh",
               "state": "n.a."
+            },
+            {
+              "message": "",
+              "rule": "skip-no-reason",
+              "state": "ok"
+            },
+            {
+              "message": "",
+              "rule": "skip-unused",
+              "state": "ok"
             }
           ],
           "id": "model",
@@ -1809,7 +2202,10 @@ export default {
             "dev-flow release: a web-app has no smoke recipe (`just smoke`)",
             "dev-flow release: a web-app has no deploy-* tag",
             "dev-flow diagram: no docs/architecture/dev-flow/atlas.yaml",
-            "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
+            "unknown dev-flow ci: the required check names were not read (--required or --required-file)",
+            "not run dev-flow pins-fresh: no latest version given (--latest)",
+            "not run dev-flow changelog: the entry of a change (no --base)",
+            "dev-flow: 11 rules: 2 failed, 0 skipped, 2 not run, 1 unknown"
           ]
         }
       ]
@@ -1870,6 +2266,16 @@ export default {
               "message": "no latest version given (--latest)",
               "rule": "pins-fresh",
               "state": "n.a."
+            },
+            {
+              "message": "",
+              "rule": "skip-no-reason",
+              "state": "ok"
+            },
+            {
+              "message": "",
+              "rule": "skip-unused",
+              "state": "ok"
             }
           ],
           "id": "nothing",
@@ -1877,7 +2283,10 @@ export default {
             "dev-flow release: a bot has no smoke recipe (`just smoke`)",
             "dev-flow release: a bot has no deploy-* tag",
             "unknown dev-flow diagram: no atlas binary, the model is not checked",
-            "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
+            "unknown dev-flow ci: the required check names were not read (--required or --required-file)",
+            "not run dev-flow pins-fresh: no latest version given (--latest)",
+            "not run dev-flow changelog: the entry of a change (no --base)",
+            "dev-flow: 11 rules: 1 failed, 0 skipped, 2 not run, 2 unknown"
           ]
         },
         {
@@ -1937,6 +2346,16 @@ export default {
               "message": "no latest version given (--latest)",
               "rule": "pins-fresh",
               "state": "n.a."
+            },
+            {
+              "message": "",
+              "rule": "skip-no-reason",
+              "state": "ok"
+            },
+            {
+              "message": "",
+              "rule": "skip-unused",
+              "state": "ok"
             }
           ],
           "id": "no-hook",
@@ -1947,7 +2366,10 @@ export default {
             "dev-flow release: a bot has no deploy-* tag",
             "dev-flow wiring: no hook in .pre-commit-config.yaml runs `tierline check`",
             "unknown dev-flow diagram: no atlas binary, the model is not checked",
-            "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
+            "unknown dev-flow ci: the required check names were not read (--required or --required-file)",
+            "not run dev-flow pins-fresh: no latest version given (--latest)",
+            "not run dev-flow changelog: the entry of a change (no --base)",
+            "dev-flow: 11 rules: 3 failed, 0 skipped, 2 not run, 2 unknown"
           ]
         },
         {
@@ -2002,6 +2424,16 @@ export default {
               "message": "no latest version given (--latest)",
               "rule": "pins-fresh",
               "state": "n.a."
+            },
+            {
+              "message": "",
+              "rule": "skip-no-reason",
+              "state": "ok"
+            },
+            {
+              "message": "",
+              "rule": "skip-unused",
+              "state": "ok"
             }
           ],
           "id": "warn",
@@ -2010,7 +2442,10 @@ export default {
             "dev-flow release: a bot has no deploy-* tag",
             "dev-flow wiring: no hook in .pre-commit-config.yaml runs `tierline check`",
             "unknown dev-flow diagram: no atlas binary, the model is not checked",
-            "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
+            "unknown dev-flow ci: the required check names were not read (--required or --required-file)",
+            "not run dev-flow pins-fresh: no latest version given (--latest)",
+            "not run dev-flow changelog: the entry of a change (no --base)",
+            "dev-flow: 11 rules: 2 failed, 0 skipped, 2 not run, 2 unknown"
           ]
         },
         {
@@ -2065,6 +2500,16 @@ export default {
               "message": "no latest version given (--latest)",
               "rule": "pins-fresh",
               "state": "n.a."
+            },
+            {
+              "message": "",
+              "rule": "skip-no-reason",
+              "state": "ok"
+            },
+            {
+              "message": "",
+              "rule": "skip-unused",
+              "state": "ok"
             }
           ],
           "id": "tier",
@@ -2073,7 +2518,10 @@ export default {
             "dev-flow release: a bot has no smoke recipe (`just smoke`)",
             "dev-flow release: a bot has no deploy-* tag",
             "unknown dev-flow diagram: no atlas binary, the model is not checked",
-            "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
+            "unknown dev-flow ci: the required check names were not read (--required or --required-file)",
+            "not run dev-flow pins-fresh: no latest version given (--latest)",
+            "not run dev-flow changelog: the entry of a change (no --base)",
+            "dev-flow: 11 rules: 2 failed, 0 skipped, 2 not run, 2 unknown"
           ]
         },
         {
@@ -2133,6 +2581,16 @@ export default {
               "message": "no latest version given (--latest)",
               "rule": "pins-fresh",
               "state": "n.a."
+            },
+            {
+              "message": "",
+              "rule": "skip-no-reason",
+              "state": "ok"
+            },
+            {
+              "message": "",
+              "rule": "skip-unused",
+              "state": "ok"
             }
           ],
           "id": "release",
@@ -2141,7 +2599,10 @@ export default {
             "dev-flow release: a bot has no smoke recipe (`just smoke`)",
             "dev-flow release: a bot has no deploy-* tag",
             "unknown dev-flow diagram: no atlas binary, the model is not checked",
-            "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
+            "unknown dev-flow ci: the required check names were not read (--required or --required-file)",
+            "not run dev-flow pins-fresh: no latest version given (--latest)",
+            "not run dev-flow changelog: the entry of a change (no --base)",
+            "dev-flow: 11 rules: 1 failed, 0 skipped, 2 not run, 2 unknown"
           ]
         },
         {
@@ -2196,6 +2657,16 @@ export default {
               "message": "no latest version given (--latest)",
               "rule": "pins-fresh",
               "state": "n.a."
+            },
+            {
+              "message": "",
+              "rule": "skip-no-reason",
+              "state": "ok"
+            },
+            {
+              "message": "",
+              "rule": "skip-unused",
+              "state": "ok"
             }
           ],
           "id": "model",
@@ -2203,7 +2674,10 @@ export default {
             "dev-flow release: a bot has no smoke recipe (`just smoke`)",
             "dev-flow release: a bot has no deploy-* tag",
             "dev-flow diagram: no docs/architecture/dev-flow/atlas.yaml",
-            "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
+            "unknown dev-flow ci: the required check names were not read (--required or --required-file)",
+            "not run dev-flow pins-fresh: no latest version given (--latest)",
+            "not run dev-flow changelog: the entry of a change (no --base)",
+            "dev-flow: 11 rules: 2 failed, 0 skipped, 2 not run, 1 unknown"
           ]
         }
       ]
@@ -2264,6 +2738,16 @@ export default {
               "message": "no latest version given (--latest)",
               "rule": "pins-fresh",
               "state": "n.a."
+            },
+            {
+              "message": "",
+              "rule": "skip-no-reason",
+              "state": "ok"
+            },
+            {
+              "message": "",
+              "rule": "skip-unused",
+              "state": "ok"
             }
           ],
           "id": "nothing",
@@ -2271,7 +2755,10 @@ export default {
             "dev-flow release: a client-app has no smoke recipe (`just smoke`)",
             "dev-flow release: a client-app has no deploy-* tag",
             "unknown dev-flow diagram: no atlas binary, the model is not checked",
-            "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
+            "unknown dev-flow ci: the required check names were not read (--required or --required-file)",
+            "not run dev-flow pins-fresh: no latest version given (--latest)",
+            "not run dev-flow changelog: the entry of a change (no --base)",
+            "dev-flow: 11 rules: 1 failed, 0 skipped, 2 not run, 2 unknown"
           ]
         },
         {
@@ -2331,6 +2818,16 @@ export default {
               "message": "no latest version given (--latest)",
               "rule": "pins-fresh",
               "state": "n.a."
+            },
+            {
+              "message": "",
+              "rule": "skip-no-reason",
+              "state": "ok"
+            },
+            {
+              "message": "",
+              "rule": "skip-unused",
+              "state": "ok"
             }
           ],
           "id": "no-hook",
@@ -2341,7 +2838,10 @@ export default {
             "dev-flow release: a client-app has no deploy-* tag",
             "dev-flow wiring: no hook in .pre-commit-config.yaml runs `tierline check`",
             "unknown dev-flow diagram: no atlas binary, the model is not checked",
-            "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
+            "unknown dev-flow ci: the required check names were not read (--required or --required-file)",
+            "not run dev-flow pins-fresh: no latest version given (--latest)",
+            "not run dev-flow changelog: the entry of a change (no --base)",
+            "dev-flow: 11 rules: 3 failed, 0 skipped, 2 not run, 2 unknown"
           ]
         },
         {
@@ -2396,6 +2896,16 @@ export default {
               "message": "no latest version given (--latest)",
               "rule": "pins-fresh",
               "state": "n.a."
+            },
+            {
+              "message": "",
+              "rule": "skip-no-reason",
+              "state": "ok"
+            },
+            {
+              "message": "",
+              "rule": "skip-unused",
+              "state": "ok"
             }
           ],
           "id": "warn",
@@ -2404,7 +2914,10 @@ export default {
             "dev-flow release: a client-app has no deploy-* tag",
             "dev-flow wiring: no hook in .pre-commit-config.yaml runs `tierline check`",
             "unknown dev-flow diagram: no atlas binary, the model is not checked",
-            "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
+            "unknown dev-flow ci: the required check names were not read (--required or --required-file)",
+            "not run dev-flow pins-fresh: no latest version given (--latest)",
+            "not run dev-flow changelog: the entry of a change (no --base)",
+            "dev-flow: 11 rules: 2 failed, 0 skipped, 2 not run, 2 unknown"
           ]
         },
         {
@@ -2459,6 +2972,16 @@ export default {
               "message": "no latest version given (--latest)",
               "rule": "pins-fresh",
               "state": "n.a."
+            },
+            {
+              "message": "",
+              "rule": "skip-no-reason",
+              "state": "ok"
+            },
+            {
+              "message": "",
+              "rule": "skip-unused",
+              "state": "ok"
             }
           ],
           "id": "tier",
@@ -2467,7 +2990,10 @@ export default {
             "dev-flow release: a client-app has no smoke recipe (`just smoke`)",
             "dev-flow release: a client-app has no deploy-* tag",
             "unknown dev-flow diagram: no atlas binary, the model is not checked",
-            "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
+            "unknown dev-flow ci: the required check names were not read (--required or --required-file)",
+            "not run dev-flow pins-fresh: no latest version given (--latest)",
+            "not run dev-flow changelog: the entry of a change (no --base)",
+            "dev-flow: 11 rules: 2 failed, 0 skipped, 2 not run, 2 unknown"
           ]
         },
         {
@@ -2527,6 +3053,16 @@ export default {
               "message": "no latest version given (--latest)",
               "rule": "pins-fresh",
               "state": "n.a."
+            },
+            {
+              "message": "",
+              "rule": "skip-no-reason",
+              "state": "ok"
+            },
+            {
+              "message": "",
+              "rule": "skip-unused",
+              "state": "ok"
             }
           ],
           "id": "release",
@@ -2535,7 +3071,10 @@ export default {
             "dev-flow release: a client-app has no smoke recipe (`just smoke`)",
             "dev-flow release: a client-app has no deploy-* tag",
             "unknown dev-flow diagram: no atlas binary, the model is not checked",
-            "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
+            "unknown dev-flow ci: the required check names were not read (--required or --required-file)",
+            "not run dev-flow pins-fresh: no latest version given (--latest)",
+            "not run dev-flow changelog: the entry of a change (no --base)",
+            "dev-flow: 11 rules: 1 failed, 0 skipped, 2 not run, 2 unknown"
           ]
         },
         {
@@ -2590,6 +3129,16 @@ export default {
               "message": "no latest version given (--latest)",
               "rule": "pins-fresh",
               "state": "n.a."
+            },
+            {
+              "message": "",
+              "rule": "skip-no-reason",
+              "state": "ok"
+            },
+            {
+              "message": "",
+              "rule": "skip-unused",
+              "state": "ok"
             }
           ],
           "id": "model",
@@ -2597,7 +3146,10 @@ export default {
             "dev-flow release: a client-app has no smoke recipe (`just smoke`)",
             "dev-flow release: a client-app has no deploy-* tag",
             "dev-flow diagram: no docs/architecture/dev-flow/atlas.yaml",
-            "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
+            "unknown dev-flow ci: the required check names were not read (--required or --required-file)",
+            "not run dev-flow pins-fresh: no latest version given (--latest)",
+            "not run dev-flow changelog: the entry of a change (no --base)",
+            "dev-flow: 11 rules: 2 failed, 0 skipped, 2 not run, 1 unknown"
           ]
         }
       ]
@@ -2658,6 +3210,16 @@ export default {
               "message": "no latest version given (--latest)",
               "rule": "pins-fresh",
               "state": "n.a."
+            },
+            {
+              "message": "",
+              "rule": "skip-no-reason",
+              "state": "ok"
+            },
+            {
+              "message": "",
+              "rule": "skip-unused",
+              "state": "ok"
             }
           ],
           "id": "nothing",
@@ -2665,7 +3227,10 @@ export default {
             "dev-flow release: a static-site has no smoke recipe (`just smoke`)",
             "dev-flow release: a static-site has no deploy-* tag",
             "unknown dev-flow diagram: no atlas binary, the model is not checked",
-            "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
+            "unknown dev-flow ci: the required check names were not read (--required or --required-file)",
+            "not run dev-flow pins-fresh: no latest version given (--latest)",
+            "not run dev-flow changelog: the entry of a change (no --base)",
+            "dev-flow: 11 rules: 1 failed, 0 skipped, 2 not run, 2 unknown"
           ]
         },
         {
@@ -2725,6 +3290,16 @@ export default {
               "message": "no latest version given (--latest)",
               "rule": "pins-fresh",
               "state": "n.a."
+            },
+            {
+              "message": "",
+              "rule": "skip-no-reason",
+              "state": "ok"
+            },
+            {
+              "message": "",
+              "rule": "skip-unused",
+              "state": "ok"
             }
           ],
           "id": "no-hook",
@@ -2735,7 +3310,10 @@ export default {
             "dev-flow release: a static-site has no deploy-* tag",
             "dev-flow wiring: no hook in .pre-commit-config.yaml runs `tierline check`",
             "unknown dev-flow diagram: no atlas binary, the model is not checked",
-            "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
+            "unknown dev-flow ci: the required check names were not read (--required or --required-file)",
+            "not run dev-flow pins-fresh: no latest version given (--latest)",
+            "not run dev-flow changelog: the entry of a change (no --base)",
+            "dev-flow: 11 rules: 3 failed, 0 skipped, 2 not run, 2 unknown"
           ]
         },
         {
@@ -2790,6 +3368,16 @@ export default {
               "message": "no latest version given (--latest)",
               "rule": "pins-fresh",
               "state": "n.a."
+            },
+            {
+              "message": "",
+              "rule": "skip-no-reason",
+              "state": "ok"
+            },
+            {
+              "message": "",
+              "rule": "skip-unused",
+              "state": "ok"
             }
           ],
           "id": "warn",
@@ -2798,7 +3386,10 @@ export default {
             "dev-flow release: a static-site has no deploy-* tag",
             "dev-flow wiring: no hook in .pre-commit-config.yaml runs `tierline check`",
             "unknown dev-flow diagram: no atlas binary, the model is not checked",
-            "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
+            "unknown dev-flow ci: the required check names were not read (--required or --required-file)",
+            "not run dev-flow pins-fresh: no latest version given (--latest)",
+            "not run dev-flow changelog: the entry of a change (no --base)",
+            "dev-flow: 11 rules: 2 failed, 0 skipped, 2 not run, 2 unknown"
           ]
         },
         {
@@ -2853,6 +3444,16 @@ export default {
               "message": "no latest version given (--latest)",
               "rule": "pins-fresh",
               "state": "n.a."
+            },
+            {
+              "message": "",
+              "rule": "skip-no-reason",
+              "state": "ok"
+            },
+            {
+              "message": "",
+              "rule": "skip-unused",
+              "state": "ok"
             }
           ],
           "id": "tier",
@@ -2861,7 +3462,10 @@ export default {
             "dev-flow release: a static-site has no smoke recipe (`just smoke`)",
             "dev-flow release: a static-site has no deploy-* tag",
             "unknown dev-flow diagram: no atlas binary, the model is not checked",
-            "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
+            "unknown dev-flow ci: the required check names were not read (--required or --required-file)",
+            "not run dev-flow pins-fresh: no latest version given (--latest)",
+            "not run dev-flow changelog: the entry of a change (no --base)",
+            "dev-flow: 11 rules: 2 failed, 0 skipped, 2 not run, 2 unknown"
           ]
         },
         {
@@ -2921,6 +3525,16 @@ export default {
               "message": "no latest version given (--latest)",
               "rule": "pins-fresh",
               "state": "n.a."
+            },
+            {
+              "message": "",
+              "rule": "skip-no-reason",
+              "state": "ok"
+            },
+            {
+              "message": "",
+              "rule": "skip-unused",
+              "state": "ok"
             }
           ],
           "id": "release",
@@ -2929,7 +3543,10 @@ export default {
             "dev-flow release: a static-site has no smoke recipe (`just smoke`)",
             "dev-flow release: a static-site has no deploy-* tag",
             "unknown dev-flow diagram: no atlas binary, the model is not checked",
-            "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
+            "unknown dev-flow ci: the required check names were not read (--required or --required-file)",
+            "not run dev-flow pins-fresh: no latest version given (--latest)",
+            "not run dev-flow changelog: the entry of a change (no --base)",
+            "dev-flow: 11 rules: 1 failed, 0 skipped, 2 not run, 2 unknown"
           ]
         },
         {
@@ -2984,6 +3601,16 @@ export default {
               "message": "no latest version given (--latest)",
               "rule": "pins-fresh",
               "state": "n.a."
+            },
+            {
+              "message": "",
+              "rule": "skip-no-reason",
+              "state": "ok"
+            },
+            {
+              "message": "",
+              "rule": "skip-unused",
+              "state": "ok"
             }
           ],
           "id": "model",
@@ -2991,7 +3618,10 @@ export default {
             "dev-flow release: a static-site has no smoke recipe (`just smoke`)",
             "dev-flow release: a static-site has no deploy-* tag",
             "dev-flow diagram: no docs/architecture/dev-flow/atlas.yaml",
-            "unknown dev-flow ci: the required check names were not read (--required or --required-file)"
+            "unknown dev-flow ci: the required check names were not read (--required or --required-file)",
+            "not run dev-flow pins-fresh: no latest version given (--latest)",
+            "not run dev-flow changelog: the entry of a change (no --base)",
+            "dev-flow: 11 rules: 2 failed, 0 skipped, 2 not run, 1 unknown"
           ]
         }
       ]

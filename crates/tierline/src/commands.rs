@@ -1,5 +1,6 @@
 //! One function per subcommand.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -7,7 +8,8 @@ use clap::{Args, ValueEnum};
 use serde::Serialize;
 use tierline_core::budget;
 use tierline_core::check::{
-    Finding, Options, RULES, State, check as run_rules, required_from_rules, version,
+    CATALOGUE, Example, Finding, Options, RULES, Rule, Skip, State, about_skips,
+    check as run_rules, find, parts_not_run, required_from_rules, version,
 };
 use tierline_core::flow;
 
@@ -72,10 +74,10 @@ pub(crate) struct CheckArgs {
     /// The latest released version of tierline (X.Y.Z): also judge whether the pins are behind it.
     #[arg(long, value_name = "VERSION", value_parser = release_version)]
     latest: Option<String>,
-    /// Do not fail on one rule, which still shows as skipped (repeatable): agents, tiers, release, changelog,
-    /// diagram, ci, no-vendored, wiring or pins-fresh.
-    #[arg(long, value_name = "RULE", value_parser = clap::builder::PossibleValuesParser::new(RULES))]
-    skip: Vec<String>,
+    /// Do not fail on one rule, which still shows as skipped (repeatable). A skip without a reason does not apply.
+    /// `tierline rules` lists the rules.
+    #[arg(long, value_name = "RULE=REASON", value_parser = skip_argument)]
+    skip: Vec<Skip>,
     /// One JSON object per finding.
     #[arg(long)]
     json: bool,
@@ -104,6 +106,17 @@ fn release_version(text: &str) -> Result<String, &'static str> {
     version(text)
         .map(|_| text.to_owned())
         .ok_or("not an X.Y.Z version")
+}
+
+fn skip_argument(text: &str) -> Result<Skip, String> {
+    let (rule, reason) = text.split_once('=').unwrap_or((text, ""));
+    let known =
+        find(rule).ok_or_else(|| format!("unknown rule `{rule}` (one of {})", RULES.join(", ")))?;
+    Ok(Skip {
+        rule: known.short().to_owned(),
+        reason: reason.trim().to_owned(),
+        added: None,
+    })
 }
 
 pub(crate) fn check(args: &CheckArgs) -> Result<ExitCode, Failure> {
@@ -138,6 +151,7 @@ pub(crate) fn check(args: &CheckArgs) -> Result<ExitCode, Failure> {
     // with every rule that applies skipped, an empty result would read as a clean one
     let unchecked = findings
         .iter()
+        .filter(|f| !about_skips(f))
         .all(|f| f.suppression.is_some() || f.state == State::NotApplicable);
     if matches!(args.format, Some(Format::Ommascore)) {
         let subject = args
@@ -168,17 +182,7 @@ pub(crate) fn check(args: &CheckArgs) -> Result<ExitCode, Failure> {
         for finding in &failed {
             output::line(&format!("{prefix}{}", finding.line()));
         }
-        for finding in &findings {
-            if let Some(skip) = &finding.suppression {
-                let state = records::outcome(finding.state);
-                output::error(&format!(
-                    "skipped ({}) dev-flow {}: {state}: {}",
-                    skip.who, finding.rule, finding.message
-                ));
-            } else if finding.state == State::Unknown {
-                output::error(&format!("unknown {}", finding.line()));
-            }
-        }
+        summary(&findings, &options, &failed);
     }
     if unchecked {
         output::error("dev-flow: every rule that applies is skipped, nothing was checked");
@@ -186,6 +190,164 @@ pub(crate) fn check(args: &CheckArgs) -> Result<ExitCode, Failure> {
     Ok(ExitCode::from(u8::from(
         (unchecked || !failed.is_empty()) && !args.warn,
     )))
+}
+
+/// What was skipped, did not run or could not be told, each with its reason, then the count of rules in each.
+fn summary(findings: &[Finding], options: &Options, failed: &[&Finding]) {
+    let failed: BTreeSet<&str> = failed.iter().map(|f| f.rule).collect();
+    let (mut skipped, mut not_run, mut unknown) =
+        (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
+    for finding in findings {
+        if let Some(skip) = &finding.suppression {
+            skipped.insert(finding.rule);
+            let state = records::outcome(finding.state);
+            output::error(&format!(
+                "skipped ({}) dev-flow {}: {state}: {} [reason: {}]",
+                skip.who, finding.rule, finding.message, skip.why
+            ));
+        } else if finding.state == State::Unknown {
+            unknown.insert(finding.rule);
+            output::error(&format!("unknown {}", finding.line()));
+        } else if finding.state == State::NotApplicable {
+            not_run.insert(finding.rule);
+            output::error(&format!("not run {}", finding.line()));
+        }
+    }
+    for (rule, what) in parts_not_run(findings, options) {
+        not_run.insert(rule);
+        output::error(&format!("not run dev-flow {rule}: {what}"));
+    }
+    output::error(&format!(
+        "dev-flow: {} rules: {} failed, {} skipped, {} not run, {} unknown",
+        RULES.len(),
+        failed.len(),
+        skipped.len(),
+        not_run.len(),
+        unknown.len()
+    ));
+}
+
+#[derive(Debug, Args)]
+pub(crate) struct RulesArgs {
+    /// The checkout whose `[check] skip` says which rules are off.
+    #[arg(default_value = ".")]
+    dir: PathBuf,
+    /// One JSON object per rule.
+    #[arg(long)]
+    json: bool,
+}
+
+pub(crate) fn rules(args: &RulesArgs) -> Result<ExitCode, Failure> {
+    let file = flow_of(&args.dir)?;
+    for rule in &CATALOGUE {
+        // a skip without a reason does not apply
+        let skip = file
+            .check
+            .skip
+            .iter()
+            .find(|skip| skip.rule == rule.short() && !skip.reason.is_empty());
+        let reason = skip.map(|skip| tierline_core::text::printable(&skip.reason));
+        if args.json {
+            let object = serde_json::json!({
+                "schema_version": SCHEMA_VERSION,
+                "id": rule.id,
+                "name": rule.name,
+                "on": reason.is_none(),
+                "reason": reason,
+            });
+            output::line(&object.to_string());
+        } else {
+            let state = reason.map_or_else(
+                || "on".to_owned(),
+                |why| format!("off (dev-flow.toml [check] skip: {why})"),
+            );
+            output::line(&format!("{}  {state}  {}", rule.id, rule.name));
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+#[derive(Debug, Args)]
+pub(crate) struct ExplainArgs {
+    /// A rule id (`dev-flow-tiers`) or its short name (`tiers`).
+    id: String,
+    /// One JSON object.
+    #[arg(long)]
+    json: bool,
+}
+
+fn example_json(example: &Example) -> serde_json::Value {
+    let files: serde_json::Map<String, serde_json::Value> = example
+        .files
+        .iter()
+        .map(|&(path, text)| (path.to_owned(), text.into()))
+        .collect();
+    serde_json::json!({"files": files, "args": example.args})
+}
+
+fn example_lines(title: &str, example: &Example) {
+    let args = if example.args.is_empty() {
+        String::new()
+    } else {
+        format!(" (check {})", example.args.join(" "))
+    };
+    output::line(&format!("\n{title}{args}:"));
+    for (path, text) in example.files {
+        output::line(&format!("  --- {path}"));
+        for line in text.lines() {
+            output::line(&format!("  {line}"));
+        }
+    }
+}
+
+fn entry_lines(rule: &Rule) {
+    let options = if rule.options.is_empty() {
+        "none".to_owned()
+    } else {
+        rule.options.join(", ")
+    };
+    output::line(&format!("{}: {}", rule.id, rule.name));
+    output::line(&format!("what: {}", rule.what));
+    output::line(&format!("why: {}", rule.why));
+    output::line(&format!("fix: {}", rule.fix));
+    output::line(&format!(
+        "weight: {}  basis: {}  since: {}",
+        rule.weight,
+        rule.basis.text(),
+        rule.since
+    ));
+    output::line(&format!("options: {options}"));
+}
+
+pub(crate) fn explain(args: &ExplainArgs) -> Result<ExitCode, Failure> {
+    let rule = find(&args.id).ok_or_else(|| {
+        Failure::usage(format!(
+            "unknown rule `{}` (`tierline rules` lists them)",
+            args.id
+        ))
+    })?;
+    if args.json {
+        let object = serde_json::json!({
+            "schema_version": SCHEMA_VERSION,
+            "id": rule.id,
+            "name": rule.name,
+            "what": rule.what,
+            "why": rule.why,
+            "bad": example_json(&rule.bad),
+            "good": example_json(&rule.good),
+            "fix": rule.fix,
+            "weight": rule.weight,
+            "basis": rule.basis.text(),
+            "since": rule.since,
+            "options": rule.options,
+        });
+        output::line(&object.to_string());
+    } else {
+        entry_lines(rule);
+        example_lines("bad", &rule.bad);
+        example_lines("good", &rule.good);
+    }
+    Ok(ExitCode::SUCCESS)
 }
 
 /// The limit of a tier for a repo.
