@@ -528,6 +528,55 @@ fn a_run_whose_hooks_match_no_file_is_not_a_pass() {
 }
 
 #[test]
+fn a_run_of_a_hook_whose_types_match_no_file_is_not_a_pass() {
+    let repo = Repo::new(&[], "");
+    repo.repo.write(
+        ".pre-commit-config.yaml",
+        "repos:\n-   repo: local\n    hooks:\n    -   id: a\n        types: [python]\n",
+    );
+    repo.repo.commit("types", "2030-01-02T00:00:00Z");
+    ran_nothing(&repo, &repo.run(&[]));
+}
+
+#[test]
+fn a_base_whose_changes_need_no_hook_passes_and_records_nothing() {
+    let repo = Repo::new(&["a", "b"], "");
+    repo.repo.git(&["checkout", "-qb", "work"]);
+    repo.repo.write("docs/x.md", "x\n");
+    repo.repo.commit("docs", "2030-01-02T00:00:00Z");
+    let file = repo.outside().join("result.json");
+    let done = repo.run(&["--base", "main", "--result", &file.display().to_string()]);
+    assert_eq!(code(&done), 0, "{done:?}");
+    let out = String::from_utf8_lossy(&done.stdout);
+    assert!(
+        out.contains("nothing selected, 2 hooks deferred, not recorded"),
+        "{out}"
+    );
+    assert_eq!(repo.calls(), Vec::<String>::new());
+    let result: Value = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+    assert_eq!(result["result"], "nothing");
+    assert_eq!(result["recorded"], false);
+    let check = repo.repo.run(&[
+        "record",
+        "check",
+        "HEAD",
+        "--tier",
+        "landing",
+        "--allow-deferred",
+    ]);
+    assert_eq!(code(&check), 1, "{check:?}");
+}
+
+#[test]
+fn a_base_whose_selected_hooks_find_no_file_is_not_a_pass() {
+    let repo = Repo::new(&["a"], "");
+    repo.repo.git(&["checkout", "-qb", "work"]);
+    repo.repo.git(&["rm", "-q", "a/x"]);
+    repo.repo.commit("gone", "2030-01-02T00:00:00Z");
+    ran_nothing(&repo, &repo.run(&["--base", "main"]));
+}
+
+#[test]
 fn a_hook_that_matches_no_file_is_recorded_as_skipped_beside_one_that_ran() {
     let repo = Repo::new(&["a"], "");
     repo.repo

@@ -963,21 +963,23 @@ fn a_gate_recipe_that_does_nothing_fails() {
     }
 }
 
+/// A library whose release recipe is `recipe`.
+fn library(recipe: &str) -> Fixture {
+    let repo = Fixture::good();
+    repo.write("dev-flow.toml", &FLOW.replace("web-app", "library"));
+    repo.replace("AGENTS.md", "dev-flow: web-app", "dev-flow: library");
+    repo.replace(
+        "justfile",
+        "release version:\n    prek run --all-files\n    git tag -a deploy-{{ version }} -m x\n",
+        recipe,
+    );
+    repo
+}
+
 #[test]
 fn a_release_that_tags_before_or_without_its_check_fails() {
     const NEVER: &str = "dev-flow release: recipe `release` tags with no check before it";
     const LATE: &str = "dev-flow release: recipe `release` tags before its check";
-    let library = |recipe: &str| {
-        let repo = Fixture::good();
-        repo.write("dev-flow.toml", &FLOW.replace("web-app", "library"));
-        repo.replace("AGENTS.md", "dev-flow: web-app", "dev-flow: library");
-        repo.replace(
-            "justfile",
-            "release version:\n    prek run --all-files\n    git tag -a deploy-{{ version }} -m x\n",
-            recipe,
-        );
-        repo
-    };
     library("release version:\n    git tag -a v{{ version }} -m x\n").fails_with(NEVER);
     library("release version:\n    git tag -a v{{ version }} -m x\n    just q-check\n")
         .fails_with(LATE);
@@ -996,4 +998,37 @@ fn a_release_that_tags_before_or_without_its_check_fails() {
         "#!/bin/sh\nscripts/release/check.sh v1\ngit tag -a v1 -m x\n",
     );
     script.passes();
+}
+
+#[test]
+fn a_release_is_not_checked_by_what_only_looks_like_a_check() {
+    const NEVER: &str = "dev-flow release: recipe `release` tags with no check before it";
+    let tag = "git tag -a v{{ version }} -m x";
+    let release = |before: &str| library(&format!("release version:\n    {before}\n    {tag}\n"));
+    for before in [
+        "just update-latest",
+        "just check || true",
+        "just q-check || echo failed",
+        "# first; just q-check",
+    ] {
+        release(before).fails_with(NEVER);
+    }
+    library(&format!(
+        "release version: update-latest\n    {tag}\nupdate-latest:\n    echo x\n"
+    ))
+    .fails_with(NEVER);
+    for before in [
+        "just q-check || exit 1",
+        "just release-checks",
+        "cargo clippy -- -D warnings",
+        "gh pr checks --watch",
+    ] {
+        release(before).passes();
+    }
+    let script = library("release version:\n    scripts/release.sh {{ version }}\n");
+    script.write(
+        "scripts/release.sh",
+        "#!/bin/sh\ncat <<< word\ngit tag -a v1 -m x\n",
+    );
+    script.fails_with(NEVER);
 }
