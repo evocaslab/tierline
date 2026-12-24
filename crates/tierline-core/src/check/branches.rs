@@ -1,7 +1,7 @@
 //! `branches`: which agent branches are merged and safe to delete. It only reads; the caller fetches and deletes.
 
 use super::Checkout;
-use super::landed::{commit, worktree_branches};
+use super::landed::{Holds, commit, worktree_holds};
 
 /// Only branches with these prefixes are ever deleted.
 const PREFIXES: [&str; 4] = ["feat/", "fix/", "chore/", "docs/"];
@@ -28,6 +28,8 @@ pub struct Branches {
     pub unmerged: Vec<String>,
     /// The branches a worktree holds: checked out, or being rebased or bisected there.
     pub in_worktrees: Vec<String>,
+    /// The worktree folders that are not there now.
+    pub away: Vec<String>,
     /// Agent branches at the tip of the default branch: kept, they may be newly started.
     pub at_tip: Vec<String>,
 }
@@ -77,11 +79,14 @@ fn merged(
 ///
 /// # Errors
 ///
-/// When `git` cannot list the worktrees or the branches: then nothing is known to be safe.
+/// When the worktrees or the branches cannot be read: then nothing is known to be safe.
 pub fn plan(checkout: &dyn Checkout, default: &str) -> Result<Branches, String> {
     let default = default.to_owned();
     let upstream = format!("refs/remotes/origin/{default}");
-    let in_worktrees = worktree_branches(checkout).ok_or("the worktrees cannot be listed")?;
+    let Holds {
+        branches: in_worktrees,
+        away,
+    } = worktree_holds(checkout)?;
     let mut keep = in_worktrees.clone();
     keep.push(default.clone());
     let tip =
@@ -120,6 +125,7 @@ pub fn plan(checkout: &dyn Checkout, default: &str) -> Result<Branches, String> 
         remote,
         unmerged: unmerged.lines().map(str::to_owned).collect(),
         in_worktrees,
+        away,
         at_tip,
     })
 }

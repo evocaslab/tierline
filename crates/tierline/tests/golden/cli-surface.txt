@@ -328,7 +328,7 @@ Arguments:
   [DIR]  A checkout or worktree of the repository [default: .]
 
 Options:
-      --delete    Delete the merged branches, locally and on origin, and prune stale worktree records
+      --delete    Delete the merged branches, locally and on origin
       --dry-run   Only report, which is the default
       --no-fetch  Judge by the refs the clone has, without `git fetch --prune origin`; never with --delete
   -h, --help      Print help

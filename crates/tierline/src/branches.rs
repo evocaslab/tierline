@@ -36,7 +36,7 @@ pub(crate) struct BranchesArgs {
     /// A checkout or worktree of the repository.
     #[arg(default_value = ".")]
     dir: PathBuf,
-    /// Delete the merged branches, locally and on origin, and prune stale worktree records.
+    /// Delete the merged branches, locally and on origin.
     #[arg(long)]
     delete: bool,
     /// Only report, which is the default.
@@ -79,13 +79,16 @@ fn must(disk: &Disk, args: &[&str]) -> Result<String, Failure> {
     })
 }
 
-/// The default branch `origin` has now; without the network, the one this clone last heard of.
+/// The default branch `origin` has now; only without the network, the one this clone last heard of.
 fn default_of(disk: &Disk, network: bool) -> Result<String, Failure> {
     if network {
         let answer = must(disk, &["ls-remote", "--symref", "origin", "HEAD"])?;
-        if let Some(name) = landed::remote_default(&answer) {
-            return Ok(name);
-        }
+        return landed::remote_default(&answer).ok_or_else(|| {
+            Failure::usage(
+                "origin names no default branch: its HEAD is detached or points at no branch. \
+                 Set HEAD on the remote, or look without the network with --no-fetch",
+            )
+        });
     }
     Ok(landed::default_branch(disk))
 }
@@ -109,7 +112,7 @@ pub(crate) fn landed(args: &LandedArgs) -> Result<ExitCode, Failure> {
         must(&disk, &["fetch", "-q", "origin"])?;
     }
     let default = default_of(&disk, !args.no_fetch)?;
-    let findings = landed::judge(&disk, &default, &args.names);
+    let findings = landed::judge(&disk, &default, &args.names).map_err(Failure::usage)?;
     for finding in &findings {
         let mark = match finding.state {
             State::Ok => "ok    ",
@@ -153,8 +156,8 @@ fn delete_local(disk: &Disk, really: bool, tip: &Tip) -> bool {
     let full = format!("refs/heads/{}", tip.name);
     let shown = format!("update-ref --no-deref -d {full} {}", tip.sha);
     // Asked again: a worktree may have taken the branch since it was judged.
-    let held =
-        really && landed::worktree_branches(disk).is_none_or(|held| held.contains(&tip.name));
+    let held = really
+        && !landed::worktree_holds(disk).is_ok_and(|held| !held.branches.contains(&tip.name));
     if held {
         output::line(&format!("FAILED (a worktree holds it, kept): git {shown}"));
         return false;
@@ -174,11 +177,6 @@ pub(crate) fn branches(args: &BranchesArgs) -> Result<ExitCode, Failure> {
     let disk = disk(&args.dir)?;
     if !args.no_fetch {
         must(&disk, &["fetch", "--quiet", "--prune", "origin"])?;
-    }
-    if args.delete {
-        must(&disk, &["worktree", "prune"])?;
-    } else {
-        output::line("would run: git worktree prune");
     }
     let default = default_of(&disk, !args.no_fetch)?;
     let plan = branches::plan(&disk, &default).map_err(Failure::usage)?;
@@ -217,6 +215,15 @@ pub(crate) fn branches(args: &BranchesArgs) -> Result<ExitCode, Failure> {
     output::line("Checked out, rebased or bisected in worktrees (kept):");
     for name in &plan.in_worktrees {
         output::line(&format!("  {}", printable(name)));
+    }
+    if !plan.away.is_empty() {
+        output::line(
+            "Worktree folders that are away (their branches are kept; `git worktree unlock` and `git worktree prune` \
+             forget one for good):",
+        );
+        for folder in &plan.away {
+            output::line(&format!("  {}", printable(folder)));
+        }
     }
     if !args.delete {
         output::line("Dry run: nothing was deleted. `tierline branches --delete` deletes.");
