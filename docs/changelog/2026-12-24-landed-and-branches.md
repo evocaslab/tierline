@@ -18,4 +18,6 @@
 
 ## Skipped
 
-- No release and no tag. The three scripts of this repository are removed after a release has the commands.
+- No release and no tag. This repository's own three scripts are removed here: its gate runs `check` from source.
+  `just git-cleanup` and `just q-landed` run the commands from source, and `just setup-just` no longer sets up shell
+  completion.

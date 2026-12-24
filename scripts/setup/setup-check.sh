@@ -34,7 +34,7 @@ tool() {
 echo "== tools"
 tool need git "install git"
 tool need uv "curl -LsSf https://astral.sh/uv/install.sh | sh"
-tool need just "just setup-just (or: bash scripts/setup/setup-just.sh)"
+tool need just "uv tool install rust-just"
 tool need gh "install GitHub CLI, then: gh auth login && gh auth setup-git"
 if [[ -f web/package.json ]]; then
     # A repo with a web/ app needs Node and pnpm for the gate.

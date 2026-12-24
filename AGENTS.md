@@ -98,7 +98,7 @@ git worktree add -b <type>/<short-name> .worktrees/<short-name> origin/main
 - Push every commit right away; work in progress goes to the work branch only. Never leave `main` ahead of
   `origin/main`.
 - Land when the gate is green, only by the T2 step of the development flow, which merges `origin/main` first and
-  gates the merged tree; then remove the worktree and run `just git-cleanup`.
+  gates the merged tree; then remove the worktree and run `just git-cleanup --delete`.
 - Do not land, and ask instead, when the user wants to review first or asked for a PR, the gate
   fails, a merge conflict was not trivial, or the change is hard to undo (data, secrets, CI, deploy).
 

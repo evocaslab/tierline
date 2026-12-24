@@ -11,7 +11,7 @@ needs:
   - {kind: tool, name: python, pinned_by: .python-version, contexts: [develop, test], level: required,
      why: the interpreter uv installs for the packages and scripts, check: command, fix: installed by uv sync}
   - {kind: tool, name: just, min: "1.40", contexts: [develop, test, release], level: required,
-     why: every command is a recipe, check: command, fix: "just setup-just (or: bash scripts/setup/setup-just.sh)"}
+     why: every command is a recipe, check: command, fix: "uv tool install rust-just"}
   - {kind: tool, name: prek, contexts: [develop], level: required, why: runs the gate hooks (.pre-commit-config.yaml),
      check: command, fix: just setup-hooks}
   - {kind: tool, name: gh, contexts: [develop, release, ci], level: required,
