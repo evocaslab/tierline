@@ -89,7 +89,7 @@ tierline select --base origin/main     # the hooks the changes need, and the com
 tierline shard --times times.jsonl --budget 420 --cores 16   # split the hooks into shards by their measured time
 tierline run --tier landing                            # run the gate hook by hook, record the result
 tierline run --tier push --fix                         # a fixer's changes are no failure; lists the changed files
-TIERLINE_HOOK_CACHE=1 tierline run --tier landing      # skip a hook that passed on this very content
+TIERLINE_HOOK_CACHE=1 tierline run --tier landing      # skip a hook that passed on this content, index and commit
 tierline record add --tier landing --result pass       # a tier record as a git note on HEAD
 tierline record check HEAD --tier landing              # exit 0 when the records prove a pass of the tree
 tierline record merge refs/notes/remotes/origin/tierline   # join the fetched records with the local ones

@@ -732,3 +732,19 @@ fn a_failure_that_may_be_the_latest_periodic_record_is_not_passed_over(#[case] t
     });
     assert!(!state.ok, "{state:?}");
 }
+
+#[test]
+fn a_deferred_hook_has_no_periodic_pass() {
+    let now = crate::time::timestamp("2030-01-02T01:00:00Z").unwrap();
+    let hooks = Some(vec![crate::record::HookRun {
+        id: "web".to_owned(),
+        result: crate::record::HookResult::Pass,
+        s: None,
+    }]);
+    for deferred in [Some(vec!["web".to_owned()]), None] {
+        let mut record = periodic_record("2030-01-02T00:00:00Z", "pass", Some("h"), hooks.clone());
+        record.deferred = deferred;
+        let state = periodic_state(&[record], "nightly", 129_600.0, Some("h"), now, |_| true);
+        assert!(state.passed_hooks.is_empty(), "{state:?}");
+    }
+}
