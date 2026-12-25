@@ -1,4 +1,5 @@
 use super::*;
+use rstest::rstest;
 
 const CONFIG: &str = "
 default_stages: [pre-commit]
@@ -145,37 +146,37 @@ fn duplicate_ids_are_one_id_in_each_of_their_stages() {
     assert_eq!(found.command.len(), 2);
 }
 
+#[rstest]
+#[case::uv_lock(CONFIG, "uv.lock", "full-on: uv.lock")]
+#[case::pnpm_lock(CONFIG, "web/pnpm-lock.yaml", "full-on: web/")]
+#[case::dev_flow_file(CONFIG, "dev-flow.toml", "full-on: dev-flow.toml")]
+#[case::hook_config_without_base(
+    CONFIG,
+    ".pre-commit-config.yaml",
+    "hook config changed without readable base config"
+)]
+#[case::generated_folder(CONFIG, "gen/x", "full-on: gen/x")]
+#[case::broken_yaml("repos: [", "a", "cannot be read")]
+#[case::not_a_hook_config("a: 1", "a", "cannot be read")]
+#[case::meta_repo("repos: [{repo: meta, hooks: [{id: identity}]}]", "a", "meta")]
+#[case::hook_id_with_a_colon(
+    "repos: [{repo: local, hooks: [{id: 'a:b'}]}]",
+    "a",
+    "cannot be passed"
+)]
+fn some_changes_and_configs_ask_for_everything(
+    #[case] config: &str,
+    #[case] path: &str,
+    #[case] reason: &str,
+) {
+    let found = of(config, &[path]);
+    assert_eq!(found.mode, Mode::Full, "{path}");
+    assert!(found.reason.unwrap().contains(reason), "{path}: {reason}");
+    assert_ne!(found.command, Vec::<Vec<String>>::new());
+}
+
 #[test]
-fn some_changes_and_configs_ask_for_everything() {
-    let cases = [
-        (CONFIG, "uv.lock", "full-on: uv.lock"),
-        (CONFIG, "web/pnpm-lock.yaml", "full-on: web/"),
-        (CONFIG, "dev-flow.toml", "full-on: dev-flow.toml"),
-        (
-            CONFIG,
-            ".pre-commit-config.yaml",
-            "hook config changed without readable base config",
-        ),
-        (CONFIG, "gen/x", "full-on: gen/x"),
-        ("repos: [", "a", "cannot be read"),
-        ("a: 1", "a", "cannot be read"),
-        (
-            "repos: [{repo: meta, hooks: [{id: identity}]}]",
-            "a",
-            "meta",
-        ),
-        (
-            "repos: [{repo: local, hooks: [{id: 'a:b'}]}]",
-            "a",
-            "cannot be passed",
-        ),
-    ];
-    for (config, path, reason) in cases {
-        let found = of(config, &[path]);
-        assert_eq!(found.mode, Mode::Full, "{path}");
-        assert!(found.reason.unwrap().contains(reason), "{path}: {reason}");
-        assert_ne!(found.command, Vec::<Vec<String>>::new());
-    }
+fn a_changed_submodule_asks_for_everything() {
     let submodule = Change {
         submodule: true,
         ..Change::file("lib")

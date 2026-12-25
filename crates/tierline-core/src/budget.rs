@@ -129,6 +129,7 @@ pub fn limit(name: &'static str, flow: Option<&FlowFile>) -> Result<(f64, Source
 mod tests {
     use super::*;
     use crate::flow::parse;
+    use rstest::rstest;
 
     #[test]
     fn override_beats_budget_beats_default() {
@@ -153,22 +154,27 @@ mod tests {
         );
     }
 
+    #[rstest]
+    #[case::idle(0.0, 32.0, 1.0)]
+    #[case::one_per_cpu(32.0, 32.0, 1.0)]
+    #[case::quarter_over(40.0, 32.0, 0.64)]
+    #[case::half_over(48.0, 32.0, 4.0 / 9.0)]
+    #[case::twice_the_cpus(64.0, 32.0, 0.25)]
+    #[case::far_over(500.0, 32.0, 0.25)]
+    #[case::infinite_load(f64::INFINITY, 32.0, 0.25)]
+    #[case::load_not_a_number(f64::NAN, 32.0, 1.0)]
+    #[case::no_cpus_known(8.0, 0.0, 1.0)]
+    fn a_loaded_second_counts_for_less_down_to_the_floor(
+        #[case] load: f64,
+        #[case] cpus: f64,
+        #[case] share: f64,
+    ) {
+        let got = fair_share(load, cpus);
+        assert!((got - share).abs() < 1e-9, "{load} on {cpus}: {got}");
+    }
+
     #[test]
-    fn a_loaded_second_counts_for_less_down_to_the_floor() {
-        for (load, cpus, share) in [
-            (0.0, 32.0, 1.0),
-            (32.0, 32.0, 1.0),
-            (40.0, 32.0, 0.64),
-            (48.0, 32.0, 4.0 / 9.0),
-            (64.0, 32.0, 0.25),
-            (500.0, 32.0, 0.25),
-            (f64::INFINITY, 32.0, 0.25),
-            (f64::NAN, 32.0, 1.0),
-            (8.0, 0.0, 1.0),
-        ] {
-            let got = fair_share(load, cpus);
-            assert!((got - share).abs() < 1e-9, "{load} on {cpus}: {got}");
-        }
+    fn the_kill_factor_and_the_floor_give_the_stuck_factor() {
         assert!((KILL_FACTOR / FAIR_FLOOR - STUCK_FACTOR).abs() < 1e-9);
     }
 

@@ -148,6 +148,7 @@ pub(super) fn check(repo: &Repo<'_>, latest: &str) -> Vec<Finding> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rstest::rstest;
 
     #[test]
     fn only_release_versions_are_read() {
@@ -158,17 +159,18 @@ mod tests {
         }
     }
 
-    #[test]
-    fn the_first_older_part_is_named() {
-        for (pinned, latest, part) in [
-            ([0, 6, 0], [1, 0, 0], Some("major")),
-            ([0, 6, 9], [0, 7, 0], Some("minor")),
-            ([0, 6, 0], [0, 6, 1], Some("patch")),
-            ([0, 6, 0], [0, 6, 0], None),
-            ([1, 0, 0], [0, 9, 9], None),
-        ] {
-            assert_eq!(behind(pinned, latest), part, "{pinned:?} {latest:?}");
-        }
+    #[rstest]
+    #[case::older_major([0, 6, 0], [1, 0, 0], Some("major"))]
+    #[case::older_minor([0, 6, 9], [0, 7, 0], Some("minor"))]
+    #[case::older_patch([0, 6, 0], [0, 6, 1], Some("patch"))]
+    #[case::same_version([0, 6, 0], [0, 6, 0], None)]
+    #[case::pinned_is_newer([1, 0, 0], [0, 9, 9], None)]
+    fn the_first_older_part_is_named(
+        #[case] pinned: [u64; 3],
+        #[case] latest: [u64; 3],
+        #[case] part: Option<&str>,
+    ) {
+        assert_eq!(behind(pinned, latest), part, "{pinned:?} {latest:?}");
     }
 
     #[test]

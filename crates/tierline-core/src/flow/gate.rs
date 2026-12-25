@@ -167,6 +167,7 @@ fn parse_scope(
 mod tests {
     use super::*;
     use crate::flow::{FlowError, parse};
+    use rstest::rstest;
 
     #[test]
     fn parses_valid_gate_scopes() {
@@ -184,54 +185,47 @@ mod tests {
         assert_eq!(file.gate.scopes[0].command, "just q-docs");
     }
 
-    #[test]
-    fn refuses_invalid_gate_scopes() {
-        let cases = [
-            ("gate = 1", "gate must be a table"),
-            ("[gate]\nother = 1", "gate has unknown keys: other"),
-            (
-                "[gate]\nscopes = 1",
-                "gate.scopes must be an array of tables",
-            ),
-            (
-                "[[gate.scopes]]\nother = 1",
-                "gate.scopes 1 has unknown keys: other",
-            ),
-            ("[[gate.scopes]]", "gate.scopes 1: name is required"),
-            (
-                "[[gate.scopes]]\nname = \"full\"\npaths = [\"docs/**\"]\ncommand = \"just q\"",
-                "gate.scopes 1.name: `full` is reserved",
-            ),
-            (
-                "[[gate.scopes]]\nname = \"docs\"",
-                "gate.scopes 1 (docs): command is required",
-            ),
-            (
-                "[[gate.scopes]]\nname = \"docs\"\ncommand = \"just q-docs\"",
-                "gate.scopes 1 (docs): paths is required",
-            ),
-            (
-                "[[gate.scopes]]\nname = \"docs\"\ncommand = \"just q-docs\"\npaths = []",
-                "gate.scopes 1 (docs).paths must name at least one glob pattern",
-            ),
-            (
-                "[[gate.scopes]]\nname = \"docs\"\ncommand = \"just q-docs\"\npaths = [\"[unclosed\"]",
-                "unclosed character class in glob",
-            ),
-            (
-                "[[gate.scopes]]\nname = \"docs\"\ncommand = \"just q-docs\"\npaths = [\"docs/**\"]\n\
+    #[rstest]
+    #[case::gate_not_a_table("gate = 1", "gate must be a table")]
+    #[case::unknown_gate_key("[gate]\nother = 1", "gate has unknown keys: other")]
+    #[case::scopes_not_tables("[gate]\nscopes = 1", "gate.scopes must be an array of tables")]
+    #[case::unknown_scope_key(
+        "[[gate.scopes]]\nother = 1",
+        "gate.scopes 1 has unknown keys: other"
+    )]
+    #[case::name_missing("[[gate.scopes]]", "gate.scopes 1: name is required")]
+    #[case::reserved_name(
+        "[[gate.scopes]]\nname = \"full\"\npaths = [\"docs/**\"]\ncommand = \"just q\"",
+        "gate.scopes 1.name: `full` is reserved"
+    )]
+    #[case::command_missing(
+        "[[gate.scopes]]\nname = \"docs\"",
+        "gate.scopes 1 (docs): command is required"
+    )]
+    #[case::paths_missing(
+        "[[gate.scopes]]\nname = \"docs\"\ncommand = \"just q-docs\"",
+        "gate.scopes 1 (docs): paths is required"
+    )]
+    #[case::paths_empty(
+        "[[gate.scopes]]\nname = \"docs\"\ncommand = \"just q-docs\"\npaths = []",
+        "gate.scopes 1 (docs).paths must name at least one glob pattern"
+    )]
+    #[case::unclosed_glob(
+        "[[gate.scopes]]\nname = \"docs\"\ncommand = \"just q-docs\"\npaths = [\"[unclosed\"]",
+        "unclosed character class in glob"
+    )]
+    #[case::duplicate_name(
+        "[[gate.scopes]]\nname = \"docs\"\ncommand = \"just q-docs\"\npaths = [\"docs/**\"]\n\
                  [[gate.scopes]]\nname = \"docs\"\ncommand = \"just q-docs\"\npaths = [\"README.md\"]",
-                "duplicate scope name `docs`",
-            ),
-        ];
-        for (content, expected) in cases {
-            let got = parse(&format!("kind = \"tool\"\n{content}"));
-            match got {
-                Err(FlowError::Invalid(msg)) => {
-                    assert!(msg.contains(expected), "{content}: {msg}");
-                }
-                other => panic!("{content}: expected Invalid({expected}), got {other:?}"),
+        "duplicate scope name `docs`"
+    )]
+    fn refuses_invalid_gate_scopes(#[case] content: &str, #[case] expected: &str) {
+        let got = parse(&format!("kind = \"tool\"\n{content}"));
+        match got {
+            Err(FlowError::Invalid(msg)) => {
+                assert!(msg.contains(expected), "{content}: {msg}");
             }
+            other => panic!("{content}: expected Invalid({expected}), got {other:?}"),
         }
     }
 

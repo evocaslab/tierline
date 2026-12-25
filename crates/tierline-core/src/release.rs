@@ -335,21 +335,19 @@ pub fn newest<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rstest::rstest;
 
-    #[test]
-    fn a_glob_reads_as_fnmatch() {
-        for (pattern, name, matches) in [
-            ("*.sql", "0001_a.sql", true),
-            ("*.sql", "a.sqlx", false),
-            ("v?.txt", "v1.txt", true),
-            ("v[0-9]*", "v2", true),
-            ("v[!0-9]*", "v2", false),
-            ("[]a]", "]", true),
-            ("a[b", "a[b", true),
-            ("a.b", "axb", false),
-        ] {
-            let read = glob(pattern).unwrap();
-            assert_eq!(read.is_match(name), matches, "{pattern} on {name}");
-        }
+    #[rstest]
+    #[case::star_takes_the_suffix("*.sql", "0001_a.sql", true)]
+    #[case::star_keeps_the_end("*.sql", "a.sqlx", false)]
+    #[case::question_is_one_character("v?.txt", "v1.txt", true)]
+    #[case::class_range("v[0-9]*", "v2", true)]
+    #[case::negated_class("v[!0-9]*", "v2", false)]
+    #[case::bracket_inside_class("[]a]", "]", true)]
+    #[case::unclosed_class_is_literal("a[b", "a[b", true)]
+    #[case::dot_is_literal("a.b", "axb", false)]
+    fn a_glob_reads_as_fnmatch(#[case] pattern: &str, #[case] name: &str, #[case] matches: bool) {
+        let read = glob(pattern).unwrap();
+        assert_eq!(read.is_match(name), matches, "{pattern} on {name}");
     }
 }
