@@ -618,5 +618,6 @@ fn a_run_of_the_manual_stage_is_not_carried_by_a_gate_pass() {
     assert_eq!(repo.calls(), ["a"]);
     let done = repo.run(&["--stage", "manual"]);
     assert_eq!(code(&done), 0, "{done:?}");
-    assert_eq!(repo.calls(), ["hand"], "{done:?}");
+    // the calls of both runs: the second one ran the manual hook instead of being carried
+    assert_eq!(repo.calls(), ["a", "hand"], "{done:?}");
 }
