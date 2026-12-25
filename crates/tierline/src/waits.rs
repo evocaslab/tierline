@@ -62,6 +62,39 @@ impl Waits {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::Waits;
+
+    /// Whether `text` in a log means waiting, with these two markers.
+    fn open(text: &str, open: &str, done: &str) -> bool {
+        let dir = tempfile::tempdir().ok();
+        let log = dir.as_ref().map(|dir| dir.path().join("log"));
+        let written = log
+            .as_ref()
+            .is_some_and(|log| std::fs::write(log, text).is_ok());
+        assert!(written, "no log to read");
+        Waits {
+            logs: log.into_iter().collect(),
+            open: Some(open.to_owned()),
+            done: Some(done.to_owned()),
+            queues: Vec::new(),
+        }
+        .open_in_a_log()
+    }
+
+    #[test]
+    fn an_open_text_inside_the_done_text_opens_no_wait() {
+        assert!(open("waiting\n", "waiting", "done waiting"));
+        assert!(!open("waiting\ndone waiting\n", "waiting", "done waiting"));
+        assert!(open(
+            "waiting\ndone waiting\nwaiting\n",
+            "waiting",
+            "done waiting"
+        ));
+    }
+}
+
 /// The folders `pattern` names now: a part that is exactly `*` stands for every entry there.
 fn folders(pattern: &Path) -> Vec<PathBuf> {
     pattern

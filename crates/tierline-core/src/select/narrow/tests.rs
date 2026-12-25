@@ -260,3 +260,17 @@ fn workspace_root_and_unmapped_changes_fail_open_in_enforce_mode() {
     assert_eq!(lock.narrowed, Vec::<Narrowed>::new());
     assert_eq!(lock.command, [vec!["prek", "run", "--all-files"]]);
 }
+
+#[test]
+fn the_root_package_is_a_dependent_of_the_members_it_needs() {
+    let found = manifests(&[(
+        "Cargo.toml",
+        "[package]\nname = \"rootpkg\"\n[dependencies]\ncore = { package = \"core-x\", path = \"crates/core\" }\n\
+         [workspace]\nmembers = [\"crates/*\"]\nexclude = [\"crates/skipped\"]\n\
+         [workspace.dependencies]\nmid = { path = \"crates/mid\" }\n",
+    )]);
+    assert_eq!(
+        packages(&found, &["crates/core/src/lib.rs"]).unwrap(),
+        ["app", "core-x", "mid", "rootpkg"]
+    );
+}

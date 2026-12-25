@@ -313,3 +313,45 @@ fn what_cannot_be_judged_is_never_a_pass() {
     std::fs::remove_dir_all(dir.path().join(".git")).unwrap();
     assert_eq!(run(&dir, &[]).status.code(), Some(2));
 }
+
+#[test]
+fn a_crate_in_a_one_letter_folder_keeps_its_files_from_the_root_package() {
+    let dir = repo(&[
+        ("splitcheck.toml", "[limits]\npackage-lines = 1\n"),
+        ("Cargo.toml", "[package]\nname = \"root\"\n"),
+        ("a/Cargo.toml", "[package]\nname = \"sub\"\n"),
+        ("a/src/lib.rs", "// one\n// two\n"),
+    ]);
+    let done = run(&dir, &["--json"]);
+    assert_eq!(done.status.code(), Some(1), "{done:?}");
+    let paths: Vec<String> = out(&done)
+        .iter()
+        .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
+        .map(|row| row["path"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(paths, ["a"]);
+}
+
+#[test]
+fn a_record_keeps_one_baseline_when_its_header_has_a_comment() {
+    let dir = repo(&[
+        (
+            "splitcheck.toml",
+            "[limits]\nfile-lines = 3\n\n[baseline] # recorded\n",
+        ),
+        ("a.py", BIG),
+    ]);
+    assert_eq!(run(&dir, &["--record"]).status.code(), Some(0));
+    let done = run(&dir, &[]);
+    assert_eq!(done.status.code(), Some(0), "{done:?}");
+}
+
+#[test]
+fn a_record_refuses_to_drop_an_indented_table_after_the_baseline() {
+    let text = "[baseline]\n\n  [limits]\n  file-lines = 3\n";
+    let dir = repo(&[("splitcheck.toml", text), ("a.py", BIG)]);
+    let done = run(&dir, &["--record"]);
+    assert_ne!(done.status.code(), Some(0), "{done:?}");
+    let kept = std::fs::read_to_string(dir.path().join("splitcheck.toml")).unwrap();
+    assert_eq!(kept, text);
+}
