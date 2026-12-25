@@ -598,7 +598,8 @@ fn a_periodic_pass_needs_a_pass_of_every_covered_hook() {
             &line,
             "HEAD",
         ]);
-        let (found, _) = prove(&fixture);
+        let done = fixture.run(&["proof", "--records", "--nightly-runs", ".git/nightly.json"]);
+        let found = lines(&done.stdout);
         assert!(
             found.iter().any(|line| line.starts_with(expected)),
             "{hooks}: {found:#?}"
