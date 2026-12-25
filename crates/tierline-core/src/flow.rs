@@ -539,6 +539,7 @@ fn is_version(text: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rstest::rstest;
 
     fn why(content: &str) -> String {
         parse(content).map_or_else(|error| error.to_string(), |_| String::new())
@@ -596,163 +597,136 @@ mod tests {
         assert_eq!(with_fix.fix_commands("release"), empty);
     }
 
-    #[test]
-    fn wrong_fix_section_is_refused() {
-        let kind = "kind = \"tool\"\n";
-        let cases = [
-            ("fix = 1", "fix must be a table"),
-            ("[fix]\nbogus = [\"x\"]", "fix: unknown tier `bogus`"),
-            (
-                "[fix]\nT0 = \"cargo fmt\"",
-                "fix.T0 must be a list of command lines",
-            ),
-            ("[fix]\nT0 = [\"\"]", "fix.T0 1 must be a non-empty string"),
-        ];
-        for (content, expected) in cases {
-            let got = why(&format!("{kind}{content}"));
-            assert!(
-                got.starts_with("dev-flow.toml: ") && got.contains(expected),
-                "{content}: {got}"
-            );
-        }
+    #[rstest]
+    #[case::not_a_table("fix = 1", "fix must be a table")]
+    #[case::unknown_tier("[fix]\nbogus = [\"x\"]", "fix: unknown tier `bogus`")]
+    #[case::not_a_list("[fix]\nT0 = \"cargo fmt\"", "fix.T0 must be a list of command lines")]
+    #[case::empty_line("[fix]\nT0 = [\"\"]", "fix.T0 1 must be a non-empty string")]
+    fn wrong_fix_section_is_refused(#[case] content: &str, #[case] expected: &str) {
+        let got = why(&format!("kind = \"tool\"\n{content}"));
+        assert!(
+            got.starts_with("dev-flow.toml: ") && got.contains(expected),
+            "{content}: {got}"
+        );
     }
 
-    #[test]
-    fn wrong_check_section_is_refused() {
-        let kind = "kind = \"tool\"\n";
-        let cases = [
-            ("check = 1", "check must be a table"),
-            ("[check]\nx = 1", "check has unknown keys: x"),
-            (
-                "[check]\nskip = \"agents\"",
-                "check.skip must be a list of rule names or {rule, reason} tables",
-            ),
-            ("[check]\nskip = [1]", "check.skip 1 must be a rule name"),
-            ("[check]\nskip = [{}]", "check.skip 1 names no rule"),
-            (
-                "[check]\nskip = [{ rule = \"ci\", why = \"x\" }]",
-                "check.skip 1 has unknown keys: why",
-            ),
-            (
-                "[check]\nskip = [{ rule = \"ci\", added = \"soon\" }]",
-                "check.skip 1.added must be a YYYY-MM-DD date",
-            ),
-            (
-                "[check]\nskip = [\"bogus\"]",
-                "check.skip: unknown rule `bogus`",
-            ),
-        ];
-        for (content, expected) in cases {
-            let got = why(&format!("{kind}{content}"));
-            assert!(
-                got.starts_with("dev-flow.toml: ") && got.contains(expected),
-                "{content}: {got}"
-            );
-        }
+    #[rstest]
+    #[case::not_a_table("check = 1", "check must be a table")]
+    #[case::unknown_key("[check]\nx = 1", "check has unknown keys: x")]
+    #[case::skip_not_a_list(
+        "[check]\nskip = \"agents\"",
+        "check.skip must be a list of rule names or {rule, reason} tables"
+    )]
+    #[case::skip_not_a_name("[check]\nskip = [1]", "check.skip 1 must be a rule name")]
+    #[case::skip_names_no_rule("[check]\nskip = [{}]", "check.skip 1 names no rule")]
+    #[case::skip_unknown_key(
+        "[check]\nskip = [{ rule = \"ci\", why = \"x\" }]",
+        "check.skip 1 has unknown keys: why"
+    )]
+    #[case::skip_bad_date(
+        "[check]\nskip = [{ rule = \"ci\", added = \"soon\" }]",
+        "check.skip 1.added must be a YYYY-MM-DD date"
+    )]
+    #[case::skip_unknown_rule("[check]\nskip = [\"bogus\"]", "check.skip: unknown rule `bogus`")]
+    fn wrong_check_section_is_refused(#[case] content: &str, #[case] expected: &str) {
+        let got = why(&format!("kind = \"tool\"\n{content}"));
+        assert!(
+            got.starts_with("dev-flow.toml: ") && got.contains(expected),
+            "{content}: {got}"
+        );
     }
 
-    #[test]
-    fn each_wrong_shape_is_refused_with_its_line() {
-        let kind = "kind = \"tool\"\n";
-        let cases = [
-            ("a = 1\nb = 2", "the file has unknown keys: a, b"),
-            ("", "kind must be one of desktop-app, library"),
-            ("kind = \"app\"", "kind must be one of"),
-        ];
-        for (content, expected) in cases {
-            assert!(
-                why(content).contains(expected),
-                "{content}: {}",
-                why(content)
-            );
-        }
-        let cases = [
-            ("tool = \"1.0\"", "tool must be a version \"X.Y.Z\""),
-            ("tiers = 1", "tiers must be a table"),
-            ("[tiers]\nT9 = \"x\"", "tiers has unknown keys: T9"),
-            ("[budgets]\nx = 1", "budgets has unknown keys: x"),
-            ("offline = 1", "offline must be true or false"),
-            ("load-fair = 1", "load-fair must be true or false"),
-            ("[tiers]\nT0 = \" \"", "tiers.T0 must be a non-empty string"),
-            (
-                "[budgets]\ncommit = true",
-                "budgets.commit must be a positive number of seconds",
-            ),
-            (
-                "[budgets]\ncommit = inf",
-                "budgets.commit must be a positive number",
-            ),
-            ("override = 1", "override must be an array of tables"),
-            ("override = [1]", "override 1 must be a table"),
-            ("[[override]]\nx = 1", "override 1 has unknown keys: x"),
-            (
-                "[[override]]\ntier = \"T0\"",
-                "override 1: tier must be one of commit",
-            ),
-            (
-                "[[override]]\ntier = \"commit\"\nlimit = 1",
-                "override 1 (commit): refused, it has no reason",
-            ),
-            (
-                "[[override]]\ntier = \"commit\"\nreason = \"r\"",
-                "override 1 (commit): limit must be a positive number",
-            ),
-            (
-                "[[override]]\ntier=\"commit\"\nlimit=1\nreason=\"r\"\n[[override]]\ntier=\"commit\"\nlimit=2\nreason=\"r\"",
-                "override 2: a second override of commit",
-            ),
-            ("prepare = \"x\"", "prepare must be a list of command lines"),
-            ("diagram = 1", "diagram must be a table"),
-            ("select = 1", "select must be a table"),
-            ("[select]\nx = 1", "select has unknown keys: x"),
-            (
-                "[select]\nfull-on = \"a\"",
-                "select.full-on must be a list of patterns",
-            ),
-            (
-                "[select]\nfull-on = [1]",
-                "select.full-on 1 must be a non-empty string",
-            ),
-            ("[diagram]\nage = 1", "diagram has unknown keys: age"),
-            ("[run]\nshards = 2", "run has unknown keys: shards"),
-            (
-                "[run.locks]\ncargo = []",
-                "run.locks.cargo must be a list of hook ids",
-            ),
-            (
-                "[diagram]\ncurrent-by = \" \"",
-                "diagram.current-by must be a non-empty string",
-            ),
-            ("prepare = [\"\"]", "prepare 1 must be a non-empty string"),
-            ("placement = 1", "placement must be a table of actions"),
-            (
-                "[placement.\" \"]",
-                "placement: an action name must not be blank",
-            ),
-            (
-                "[placement.lint]\nspeed = 1",
-                "placement.lint has unknown keys: speed",
-            ),
-            (
-                "[placement.lint]\nscope = \"some\"",
-                "placement.lint: scope must be one of changed-files, all",
-            ),
-            (
-                "[placement.lint]\nneeds-merged-tree = \"yes\"",
-                "needs-merged-tree must be true or false",
-            ),
-            (
-                "[placement.lint]\ncacheable-by = 1",
-                "cacheable-by must be one of tree, none",
-            ),
-        ];
-        for (content, expected) in cases {
-            let got = why(&format!("{kind}{content}"));
-            assert!(
-                got.starts_with("dev-flow.toml: ") && got.contains(expected),
-                "{content}: {got}"
-            );
-        }
+    #[rstest]
+    #[case::unknown_keys("a = 1\nb = 2", "the file has unknown keys: a, b")]
+    #[case::no_kind("", "kind must be one of desktop-app, library")]
+    #[case::unknown_kind("kind = \"app\"", "kind must be one of")]
+    fn a_wrong_top_level_is_refused_with_its_line(#[case] content: &str, #[case] expected: &str) {
+        assert!(
+            why(content).contains(expected),
+            "{content}: {}",
+            why(content)
+        );
+    }
+
+    #[rstest]
+    #[case::tool_not_a_version("tool = \"1.0\"", "tool must be a version \"X.Y.Z\"")]
+    #[case::tiers_not_a_table("tiers = 1", "tiers must be a table")]
+    #[case::unknown_tier("[tiers]\nT9 = \"x\"", "tiers has unknown keys: T9")]
+    #[case::unknown_budget("[budgets]\nx = 1", "budgets has unknown keys: x")]
+    #[case::offline_not_bool("offline = 1", "offline must be true or false")]
+    #[case::load_fair_not_bool("load-fair = 1", "load-fair must be true or false")]
+    #[case::blank_tier("[tiers]\nT0 = \" \"", "tiers.T0 must be a non-empty string")]
+    #[case::budget_not_a_number(
+        "[budgets]\ncommit = true",
+        "budgets.commit must be a positive number of seconds"
+    )]
+    #[case::budget_infinite("[budgets]\ncommit = inf", "budgets.commit must be a positive number")]
+    #[case::override_not_an_array("override = 1", "override must be an array of tables")]
+    #[case::override_not_a_table("override = [1]", "override 1 must be a table")]
+    #[case::override_unknown_key("[[override]]\nx = 1", "override 1 has unknown keys: x")]
+    #[case::override_unknown_tier(
+        "[[override]]\ntier = \"T0\"",
+        "override 1: tier must be one of commit"
+    )]
+    #[case::override_without_reason(
+        "[[override]]\ntier = \"commit\"\nlimit = 1",
+        "override 1 (commit): refused, it has no reason"
+    )]
+    #[case::override_without_limit(
+        "[[override]]\ntier = \"commit\"\nreason = \"r\"",
+        "override 1 (commit): limit must be a positive number"
+    )]
+    #[case::override_twice(
+        "[[override]]\ntier=\"commit\"\nlimit=1\nreason=\"r\"\n[[override]]\ntier=\"commit\"\nlimit=2\nreason=\"r\"",
+        "override 2: a second override of commit"
+    )]
+    #[case::prepare_not_a_list("prepare = \"x\"", "prepare must be a list of command lines")]
+    #[case::diagram_not_a_table("diagram = 1", "diagram must be a table")]
+    #[case::select_not_a_table("select = 1", "select must be a table")]
+    #[case::select_unknown_key("[select]\nx = 1", "select has unknown keys: x")]
+    #[case::full_on_not_a_list(
+        "[select]\nfull-on = \"a\"",
+        "select.full-on must be a list of patterns"
+    )]
+    #[case::full_on_not_a_string(
+        "[select]\nfull-on = [1]",
+        "select.full-on 1 must be a non-empty string"
+    )]
+    #[case::diagram_unknown_key("[diagram]\nage = 1", "diagram has unknown keys: age")]
+    #[case::run_unknown_key("[run]\nshards = 2", "run has unknown keys: shards")]
+    #[case::lock_without_hooks(
+        "[run.locks]\ncargo = []",
+        "run.locks.cargo must be a list of hook ids"
+    )]
+    #[case::blank_current_by(
+        "[diagram]\ncurrent-by = \" \"",
+        "diagram.current-by must be a non-empty string"
+    )]
+    #[case::blank_prepare_line("prepare = [\"\"]", "prepare 1 must be a non-empty string")]
+    #[case::placement_not_a_table("placement = 1", "placement must be a table of actions")]
+    #[case::blank_action_name("[placement.\" \"]", "placement: an action name must not be blank")]
+    #[case::placement_unknown_key(
+        "[placement.lint]\nspeed = 1",
+        "placement.lint has unknown keys: speed"
+    )]
+    #[case::unknown_scope(
+        "[placement.lint]\nscope = \"some\"",
+        "placement.lint: scope must be one of changed-files, all"
+    )]
+    #[case::merged_tree_not_bool(
+        "[placement.lint]\nneeds-merged-tree = \"yes\"",
+        "needs-merged-tree must be true or false"
+    )]
+    #[case::unknown_cacheable_by(
+        "[placement.lint]\ncacheable-by = 1",
+        "cacheable-by must be one of tree, none"
+    )]
+    fn each_wrong_shape_is_refused_with_its_line(#[case] content: &str, #[case] expected: &str) {
+        let got = why(&format!("kind = \"tool\"\n{content}"));
+        assert!(
+            got.starts_with("dev-flow.toml: ") && got.contains(expected),
+            "{content}: {got}"
+        );
     }
 
     #[test]

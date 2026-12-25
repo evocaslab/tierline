@@ -553,68 +553,65 @@ fn choice(
 #[cfg(test)]
 mod tests {
     use crate::flow::{FlowError, parse};
+    use rstest::rstest;
 
-    #[test]
-    fn a_wrong_zone_or_periodic_tier_is_refused_with_its_line() {
-        let cases = [
-            (
-                "[select]\nfull-on = [\"(\"]",
-                "select.full-on 1 is not a valid regex: (",
-            ),
-            (
-                "[select]\nunmapped = \"skip\"",
-                "select: unmapped must be one of run",
-            ),
-            (
-                "[select]\nmode = \"on\"",
-                "select: mode must be one of shadow, enforce",
-            ),
-            ("[select]\nzones = 1", "select.zones must be a table"),
-            (
-                "[select.narrow]\npytest = []",
-                "select.narrow has unknown keys: pytest",
-            ),
-            (
-                "[select.narrow]\nmode = \"on\"",
-                "select.narrow: mode must be one of shadow, enforce",
-            ),
-            (
-                "[select.narrow]\ncargo = \"a\"",
-                "select.narrow.cargo must be a list of strings",
-            ),
-            (
-                "[select.zones.rust]\nsafe = []",
-                "select.zones.rust.needs must name at least one pattern",
-            ),
-            (
-                "[select.zones.rust]\nneeds = [\"a\"]\nother = 1",
-                "select.zones.rust has unknown keys: other",
-            ),
-            ("periodic = 1", "periodic must be a table"),
-            (
-                "[periodic.weekly]\ncommand = \"x\"",
-                "periodic.weekly: cadence is required",
-            ),
-            (
-                "[periodic.weekly]\ncommand = \"x\"\ncadence = \"hourly\"\nmax-age = 1\nblocks = \"release\"",
-                "periodic.weekly: cadence must be one of merge, daily, weekly, monthly",
-            ),
-            (
-                "[periodic.weekly]\ncommand = \"x\"\ncadence = \"weekly\"\nmax-age = 0\nblocks = \"release\"",
-                "periodic.weekly.max-age must be a positive number of seconds",
-            ),
-            (
-                "[periodic.weekly]\ncommand = \"x\"\ncadence = \"weekly\"\nmax-age = 1\nblocks = \"all\"",
-                "periodic.weekly: blocks must be one of release, deploy, nothing",
-            ),
-        ];
-        for (content, why) in cases {
-            assert_eq!(
-                parse(&format!("kind = \"tool\"\n{content}")),
-                Err(FlowError::Invalid(why.to_owned())),
-                "{content}"
-            );
-        }
+    #[rstest]
+    #[case::full_on_bad_regex(
+        "[select]\nfull-on = [\"(\"]",
+        "select.full-on 1 is not a valid regex: ("
+    )]
+    #[case::unmapped_value("[select]\nunmapped = \"skip\"", "select: unmapped must be one of run")]
+    #[case::mode_value(
+        "[select]\nmode = \"on\"",
+        "select: mode must be one of shadow, enforce"
+    )]
+    #[case::zones_not_a_table("[select]\nzones = 1", "select.zones must be a table")]
+    #[case::narrow_unknown_key(
+        "[select.narrow]\npytest = []",
+        "select.narrow has unknown keys: pytest"
+    )]
+    #[case::narrow_mode_value(
+        "[select.narrow]\nmode = \"on\"",
+        "select.narrow: mode must be one of shadow, enforce"
+    )]
+    #[case::narrow_cargo_not_a_list(
+        "[select.narrow]\ncargo = \"a\"",
+        "select.narrow.cargo must be a list of strings"
+    )]
+    #[case::zone_without_needs(
+        "[select.zones.rust]\nsafe = []",
+        "select.zones.rust.needs must name at least one pattern"
+    )]
+    #[case::zone_unknown_key(
+        "[select.zones.rust]\nneeds = [\"a\"]\nother = 1",
+        "select.zones.rust has unknown keys: other"
+    )]
+    #[case::periodic_not_a_table("periodic = 1", "periodic must be a table")]
+    #[case::cadence_missing(
+        "[periodic.weekly]\ncommand = \"x\"",
+        "periodic.weekly: cadence is required"
+    )]
+    #[case::cadence_value(
+        "[periodic.weekly]\ncommand = \"x\"\ncadence = \"hourly\"\nmax-age = 1\nblocks = \"release\"",
+        "periodic.weekly: cadence must be one of merge, daily, weekly, monthly"
+    )]
+    #[case::max_age_zero(
+        "[periodic.weekly]\ncommand = \"x\"\ncadence = \"weekly\"\nmax-age = 0\nblocks = \"release\"",
+        "periodic.weekly.max-age must be a positive number of seconds"
+    )]
+    #[case::blocks_value(
+        "[periodic.weekly]\ncommand = \"x\"\ncadence = \"weekly\"\nmax-age = 1\nblocks = \"all\"",
+        "periodic.weekly: blocks must be one of release, deploy, nothing"
+    )]
+    fn a_wrong_zone_or_periodic_tier_is_refused_with_its_line(
+        #[case] content: &str,
+        #[case] why: &str,
+    ) {
+        assert_eq!(
+            parse(&format!("kind = \"tool\"\n{content}")),
+            Err(FlowError::Invalid(why.to_owned())),
+            "{content}"
+        );
     }
 
     #[test]

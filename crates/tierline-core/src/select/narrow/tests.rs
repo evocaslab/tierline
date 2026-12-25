@@ -1,6 +1,7 @@
 use super::*;
 use crate::flow::{Zone, Zones};
 use crate::select::{Mode, Runner, Selection, select};
+use rstest::rstest;
 
 const CONFIG: &str = "repos:\n-   repo: local\n    hooks:\n    -   id: cargo-test\n        entry: cargo test --workspace\n    -   id: other\n        entry: x\n";
 
@@ -96,23 +97,19 @@ fn packages(manifests: &[Manifest], paths: &[&str]) -> Option<Vec<String>> {
     )
 }
 
-#[test]
-fn a_change_reaches_its_package_and_the_dependents_of_it() {
+#[rstest]
+#[case::leaf_alone(&["crates/leaf/src/lib.rs"], &["leaf"])]
+#[case::app_alone(&["crates/app/src/main.rs"], &["app"])]
+#[case::core_and_its_dependents(&["crates/core/src/lib.rs"], &["app", "core-x", "mid"])]
+// a path dependency outside `members` is a member all the same
+#[case::path_dependency_outside_members(&["tools/util/src/lib.rs"], &["app", "util"])]
+#[case::two_changes(&["crates/leaf/a.rs", "crates/mid/Cargo.toml"], &["app", "leaf", "mid"])]
+fn a_change_reaches_its_package_and_the_dependents_of_it(
+    #[case] paths: &[&str],
+    #[case] want: &[&str],
+) {
     let found = manifests(&[]);
-    let cases: [(&[&str], &[&str]); 5] = [
-        (&["crates/leaf/src/lib.rs"], &["leaf"]),
-        (&["crates/app/src/main.rs"], &["app"]),
-        (&["crates/core/src/lib.rs"], &["app", "core-x", "mid"]),
-        // a path dependency outside `members` is a member all the same
-        (&["tools/util/src/lib.rs"], &["app", "util"]),
-        (
-            &["crates/leaf/a.rs", "crates/mid/Cargo.toml"],
-            &["app", "leaf", "mid"],
-        ),
-    ];
-    for (paths, want) in cases {
-        assert_eq!(packages(&found, paths).unwrap(), want, "{paths:?}");
-    }
+    assert_eq!(packages(&found, paths).unwrap(), want, "{paths:?}");
 }
 
 #[test]
