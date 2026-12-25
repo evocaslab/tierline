@@ -33,8 +33,16 @@ pub fn periodic_state(
     let at_of = |record: &Record| timestamp(&record.ts).filter(|at| *at <= now + CLOCK_SKEW);
     let own = || records.iter().filter(|record| record.tier == tier);
     // a failure that cannot be dated may be the newest record
-    if own().any(|record| record.result != "pass" && at_of(record).is_none()) {
-        return fail(format!("a failed {tier} record has no usable time"));
+    if let Some(record) = own().find(|record| record.result != "pass" && at_of(record).is_none()) {
+        let name = if record.commit.is_empty() {
+            &record.tree
+        } else {
+            &record.commit
+        };
+        let short = name.get(..12).unwrap_or(name);
+        return fail(format!(
+            "a failed {tier} record of {short} has no usable time"
+        ));
     }
     // among records of one second a failure wins
     let latest = own()
@@ -66,9 +74,16 @@ pub fn periodic_state(
     let Some(hooks) = &record.hooks else {
         return fail(format!("latest {tier} record has no per-hook results"));
     };
+    // a hook the run deferred has no pass, and without the list none is shown to have one
     let passed_hooks = hooks
         .iter()
-        .filter(|hook| hook.result == HookResult::Pass)
+        .filter(|hook| {
+            hook.result == HookResult::Pass
+                && record
+                    .deferred
+                    .as_ref()
+                    .is_some_and(|left| !left.contains(&hook.id))
+        })
         .map(|hook| hook.id.clone())
         .collect();
     PeriodicState {

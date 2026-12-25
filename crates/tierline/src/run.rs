@@ -195,7 +195,8 @@ const HASH_CHUNK: usize = 400;
 
 /// The opt-in result cache of hooks (`TIERLINE_HOOK_CACHE=1`): a pass is remembered as an empty marker file, named by
 /// a key of the hook call and of the whole state of the checkout (the hook config, every tracked or untracked file
-/// with its mode or link target, the index, HEAD and its branch), so any edit, `git add` or commit is a miss. A
+/// with its mode or link target, the index, HEAD and its branch), so any edit, `git add` or commit is a miss. Other
+/// refs are not in the key: a hook that reads another branch, a tag or a remote can be skipped after that moved. A
 /// failure is never remembered, and no pass of a run during which the checkout changed (the key would name content the
 /// hook did not see). Nothing here may fail a run: a cache that cannot be opened or written is no cache.
 struct HookCache {
