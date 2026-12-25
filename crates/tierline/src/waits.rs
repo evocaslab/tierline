@@ -40,7 +40,11 @@ impl Waits {
         self.logs.iter().any(|path| {
             std::fs::read(path).is_ok_and(|bytes| {
                 let text = String::from_utf8_lossy(&bytes);
-                text.rfind(open.as_str()) > text.rfind(done.as_str())
+                // only what follows the last done text counts: the open text may be a part of it
+                let rest = text
+                    .rfind(done.as_str())
+                    .and_then(|at| text.get(at + done.len()..));
+                rest.unwrap_or(&text).contains(open.as_str())
             })
         })
     }

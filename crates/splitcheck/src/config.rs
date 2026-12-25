@@ -163,8 +163,17 @@ pub fn record(path: &Path, findings: &[Finding]) -> Result<(), ScanError> {
         Err(error) => return Err(failed(error.to_string())),
     };
     let lines: Vec<&str> = old.lines().collect();
-    let at = lines.iter().position(|line| line.trim() == BASELINE);
-    if at.is_some_and(|at| lines[at + 1..].iter().any(|line| line.starts_with('['))) {
+    // a header may carry a comment, and a table may be indented
+    let at = lines.iter().position(|line| {
+        line.split('#')
+            .next()
+            .is_some_and(|head| head.trim() == BASELINE)
+    });
+    if at.is_some_and(|at| {
+        lines[at + 1..]
+            .iter()
+            .any(|line| line.trim_start().starts_with('['))
+    }) {
         return Err(failed(format!("{BASELINE} must be the last table")));
     }
     let mut text = lines[..at.unwrap_or(lines.len())].join("\n");

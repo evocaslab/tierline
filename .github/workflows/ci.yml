@@ -154,7 +154,7 @@ jobs:
               --subject evocaslab/tierline --required-file "$RUNNER_TEMP/rules.json" .
             pipx run --spec git+https://github.com/evocaslab/dossier@384b9c48eb894b015a0b5bd7184aa82a6aae92b0 dossier check --format check-result
           } | ommascore verdict --policy strict@1
-      - run: cargo test --workspace --locked --no-fail-fast
+      - run: cargo test --workspace --locked
       - run: cargo deny check
 
   # The docs site: the committed pages and diagrams match their sources, and axe (WCAG 2.2 AA) passes on every page

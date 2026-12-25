@@ -216,7 +216,15 @@ fn periodic(repo: &Repo<'_>, records: &Ledger, now: i64) -> Option<Finding> {
             match record::standing(&own, tree, &[name], now) {
                 Standing::Nothing => None,
                 Standing::Failed => Some(Err(commit.get(..12).unwrap_or(commit))),
-                Standing::Passed(run) => Some(Ok(timestamp(&run.ts))),
+                // a run that left out a hook the tier covers (all of them without `covers`) says nothing about it
+                Standing::Passed(run) => run
+                    .deferred
+                    .as_ref()
+                    .is_some_and(|left| {
+                        left.iter()
+                            .all(|id| !tier.covers.is_empty() && !tier.covers.contains(id))
+                    })
+                    .then(|| Ok(timestamp(&run.ts))),
             }
         });
         let why = match newest {

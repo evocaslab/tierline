@@ -1,5 +1,5 @@
 {
-  "docs/architecture/dev-flow/atlas.yaml": "c5a98a0ae43b160032c499e59d93f54aab95e7d1d4c0a8913148e9b2e97f0832",
+  "docs/architecture/dev-flow/atlas.yaml": "144c4be50f4599a9008078d30d44e6117c3f68bd1e9ef33a61320a7eabde2f70",
   "docs/architecture/dev-flow/elements/item.yaml": "8357cc60cfdb047e35fb647117b3696925acca99e4b3da5e4e5854c0a431dfec",
   "docs/architecture/dev-flow/elements/main.yaml": "2bacf3f5021a5541e7d619210798f478ef0ae320d417c37644742b965ca10e4f",
   "docs/architecture/dev-flow/elements/rel.yaml": "7199546c8c60a15b1bf5a662b613d6acaf3570b51b08c96de83759773eedae74",
@@ -18,6 +18,6 @@
   "docs/architecture/dev-flow/relations/t4--then--item.yaml": "08fb0a612b77a2cb91432fd1a1e803a8df424c71a4095ed3ccab42cc66a38d03",
   "docs/architecture/dev-flow/views/dev-flow-tall.yaml": "30efae57293bd4216b58a61a5c0a120e2c68c467c4e3c5738562e89560d0d025",
   "docs/architecture/dev-flow/views/dev-flow.yaml": "91c04846ebb68673be8eec4f213b99ec2cdfd183a42654f89d4a08d045a98aac",
-  "docs/site/diagrams/dev-flow-tall.svg": "aea34ac7f4edc53578bb99ceb465c2486fafe74b09eebccd9b49cc9d05309839",
-  "docs/site/diagrams/dev-flow.svg": "13f40340837fea8064637395f83382f5c9b6d614196937c771888512a44b6b68"
+  "docs/site/diagrams/dev-flow-tall.svg": "4dc5dfe11f7900fd8bbf100ff28c60fb8a48522ea7383737ed67290d1c82e450",
+  "docs/site/diagrams/dev-flow.svg": "6141f99621dc86dd58a3da33e0dee83be8307f667bccc08fbe31f015a8758d60"
 }

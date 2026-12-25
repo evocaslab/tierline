@@ -30,14 +30,16 @@ pub fn periodic_state(
         has_hooks: false,
         reason: Some(reason),
     };
-    let latest = records
-        .iter()
-        .filter(|record| record.tier == tier)
-        .filter_map(|record| {
-            let at = timestamp(&record.ts).filter(|at| *at <= now + CLOCK_SKEW)?;
-            Some((at, record))
-        })
-        .max_by_key(|(at, _)| *at);
+    let at_of = |record: &Record| timestamp(&record.ts).filter(|at| *at <= now + CLOCK_SKEW);
+    let own = || records.iter().filter(|record| record.tier == tier);
+    // a failure that cannot be dated may be the newest record
+    if own().any(|record| record.result != "pass" && at_of(record).is_none()) {
+        return fail(format!("a failed {tier} record has no usable time"));
+    }
+    // among records of one second a failure wins
+    let latest = own()
+        .filter_map(|record| Some((at_of(record)?, record)))
+        .max_by_key(|(at, record)| (*at, record.result != "pass"));
     let Some((at, record)) = latest else {
         return fail(format!("no {tier} record"));
     };
