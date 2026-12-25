@@ -186,3 +186,40 @@ fn nothing_is_remembered_when_the_checkout_changed_during_the_run() {
     assert!(repo.calls().contains(&"ok".to_owned()), "{}", stdout(&done));
     assert!(!stdout(&done).contains("cached"));
 }
+
+/// A pass, then `change`: the hook has to run again.
+fn runs_again_after(change: impl FnOnce(&Repo)) {
+    let repo = Repo::new(&["ok"]);
+    repo.run();
+    assert_eq!(repo.calls(), ["ok"]);
+    change(&repo);
+    let done = repo.run();
+    assert_eq!(done.status.code(), Some(0), "{}", stdout(&done));
+    assert_eq!(repo.calls(), ["ok"], "{}", stdout(&done));
+}
+
+#[test]
+fn a_changed_file_mode_is_a_miss() {
+    runs_again_after(|repo| {
+        let mode = std::fs::Permissions::from_mode(0o755);
+        std::fs::set_permissions(repo.repo.root().join("ok/a.txt"), mode).unwrap();
+    });
+}
+
+#[test]
+fn a_changed_index_is_a_miss() {
+    runs_again_after(|repo| {
+        repo.repo.write("ok/new.txt", "x\n");
+        repo.run();
+        repo.calls();
+        repo.repo.git(&["add", "ok/new.txt"]);
+    });
+}
+
+#[test]
+fn another_head_commit_is_a_miss() {
+    runs_again_after(|repo| {
+        repo.repo
+            .git(&["commit", "-q", "--amend", "-m", "another message"]);
+    });
+}

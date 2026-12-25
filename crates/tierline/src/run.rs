@@ -13,6 +13,7 @@ use clap::Args;
 use serde::Serialize;
 use tierline_core::budget;
 use tierline_core::check::Checkout as _;
+use tierline_core::flow::FlowFile;
 use tierline_core::record::{self, DEFAULT_REF, HookResult, HookRun, Shadow, Standing};
 use tierline_core::run::{Lane, PACKAGES_VARIABLE, Plan, Sharding, Step, lanes, plan};
 use tierline_core::select::{Mode, Selection, idle_hooks};
@@ -193,10 +194,10 @@ const CACHE_MAX_AGE: Duration = Duration::from_hours(14 * 24);
 const HASH_CHUNK: usize = 400;
 
 /// The opt-in result cache of hooks (`TIERLINE_HOOK_CACHE=1`): a pass is remembered as an empty marker file, named by
-/// a key of the hook call and of the whole content of the checkout (the hook config and every tracked or untracked
-/// file), so any edit is a miss. A failure is never remembered, and no pass of a run during which the checkout changed
-/// (the key would name content the hook did not see). Nothing here may fail a run: a cache that cannot be opened or
-/// written is no cache.
+/// a key of the hook call and of the whole state of the checkout (the hook config, every tracked or untracked file
+/// with its mode or link target, the index, HEAD and its branch), so any edit, `git add` or commit is a miss. A
+/// failure is never remembered, and no pass of a run during which the checkout changed (the key would name content the
+/// hook did not see). Nothing here may fail a run: a cache that cannot be opened or written is no cache.
 struct HookCache {
     dir: PathBuf,
     /// The content id of the checkout and the hook config.
@@ -222,7 +223,7 @@ impl HookCache {
         })
     }
 
-    /// The content id of the hook config and of every listed file.
+    /// The id of the hook config, of every listed file and of what git holds: a hook may judge any of them.
     fn content(disk: &Disk, dir: &Path, files: &Files) -> Option<String> {
         let mut text = files.config.clone().unwrap_or_default();
         let mut names: Vec<&str> = files.all.iter().map(String::as_str).collect();
@@ -237,8 +238,21 @@ impl HookCache {
                 return None;
             }
             for (name, id) in chunk.iter().zip(ids) {
-                text.extend(["\0", name, "\0", id]);
+                text.extend(["\0", name, "\0", id, "\0", &kind_of(&disk.root.join(name))?]);
             }
+        }
+        // the index, and HEAD with its branch; a detached HEAD has no branch and an unborn one no commit (exit 1)
+        let calls: [(&[&str], i32); 3] = [
+            (&["ls-files", "--stage", "-z"], 0),
+            (&["symbolic-ref", "-q", "HEAD"], 1),
+            (&["rev-parse", "-q", "--verify", "HEAD"], 1),
+        ];
+        for (call, or) in calls {
+            let (code, out) = disk.git(call);
+            if code != 0 && code != or {
+                return None;
+            }
+            text.extend(["\0", &out]);
         }
         Self::hash(disk, dir, &text)
     }
@@ -323,6 +337,20 @@ impl HookCache {
             let _lost = std::fs::File::create(self.dir.join(key)).is_err();
         }
     }
+}
+
+/// What of a file is not in its content: a link and its target, or whether it may be run. `None` when unreadable.
+fn kind_of(path: &Path) -> Option<String> {
+    let meta = std::fs::symlink_metadata(path).ok()?;
+    if meta.file_type().is_symlink() {
+        let to = std::fs::read_link(path).ok()?;
+        return Some(format!("link {}", to.display()));
+    }
+    #[cfg(unix)]
+    let runs = std::os::unix::fs::PermissionsExt::mode(&meta.permissions()) & 0o111 != 0;
+    #[cfg(not(unix))]
+    let runs = false;
+    Some(if runs { "run" } else { "file" }.to_owned())
 }
 
 /// What every shard of a run shares.
@@ -833,7 +861,12 @@ fn carried(disk: &Disk, args: &RunArgs, tier: &str, before: &Before) -> Result<b
     let Some(tree) = &before.tree else {
         return Ok(false);
     };
-    if args.no_carry || !before.clean || !proved(disk, tier, &args.notes, tree)? {
+    // a full pass is one of the gate stages: it says nothing about the hooks of the manual stage
+    if args.no_carry
+        || args.stages.contains(&Stage::Manual)
+        || !before.clean
+        || !proved(disk, tier, &args.notes, tree)?
+    {
         return Ok(false);
     }
     output::line(&format!(
@@ -970,33 +1003,59 @@ fn finish(
     ExitCode::from(code)
 }
 
+/// What a run is going to do, read from the checkout as it is now.
+struct Planned {
+    files: Files,
+    chosen: select::Chosen,
+    plan: Plan,
+    shards: Option<Vec<Lane>>,
+}
+
+impl Planned {
+    fn of(disk: &Disk, args: &RunArgs, file: &FlowFile, stages: &[&str]) -> Result<Self, Failure> {
+        let files = select::files_of(disk)?;
+        let chosen = select::choose(
+            disk,
+            file,
+            &files,
+            args.base.as_deref(),
+            stages,
+            args.runner.runner(),
+        );
+        let mut plan = plan(
+            &chosen.selection,
+            files.config.as_deref(),
+            &files.all,
+            stages,
+            args.runner.runner(),
+        );
+        if args.order == Order::FailFirst {
+            plan.fail_first(&ledger::ranking(disk, &args.notes)?);
+        }
+        let shards = split(disk, args, &plan, &files, stages, &file.locks)?;
+        Ok(Self {
+            files,
+            chosen,
+            plan,
+            shards,
+        })
+    }
+}
+
 pub(crate) fn run(args: &RunArgs) -> Result<ExitCode, Failure> {
     let disk = select::checkout_at(&args.dir)?;
     let tier = canonical_tier(&args.tier);
     ledger::known_tier(&disk, tier)?;
     let file = flow_of(&disk.root)?;
-    let files = select::files_of(&disk)?;
     let stages = select::stage_names(&args.stages);
-    let chosen = select::choose(
-        &disk,
-        &file,
-        &files,
-        args.base.as_deref(),
-        &stages,
-        args.runner.runner(),
-    );
-    let mut plan = plan(
-        &chosen.selection,
-        files.config.as_deref(),
-        &files.all,
-        &stages,
-        args.runner.runner(),
-    );
-    if args.order == Order::FailFirst {
-        plan.fail_first(&ledger::ranking(&disk, &args.notes)?);
-    }
-    let shards = split(&disk, args, &plan, &files, &stages, &file.locks)?;
+    let mut planned = Planned::of(&disk, args, &file, &stages)?;
     if args.dry_run {
+        let Planned {
+            chosen,
+            plan,
+            shards,
+            ..
+        } = planned;
         let found = (chosen.base, chosen.head);
         return dry_run(tier, found, &chosen.selection, &plan, shards.as_deref());
     }
@@ -1012,6 +1071,16 @@ pub(crate) fn run(args: &RunArgs) -> Result<ExitCode, Failure> {
     } else {
         BTreeSet::new()
     };
+    // a fix command may have made or changed files that other hooks are about
+    if !pre_fixed.is_empty() {
+        planned = Planned::of(&disk, args, &file, &stages)?;
+    }
+    let Planned {
+        files,
+        chosen,
+        plan,
+        shards,
+    } = planned;
     let order: Vec<&[Step]> = shards.as_ref().map_or_else(
         || vec![plan.steps.as_slice()],
         |shards| shards.iter().map(|lane| lane.steps.as_slice()).collect(),

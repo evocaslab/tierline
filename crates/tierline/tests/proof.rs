@@ -563,3 +563,52 @@ fn stats_refuses_a_missing_log_or_a_bad_date() {
         assert_eq!(fixture.run(&args).status.code(), Some(2), "{args:?}");
     }
 }
+
+#[test]
+fn a_periodic_pass_that_deferred_a_hook_it_covers_is_no_pass() {
+    for (covers, deferred, expected) in [
+        (
+            "",
+            "[\"lint\"]",
+            "proof periodic: fail: periodic.weekly has no pass",
+        ),
+        (
+            "covers = [\"lint\"]\n",
+            "[\"lint\"]",
+            "proof periodic: fail: periodic.weekly has no pass",
+        ),
+        (
+            "covers = [\"lint\"]\n",
+            "[\"other\"]",
+            "proof periodic: ok: passed in time: weekly",
+        ),
+    ] {
+        let fixture = weekly("pass", 60);
+        fixture.replace(
+            "dev-flow.toml",
+            "blocks = \"release\"\n",
+            &format!("blocks = \"release\"\n{covers}"),
+        );
+        let tree = fixture.git_out(&["rev-parse", "HEAD:"]);
+        let line = format!(
+            r#"{{"schema":"tier-record/1","tree":"{tree}","tier":"weekly","result":"pass","ts":"{}","deferred":{deferred}}}"#,
+            iso(now() - 60)
+        );
+        fixture.git(&[
+            "notes",
+            "--ref",
+            "refs/notes/tierline",
+            "add",
+            "-f",
+            "-m",
+            &line,
+            "HEAD",
+        ]);
+        let done = fixture.run(&["proof", "--records", "--nightly-runs", ".git/nightly.json"]);
+        let found = lines(&done.stdout);
+        assert!(
+            found.iter().any(|line| line.starts_with(expected)),
+            "{covers}{deferred} {expected}: {found:?}"
+        );
+    }
+}

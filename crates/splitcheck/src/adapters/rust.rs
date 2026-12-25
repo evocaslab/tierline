@@ -60,7 +60,7 @@ impl Language for Rust {
 /// The files of each package, relative to its folder: the deepest package folder that holds a file owns it.
 fn owned<'a>(tree: &'a Tree, packages: &[Package]) -> Vec<Vec<&'a str>> {
     let mut owners: Vec<usize> = (0..packages.len()).collect();
-    owners.sort_by_key(|&index| std::cmp::Reverse(packages[index].dir.len()));
+    owners.sort_by_key(|&index| std::cmp::Reverse(depth(&packages[index].dir)));
     let mut owned: Vec<Vec<&str>> = vec![Vec::new(); packages.len()];
     for file in tree.files() {
         if let Some((index, rest)) = owners
@@ -71,6 +71,11 @@ fn owned<'a>(tree: &'a Tree, packages: &[Package]) -> Vec<Vec<&'a str>> {
         }
     }
     owned
+}
+
+/// How deep the folder `dir` is, for picking the nearest of nested ones: the root is below every other.
+fn depth(dir: &str) -> usize {
+    if dir == "." { 0 } else { dir.len() }
 }
 
 /// `path` relative to the folder `dir`, `None` when it is not inside it.
@@ -252,7 +257,7 @@ fn crate_graph(tree: &Tree, packages: &[Package]) -> Result<Graph, ScanError> {
             .filter(|(dir, _)| {
                 dir == "." || inside(&package.dir, dir).is_some() || *dir == package.dir
             })
-            .max_by_key(|(dir, _)| dir.len())
+            .max_by_key(|(dir, _)| depth(dir))
             .map(|(_, table)| table);
         for (key, value) in dependency_tables(&package.manifest).flatten() {
             let name = package_name(key, value, workspace);

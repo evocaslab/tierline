@@ -311,8 +311,8 @@ fn periodic_states(
             .and_modify(|existing| {
                 *existing = match (*existing, age) {
                     (Some(a), Some(b)) => Some(a.min(b)),
-                    (Some(a), None) => Some(a),
-                    (None, b) => b,
+                    // a zone with no age at all must not borrow another's: the tier stays unproven
+                    _ => None,
                 };
             })
             .or_insert(age);

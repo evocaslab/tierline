@@ -588,3 +588,36 @@ fn a_hook_that_matches_no_file_is_recorded_as_skipped_beside_one_that_ran() {
     assert_eq!(record["ran"], 1);
     assert_eq!(results(&record), ["a:pass", "none:skipped"]);
 }
+
+#[test]
+fn a_file_that_a_fix_command_makes_is_checked_by_its_hook() {
+    let repo = Repo::new(
+        &["a"],
+        "[fix]\nlanding = [\"mkdir -p made && echo x >made/x\"]\n",
+    );
+    repo.repo
+        .write(".pre-commit-config.yaml", &config(&["a", "made"]));
+    repo.repo
+        .commit("a hook for what is made", "2030-01-02T00:00:00Z");
+    let done = repo.run(&["--fix"]);
+    assert_eq!(code(&done), 0, "{done:?}");
+    assert_eq!(repo.calls(), ["a", "made"]);
+    assert_eq!(results(&repo.note()), ["a:pass", "made:pass"]);
+}
+
+#[test]
+fn a_run_of_the_manual_stage_is_not_carried_by_a_gate_pass() {
+    let repo = Repo::new(&["a"], "");
+    repo.repo.write(
+        ".pre-commit-config.yaml",
+        "repos:\n-   repo: local\n    hooks:\n    -   id: a\n        files: ^a/\n    -   id: hand\n        \
+         files: ^a/\n        stages: [manual]\n",
+    );
+    repo.repo.commit("manual hook", "2030-01-02T00:00:00Z");
+    assert_eq!(code(&repo.run(&[])), 0);
+    assert_eq!(repo.calls(), ["a"]);
+    let done = repo.run(&["--stage", "manual"]);
+    assert_eq!(code(&done), 0, "{done:?}");
+    // the calls of both runs: the second one ran the manual hook instead of being carried
+    assert_eq!(repo.calls(), ["a", "hand"], "{done:?}");
+}

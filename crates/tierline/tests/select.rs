@@ -434,3 +434,37 @@ fn zone_refs_resolve_from_structure_yaml_and_fail_open_when_missing() {
         "{answer}"
     );
 }
+
+#[test]
+fn a_zone_without_a_max_age_does_not_take_the_one_of_another_zone() {
+    let repo = repo();
+    repo.git(&["switch", "-q", "main"]);
+    // `nightly` has no `[periodic.nightly]`, so only the `py` zone says how old a pass may be
+    repo.write(
+        "dev-flow.toml",
+        "kind = \"tool\"\n[select]\nmode = \"enforce\"\n\
+         [select.zones.docs]\nneeds = [\"^docs/guide/\"]\nsafe = [\"^docs/\"]\nrequires-periodic = \"nightly\"\n\
+         [select.zones.py]\nneeds = [\"^src/\"]\nrequires-periodic = \"nightly\"\nmax-age = 1000000000\n",
+    );
+    repo.commit("zones", "2030-01-01T01:00:00Z");
+    let base = repo.git_out(&["rev-parse", "HEAD"]);
+    let line = format!(
+        "{{\"schema\":\"tier-record/1\",\"commit\":\"{base}\",\"tree\":\"t\",\"tier\":\"nightly\",\
+         \"result\":\"pass\",\"ts\":\"2020-01-01T00:00:00Z\",\"machine\":\"host-a\",\"deferred\":[],\
+         \"hooks\":[{{\"id\":\"docs\",\"result\":\"pass\"}}]}}"
+    );
+    repo.git(&[
+        "notes",
+        "--ref=refs/notes/tierline",
+        "add",
+        "-m",
+        &line,
+        "HEAD",
+    ]);
+    repo.git(&["switch", "-q", "-C", "work"]);
+    repo.write("docs/a.md", "new\n");
+    commit(&repo);
+    let done = repo.run_with(&["select", "--base", "main"], &[("HOSTNAME", "host-a")]);
+    let answer: Value = serde_json::from_slice(&done.stdout).unwrap();
+    assert_eq!(ids(&answer, "selected"), ["docs", "always"], "{answer}");
+}

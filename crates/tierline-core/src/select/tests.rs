@@ -706,3 +706,29 @@ repos:
         );
     }
 }
+
+#[rstest::rstest]
+#[case::no_time("")]
+#[case::a_time_nobody_can_read("yesterday")]
+#[case::a_time_ahead_of_now("2031-01-01T00:00:00Z")]
+#[case::the_same_second("2030-01-02T00:00:00Z")]
+fn a_failure_that_may_be_the_latest_periodic_record_is_not_passed_over(#[case] ts: &str) {
+    use crate::record::{HookResult, HookRun};
+    use crate::time::timestamp;
+
+    let now = timestamp("2030-01-02T12:00:00Z").unwrap();
+    let hooks = Some(vec![HookRun {
+        id: "web".to_owned(),
+        result: HookResult::Pass,
+        s: Some(1.0),
+    }]);
+    // the failure comes first: among equal times the last one of the file must not win by its place
+    let records = [
+        periodic_record(ts, "fail", Some("host-a"), hooks.clone()),
+        periodic_record("2030-01-02T00:00:00Z", "pass", Some("host-a"), hooks),
+    ];
+    let state = periodic_state(&records, "nightly", 129_600.0, Some("host-a"), now, |_| {
+        true
+    });
+    assert!(!state.ok, "{state:?}");
+}

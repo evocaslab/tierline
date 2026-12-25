@@ -283,7 +283,8 @@ impl Workspace {
         Some(
             found
                 .into_iter()
-                .filter(|folder| self.members.contains(*folder))
+                // the root package owns no path, yet it can depend on a changed member
+                .filter(|folder| folder.is_empty() || self.members.contains(*folder))
                 .filter_map(|folder| self.packages.get(folder))
                 .map(|package| package.name.as_str())
                 .collect(),
