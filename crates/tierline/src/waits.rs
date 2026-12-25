@@ -66,6 +66,35 @@ impl Waits {
     }
 }
 
+/// The folders `pattern` names now: a part that is exactly `*` stands for every entry there.
+fn folders(pattern: &Path) -> Vec<PathBuf> {
+    pattern
+        .components()
+        .fold(vec![PathBuf::new()], |found, part| {
+            if part != Component::Normal("*".as_ref()) {
+                return found.into_iter().map(|path| path.join(part)).collect();
+            }
+            found
+                .into_iter()
+                .filter_map(|path| {
+                    let here = if path.as_os_str().is_empty() {
+                        Path::new(".")
+                    } else {
+                        &path
+                    };
+                    let entries = std::fs::read_dir(here).ok()?;
+                    Some(
+                        entries
+                            .filter_map(Result::ok)
+                            .map(|entry| path.join(entry.file_name()))
+                            .collect::<Vec<_>>(),
+                    )
+                })
+                .flatten()
+                .collect()
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use super::Waits;
@@ -97,33 +126,4 @@ mod tests {
             "done waiting"
         ));
     }
-}
-
-/// The folders `pattern` names now: a part that is exactly `*` stands for every entry there.
-fn folders(pattern: &Path) -> Vec<PathBuf> {
-    pattern
-        .components()
-        .fold(vec![PathBuf::new()], |found, part| {
-            if part != Component::Normal("*".as_ref()) {
-                return found.into_iter().map(|path| path.join(part)).collect();
-            }
-            found
-                .into_iter()
-                .filter_map(|path| {
-                    let here = if path.as_os_str().is_empty() {
-                        Path::new(".")
-                    } else {
-                        &path
-                    };
-                    let entries = std::fs::read_dir(here).ok()?;
-                    Some(
-                        entries
-                            .filter_map(Result::ok)
-                            .map(|entry| path.join(entry.file_name()))
-                            .collect::<Vec<_>>(),
-                    )
-                })
-                .flatten()
-                .collect()
-        })
 }
