@@ -490,6 +490,18 @@ not json
     }
 
     #[test]
+    fn p90_of_ten_values_is_the_ninth() {
+        let log = (1..=10)
+            .map(|n| {
+                let rest = format!(r#","branch":"b{n}","shipped":true,"total_s":{}"#, n * 60);
+                row(&format!("2030-01-{n:02}T10:00:00Z"), &rest)
+            })
+            .collect::<String>();
+        let found = per_repo(&parse_rows(&log), &Tips::new());
+        assert_eq!(found[0].p90_min, Some(9.0));
+    }
+
+    #[test]
     fn a_missing_field_gives_no_number() {
         // Two attempts without a branch are not one branch; a negative duration is no duration.
         let log = [

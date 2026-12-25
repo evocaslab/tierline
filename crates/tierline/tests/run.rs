@@ -43,6 +43,7 @@ churn)
     echo again >>code.txt
     exit 1
     ;;
+here) test -f here/x || exit 1 ;;
 meet*)
     : >"$CALLS.$id"
     tries=0
@@ -194,6 +195,37 @@ fn the_first_red_stops_the_run_and_keep_going_lists_every_failure() {
     let out = String::from_utf8_lossy(&done.stdout).into_owned();
     assert!(out.contains("failed: red1, red2"), "{out}");
     assert_eq!(repo.note()["result"], "fail");
+}
+
+#[test]
+fn hooks_run_in_the_named_checkout_not_in_the_callers_folder() {
+    let repo = Repo::new(&["here"], "");
+    let outside = repo.outside();
+    let path = format!(
+        "{}:{}",
+        outside.join("bin").display(),
+        std::env::var("PATH").unwrap()
+    );
+    let done = repo
+        .repo
+        .command(&["run", "--tier", "landing"])
+        .arg(repo.repo.root())
+        .current_dir(&outside)
+        .env("PATH", path)
+        .env("CALLS", outside.join("calls"))
+        .env("SKIP", "")
+        .env("PREK_SKIP", "")
+        .output()
+        .unwrap();
+    assert_eq!(code(&done), 0, "{done:?}");
+    assert_eq!(results(&repo.note()), ["here:pass"]);
+}
+
+#[test]
+fn a_tier_given_by_its_short_name_has_its_time_limit() {
+    let repo = Repo::new(&["slow"], "[budgets]\nnightly = 1\n");
+    let done = repo.run_tier("T4", &[]);
+    assert_eq!(code(&done), 3, "{done:?}");
 }
 
 #[test]

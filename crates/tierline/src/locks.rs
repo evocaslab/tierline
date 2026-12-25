@@ -135,3 +135,36 @@ impl Locks {
         }))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #![expect(
+        clippy::unwrap_used,
+        reason = "a fixture that cannot be built fails its test"
+    )]
+
+    use super::*;
+
+    #[test]
+    fn two_names_with_one_file_do_not_wait_for_each_other() {
+        let folder = tempfile::tempdir().unwrap();
+        let ids = vec!["lint".to_owned()];
+        let locks = Locks {
+            groups: [
+                ("cargo/build".to_owned(), ids.clone()),
+                ("cargo_build".to_owned(), ids),
+            ]
+            .into(),
+            folder: folder.path().to_path_buf(),
+        };
+        let holder = Holder {
+            tier: "commit",
+            hook: Some("lint"),
+        };
+        let deadline = Instant::now() + Duration::from_secs(2);
+        let held = locks
+            .hold(&holder, "repo", || Instant::now() >= deadline)
+            .unwrap();
+        assert!(held.is_some());
+    }
+}

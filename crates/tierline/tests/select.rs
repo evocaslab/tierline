@@ -468,3 +468,65 @@ fn a_zone_without_a_max_age_does_not_take_the_one_of_another_zone() {
     let answer: Value = serde_json::from_slice(&done.stdout).unwrap();
     assert_eq!(ids(&answer, "selected"), ["docs", "always"], "{answer}");
 }
+
+/// Zones `docs` and `py` on one periodic tier, each with its own `max-age`, and a pass of `docs` from 2020 on the
+/// base, in the notes ref `notes`; then a change under `docs/`.
+fn periodic_repo(docs_age: u32, py_age: u32, notes: &str) -> Fixture {
+    let repo = repo();
+    repo.git(&["switch", "-q", "main"]);
+    repo.write(
+        "dev-flow.toml",
+        &format!(
+            "kind = \"tool\"\n[select]\nmode = \"enforce\"\n\
+             [select.zones.docs]\nneeds = [\"^docs/guide/\"]\nsafe = [\"^docs/\"]\n\
+             requires-periodic = \"nightly\"\nmax-age = {docs_age}\n\
+             [select.zones.py]\nneeds = [\"^src/\"]\nrequires-periodic = \"nightly\"\nmax-age = {py_age}\n"
+        ),
+    );
+    repo.commit("zones", "2030-01-01T01:00:00Z");
+    let base = repo.git_out(&["rev-parse", "HEAD"]);
+    let line = format!(
+        "{{\"schema\":\"tier-record/1\",\"commit\":\"{base}\",\"tree\":\"t\",\"tier\":\"nightly\",\
+         \"result\":\"pass\",\"ts\":\"2020-01-01T00:00:00Z\",\"machine\":\"host-a\",\"deferred\":[],\
+         \"hooks\":[{{\"id\":\"docs\",\"result\":\"pass\"}}]}}"
+    );
+    repo.git(&[
+        "notes",
+        &format!("--ref={notes}"),
+        "add",
+        "-m",
+        &line,
+        "HEAD",
+    ]);
+    repo.git(&["switch", "-q", "-C", "work"]);
+    repo.write("docs/a.md", "new\n");
+    commit(&repo);
+    repo
+}
+
+#[test]
+fn each_zone_judges_a_periodic_pass_by_its_own_max_age() {
+    let repo = periodic_repo(1_000_000_000, 1, "refs/notes/tierline");
+    let done = repo.run_with(&["select", "--base", "main"], &[("HOSTNAME", "host-a")]);
+    let answer: Value = serde_json::from_slice(&done.stdout).unwrap();
+    assert_eq!(ids(&answer, "selected"), ["always"], "{answer}");
+}
+
+#[test]
+fn a_run_reads_periodic_passes_from_the_notes_ref_it_was_given() {
+    let repo = periodic_repo(1_000_000_000, 1, "refs/notes/custom");
+    let args = [
+        "run",
+        "--tier",
+        "landing",
+        "--base",
+        "main",
+        "--ref",
+        "refs/notes/custom",
+        "--dry-run",
+    ];
+    let done = repo.run_with(&args, &[("HOSTNAME", "host-a")]);
+    let answer: Value = serde_json::from_slice(&done.stdout).unwrap();
+    let deferred = answer["deferred"].as_array().unwrap();
+    assert!(deferred.contains(&json!("docs")), "{done:?}");
+}
