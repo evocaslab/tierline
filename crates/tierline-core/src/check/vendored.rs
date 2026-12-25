@@ -4,10 +4,15 @@ use super::Finding;
 use super::repo::Repo;
 
 const RULE: &str = "no-vendored";
-const PATHS: [&str; 3] = [
-    "scripts/needs.py",
-    "scripts/dev_flow_check.py",
-    "scripts/no_backlog_files.py",
+/// Each path of a replaced script, and what to run instead.
+const PATHS: [(&str, &str); 4] = [
+    ("scripts/needs.py", "run this tool"),
+    ("scripts/dev_flow_check.py", "run this tool"),
+    ("scripts/no_backlog_files.py", "run this tool"),
+    (
+        "scripts/setup/setup-just.sh",
+        "run `uv tool install rust-just`",
+    ),
 ];
 /// The text a vendored copy carries, matched in any case. Split so that this file does not carry it.
 const MARKER: &str = concat!("vendored by ", "HQ");
@@ -40,18 +45,22 @@ pub(super) fn check(repo: &Repo<'_>) -> Vec<Finding> {
         .git(&["grep", "-I", "-i", "-l", "-z", "-F", "-e", MARKER]);
     let mut out_lines: Vec<Finding> = PATHS
         .into_iter()
-        .filter(|path| repo.checkout.is_file(path))
-        .map(|path| {
+        .filter(|(path, _)| repo.checkout.is_file(path))
+        .map(|(path, instead)| {
             Finding::fail(
                 RULE,
-                format!("{path} is a vendored copy: remove it and run this tool instead"),
+                format!("{path} is a vendored copy: remove it and {instead} instead"),
             )
         })
         .collect();
     if code == 0 {
         out_lines.extend(
             out.split('\0')
-                .filter(|path| !path.is_empty() && !PATHS.contains(path) && marked(repo, path))
+                .filter(|path| {
+                    !path.is_empty()
+                        && !PATHS.iter().any(|(known, _)| known == path)
+                        && marked(repo, path)
+                })
                 .map(|path| Finding::fail(RULE, format!("{path} carries the \"{MARKER}\" marker"))),
         );
     } else if code != 1 && out_lines.is_empty() {

@@ -72,7 +72,7 @@
 <p>As a prek hook, built from the pinned release tag (the repository ships <code>.pre-commit-hooks.yaml</code>, hook <code>id: tierline</code>):</p>
 <div class="code"><div class="code-bar"><span>YAML</span><ui-copy data-target="#code-1"><button type="button" aria-label="Copy the YAML code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-1"><span class="nt">repos</span><span class="p">:</span>
 <span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">repo</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">https://github.com/evocaslab/tierline</span>
-<span class="w">    </span><span class="nt">rev</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">v0.6.0</span>
+<span class="w">    </span><span class="nt">rev</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">v0.7.0</span>
 <span class="w">    </span><span class="nt">hooks</span><span class="p">:</span>
 <span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">tierline</span></code></pre></div>
 <p>Upstream <code>pre-commit</code> cannot build that hook: it runs <code>cargo install --path .</code>, which a virtual workspace refuses.
@@ -84,7 +84,7 @@ With <code>pre-commit</code>, use the <code>local</code> form, with the version 
 <span class="w">        </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">dev-flow</span>
 <span class="w">        </span><span class="nt">language</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">python</span>
 <span class="w">        </span><span class="nt">entry</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">tierline check</span>
-<span class="w">        </span><span class="nt">additional_dependencies</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">"evocaslab-tierline==0.6.0"</span><span class="p p-Indicator">]</span>
+<span class="w">        </span><span class="nt">additional_dependencies</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">"evocaslab-tierline==0.7.0"</span><span class="p p-Indicator">]</span>
 <span class="w">        </span><span class="nt">pass_filenames</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">false</span></code></pre></div>
 <h2 id="without-the-house-rules"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-page"/></svg>Without the house rules <a class="anchor" href="#without-the-house-rules" aria-label="Link to Without the house rules">#</a></h2>
 <p><code>tierline init --profile standard</code> writes a smaller setup: a short <code>AGENTS.md</code>, <code>dev-flow.toml</code>, the hook, the
@@ -135,7 +135,7 @@ run and unknown answers. With every rule that applies skipped, <code>check</code
 </tr>
 <tr>
 <td><code>no-vendored</code></td>
-<td>a copy of a check script that this tool replaces, or a script or config whose header says it is one</td>
+<td>a copy of a script that this tool or another released tool replaces (the check scripts, <code>setup-just.sh</code>), or a script or config whose header says it is a copy</td>
 </tr>
 <tr>
 <td><code>wiring</code></td>

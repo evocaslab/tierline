@@ -1,6 +1,6 @@
 # Architecture
 
-Reviewed against the code on 2026-12-19.
+Reviewed against the code on 2026-12-24.
 
 `tierline` is a command-line program. A developer or a CI job runs it in a repository to check the development flow:
 the tiers, their time budgets and the gate wiring. It works offline; `check`, `budget`, `backlog-files`, `proof` and
@@ -57,6 +57,9 @@ fetches and pushes the ref.
   and the atlas binary), `limited.rs` (a timed run in a session of its own), `load.rs` (the machine's load and CPU count), `waits.rs` (the wait markers of logs and the queue tickets), `tree.rs` (the processes below a child, tool
   time limits), `output.rs`, `records.rs` (the findings as `check-result/1` records).
 - `crates/tierline/tests/`: a fixture repository that passes every rule; each test breaks one thing.
+- `crates/gitlanded/`: a program of its own (`gitlanded`, not released): whether work landed on `origin`, and
+  removal of merged agent branches. It runs `git fetch` and `git push`, so it is not part of `tierline` and depends on
+  no tierline crate (`just git-cleanup`, `just q-landed`).
 - `crates/splitcheck/`: a program of its own (`splitcheck`, not released) that names what is big enough to split,
   dependency cycles and forbidden uses, and fails on a new or grown unit against the baseline of `splitcheck.toml`.
   `tree.rs` lists and reads the files and the history, `adapters/` has one adapter per language behind the `Language`

@@ -18,8 +18,8 @@ Full list of the recipes AGENTS.md points to.
 - `just q-integrity`: flag a branch diff that weakens a gate unless a commit has a `Gate-change:` line.
 - `just q-secrets`: gitleaks over the whole history (the commit hook scans staged changes); a real hit is
   rotated, never allowlisted.
-- `just git-cleanup`: delete agent branches already merged into `origin/main`.
-- `just setup-all`: set up a machine (just + completion, uv environment + git hooks, repo shortcut), then
+- `just git-cleanup`: list agent branches already merged into `origin/main`; `--delete` deletes them.
+- `just setup-all`: set up a machine (just, uv environment + git hooks, repo shortcut), then
   `just setup-check` (read-only report). `just setup-upgrade`: uv, uv tools, hook revisions.
 - `just docs-questions` (`--answered`): open maintainer questions (GitHub issues); `just docs-questions-ask
   --title "<question>" --body-file <file>` asks one.

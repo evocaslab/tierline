@@ -2,6 +2,55 @@
 
 Released versions. What is not released yet is in `docs/changelog/`, one file per landed branch.
 
+## [0.7.0] - 2026-12-24
+
+Breaking: what passed with 0.6.0 may fail now, and the Rust API changed. Move the pin and the fixes in one commit.
+
+- A skip needs a reason (`--skip RULE=REASON`, `[check] skip = [{ rule = "...", reason = "..." }]`). One without does
+  not apply and fails as `skip-no-reason`, and a skip of a rule that passes fails as `skip-unused`. A `dev-flow.toml`
+  written by `tierline init --profile standard` of 0.6.0 fails until it is edited. Older releases refuse the table form.
+- `run` in which no hook ran exits 1 and records nothing, and `record check` refuses a recorded pass with `ran: 0`.
+  Give the gate a hook that always runs (`always_run: true`).
+- `check` fails a gate recipe that only runs `true`, `:`, `exit 0`, `echo` or `printf`, and a release recipe that tags
+  with no check before the tag.
+- `check`, rule `no-vendored`, refuses `scripts/setup/setup-just.sh`; remove it and use `uv tool install rust-just`.
+- Rust API of `evocaslab-tierline-core`, for code that uses it: `check::Options.skip` and `flow::FlowFile.skip` change
+  type; `check::Options`, `check::Finding`, `flow::FlowFile`, `flow::Zone`, `flow::Zones`, `select::Request`,
+  `select::Selection` and `record::Shadow` have new public fields; `flow::Zone` and `flow::Zones` no longer derive
+  `Eq`; `check::RULES` has more names.
+
+### Added
+
+- `tierline rules` and `tierline explain ID`: each rule of `check` with what it finds, why, a bad and a good example,
+  the fix and its basis.
+- `tierline check --latest X.Y.Z`: rule `pins-fresh` fails a pin of tierline that is behind that release. You look the
+  version up; the check stays offline.
+- `tierline version release [DIR] [--ref REF]` prints the version of the `release` part of `versions.yaml`.
+- `[fix]` in `dev-flow.toml`: `tierline run --fix` runs the declared commands of the tier before its checks.
+- `[select.zones]`: `needs` and `safe` accept `zone:<name>` from a zone file (`structure.yaml`, or `[select]
+  zone-file`), and the mode of each zone is shown (`zone_modes`).
+- `TIERLINE_HOOK_CACHE=1`: `tierline run` skips a hook that already passed on the same content. Off by default.
+
+  Note: a cached pass is keyed by the hook call, the hook config and the tracked and untracked files. It does not see
+  tool versions, environment variables, ignored files or anything outside the checkout, so leave it off where a hook
+  depends on those. Failures are never remembered, `--fix` runs do not use it, and entries are removed after 14 days.
+  `TIERLINE_HOOK_CACHE_DIR` moves it.
+
+### Changed
+
+- `check` prints the reason of each skip, each rule or part not run and a count line on stderr.
+- `check` fails before the commit on a staged change of the flow that the staged model does not follow.
+- `tierline select` also sees redefined hooks and widened inputs, skips what a nightly run backs, and narrows the
+  cargo commands to the changed packages under `mode = "enforce"`.
+
+### Fixed
+
+- A file that cannot be reached, by a permission error say, is no longer read as absent where a rule must know.
+- `check` no longer calls the dev-flow model old after a change of retention days, uv cache options or a pinned
+  rust-cache step.
+- Shadow evidence no longer carries over when a zone's `extra-inputs`, `requires-periodic` or `max-age` change.
+- `tierline time` counts less of a `--wait-log` wait as run time on a loaded machine.
+
 ## [0.6.0] - 2026-12-20
 
 Breaking: the Rust API of `evocaslab-tierline-core` has new public fields (`flow::FlowFile` `tiers`, `gate` and

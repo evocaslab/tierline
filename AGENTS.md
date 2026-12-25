@@ -50,7 +50,8 @@ This file holds what binds work in this repo.
   same commit that introduces it. Never copy a pinned version into it.
 - **Privacy**: this repo is meant to become public. Generic code and fixtures only: no names, paths, machine names
   or data of any other private project, in files or commit messages.
-- **Offline**: no network access in the tool; no HTTP client is a dependency.
+- **Offline**: no network access in the tool; no HTTP client is a dependency
+  ([D-261224](docs/decisions/D-261224-tierline-holds-offline-checks-only.md)).
 - Changelog: a user-visible change adds a line under `## [Unreleased]` in `CHANGELOG.md` or a `changelog:` line in
   its commit message (`changelog: none` for an internal change).
 - Change repo files with the Edit and Write tools, never `cat >`, `sed -i` or a heredoc through Bash: the command guard
@@ -97,7 +98,7 @@ git worktree add -b <type>/<short-name> .worktrees/<short-name> origin/main
 - Push every commit right away; work in progress goes to the work branch only. Never leave `main` ahead of
   `origin/main`.
 - Land when the gate is green, only by the T2 step of the development flow, which merges `origin/main` first and
-  gates the merged tree; then remove the worktree and run `just git-cleanup`.
+  gates the merged tree; then remove the worktree and run `just git-cleanup --delete`.
 - Do not land, and ask instead, when the user wants to review first or asked for a PR, the gate
   fails, a merge conflict was not trivial, or the change is hard to undo (data, secrets, CI, deploy).
 

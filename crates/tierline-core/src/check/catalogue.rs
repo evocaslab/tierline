@@ -255,12 +255,14 @@ pub const CATALOGUE: [Rule; 11] = [
     },
     Rule {
         id: "dev-flow-no-vendored",
-        name: "no copied check script",
-        what: "a copy of a check script that this tool replaces, or a script or config whose header says it is one",
+        name: "no copied script",
+        what: "a copy of a script that this tool or another released tool replaces (the check scripts, \
+               `setup-just.sh`), or a script or config whose header says it is a copy",
         why: "a copy drifts from its source and goes on passing what the source now refuses",
         bad: example(&[("scripts/needs.py", "print('a copy')\n")]),
         good: example(&[("scripts/build.sh", "#!/bin/sh\necho build\n")]),
-        fix: "remove the copy and run this tool instead",
+        fix: "remove the copy and run what the finding names: this tool, or `uv tool install rust-just` for \
+              `setup-just.sh`",
         weight: WEIGHT,
         basis: Basis::Judgment,
         since: "0.1.0",

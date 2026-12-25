@@ -368,8 +368,7 @@ Commands
       included, and the commands that run them: one JSON object (below), no --json. Runs no hook. DIR is the root of
       the checkout. Default stages: pre-commit and pre-push. mode `full` with a reason when the diff cannot decide.
       [select.zones.<name>] of dev-flow.toml (hooks, needs, safe) reports `would_skip`; only mode = "enforce" skips.
-  tierline plan [DIR] --base REF [--json]
-      The narrowest safe [[gate.scopes]] of dev-flow.toml for the commits since the base; full (T2) when unsure.
+  tierline plan [DIR] --base REF [--json]   Narrowest safe [[gate.scopes]] for the commits since base, else full (T2).
   tierline shard [DIR] (--times FILE | --times-from-records N) --cores N (--shards N | --budget SECONDS) [--stage S]... [--runner R]
                  [--deferred ID...] [--order config|fail-first]
       Split the hook ids of the asked stages into shards that can run side by side, longest measured time first:
@@ -413,8 +412,7 @@ Commands
       May the zones be enforced? Per hook, from the `shadow` of records of the current map: no would-be skip
       failed, 10 passed trees over 7 days, a [periodic.<name>] that blocks release or deploy covers it (`check`
       asks for that under mode = "enforce"). Exit 1 unless every zoned hook is ready.
-  tierline budget TIER [--dir DIR] [--json]
-      The time limit of a tier in seconds. TIER: commit (T0), landing (T2), release or nightly.
+  tierline budget TIER [--dir DIR] [--json]    Limit in seconds; TIER: commit (T0), landing (T2), release, nightly.
   tierline placement [--dir DIR] [--json]
       Every [placement."ACTION"] row of dev-flow.toml, one line per action (needs-merged-tree, scope, cacheable-by).
   tierline offline [--dir DIR] [--json]    true or false: commit and landing checks download nothing (default false).

@@ -9,7 +9,7 @@ As a prek hook, built from the pinned release tag (the repository ships `.pre-co
 ```yaml
 repos:
   - repo: https://github.com/evocaslab/tierline
-    rev: v0.6.0
+    rev: v0.7.0
     hooks:
       - id: tierline
 ```
@@ -25,7 +25,7 @@ repos:
         name: dev-flow
         language: python
         entry: tierline check
-        additional_dependencies: ["evocaslab-tierline==0.6.0"]
+        additional_dependencies: ["evocaslab-tierline==0.7.0"]
         pass_filenames: false
 ```
 
@@ -59,7 +59,7 @@ run and unknown answers. With every rule that applies skipped, `check` exits 1.
 | `changelog` | `AGENTS.md` has no changelog rule, or with `--base` a user-visible change has no entry |
 | `diagram` | the Atlas model of the flow is missing, is not current (by commit dates, commits that only move pins or leave the workflow structure alone aside, or by the hook of `[diagram] current-by`) or fails `atlas check` (unknown without the binary) |
 | `ci` | the workflows folder of a shipping repo is empty, or a required check is no job of a landing-tier workflow |
-| `no-vendored` | a copy of a check script that this tool replaces, or a script or config whose header says it is one |
+| `no-vendored` | a copy of a script that this tool or another released tool replaces (the check scripts, `setup-just.sh`), or a script or config whose header says it is a copy |
 | `wiring` | no hook that can fail (no `--warn`) runs `tierline check` at the `tool` version of `dev-flow.toml`, or no CI job (no `SKIP`) runs that hook and no CI job or landing recipe calls `tierline run --tier landing` |
 | `pins-fresh` | with `--latest X.Y.Z` only: a pin of this tool (`tool`, the hook config, the workflows) is behind it; the finding says `behind: major`, `minor` or `patch` |
 | `skip-no-reason` | a `--skip` or `[check] skip` entry gives no reason; it does not apply |

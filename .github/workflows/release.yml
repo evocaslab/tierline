@@ -56,6 +56,9 @@ jobs:
           tool: just,cargo-deny,cargo-semver-checks
       - run: cargo test --workspace --locked
       - run: cargo deny check
+      # Build the packaged crates here, where there is no publishing token: publish-crates uploads with --no-verify, so
+      # no dependency's build script runs next to the token.
+      - run: cargo package --locked -p evocaslab-tierline-core -p evocaslab-tierline
       # The flow is really followed: the nightly run passed in time (tier records) among other conditions.
       - name: Proof of the development flow
         env:
@@ -99,12 +102,13 @@ jobs:
             os: ubuntu-latest
             target: aarch64-unknown-linux-musl
             manylinux: musllinux_1_2
+          # The macOS wheels are built on Linux (scripts/release/mac-wheel.sh): a release never waits for a Mac.
           - name: macos-x86_64
-            os: macos-latest
+            os: ubuntu-latest
             target: x86_64-apple-darwin
             manylinux: ""
           - name: macos-aarch64
-            os: macos-latest
+            os: ubuntu-latest
             target: aarch64-apple-darwin
             manylinux: ""
           - name: windows-x86_64
@@ -117,7 +121,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Build the macOS wheel on Linux
+        if: endsWith(matrix.target, '-apple-darwin')
+        env:
+          TARGET: ${{ matrix.target }}
+        run: scripts/release/mac-wheel.sh "$TARGET" dist
       - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
+        if: ${{ !endsWith(matrix.target, '-apple-darwin') }}
         with:
           command: build
           target: ${{ matrix.target }}
@@ -247,7 +257,7 @@ jobs:
           packages=()
           if [[ "$CORE" == publish ]]; then packages+=(-p evocaslab-tierline-core); fi
           if [[ "$BIN" == publish ]]; then packages+=(-p evocaslab-tierline); fi
-          cargo publish --locked "${packages[@]}"
+          cargo publish --locked --no-verify "${packages[@]}"
         env:
           CORE: ${{ steps.todo.outputs.evocaslab-tierline-core }}
           BIN: ${{ steps.todo.outputs.evocaslab-tierline }}
@@ -261,7 +271,7 @@ jobs:
       contents: write
       id-token: write
       attestations: write
-    uses: evocaslab/.github/.github/workflows/rust-cli-release.yml@196a2d5ba5a5b7ae1d8f8b051f53c6ddb62bfe02 # main
+    uses: evocaslab/.github/.github/workflows/rust-cli-release.yml@a3c33cea0ee59e394e51cf433782e74e963d4e46 # main
     with:
       bin: tierline
       package: evocaslab-tierline

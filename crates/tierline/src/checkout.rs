@@ -241,14 +241,16 @@ impl Checkout for Disk {
 }
 
 pub(crate) fn read_strict(path: &Path) -> Option<Result<String, String>> {
-    if !path.is_symlink() && !path.exists() {
-        return None;
+    // Only "not found" is absent: a permission error, say, says nothing about the file.
+    match std::fs::symlink_metadata(path) {
+        Err(error) if error.kind() == ErrorKind::NotFound => None,
+        Err(error) => Some(Err(error.to_string())),
+        Ok(_) => Some(
+            std::fs::read_to_string(path)
+                .map(|read| newlines(&read))
+                .map_err(|error| error.to_string()),
+        ),
     }
-    Some(
-        std::fs::read_to_string(path)
-            .map(|read| newlines(&read))
-            .map_err(|error| error.to_string()),
-    )
 }
 
 /// The repo's `dev-flow.toml`, `None` without one.
