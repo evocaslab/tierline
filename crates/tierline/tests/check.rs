@@ -506,6 +506,29 @@ fn without_an_atlas_binary_the_model_is_unknown() {
 }
 
 #[test]
+fn strict_exits_2_on_an_unknown_rule_and_changes_nothing_else() {
+    let repo = Fixture::good();
+    let code = |atlas: Option<&str>, more: &[&str]| {
+        let args = [&["check", "--required", "dev-flow"][..], more].concat();
+        let mut command = repo.command(&args);
+        if let Some(binary) = atlas {
+            command.env("TIERLINE_ATLAS_BIN", binary);
+        }
+        command.output().unwrap().status.code()
+    };
+    let no_atlas = Some("");
+    assert_eq!(code(None, &["--strict"]), Some(0), "nothing is unknown");
+    assert_eq!(code(no_atlas, &[]), Some(0), "the default stays");
+    assert_eq!(code(no_atlas, &["--strict"]), Some(2));
+    assert_eq!(code(no_atlas, &["--strict", "--json"]), Some(2));
+    let skipped = ["--strict", "--skip", "diagram=no atlas here"];
+    assert_eq!(code(no_atlas, &skipped), Some(0), "a skip with a reason");
+    let failing = ["--strict", "--latest", "0.2.0"];
+    assert_eq!(code(no_atlas, &failing), Some(1), "a failure comes first");
+    assert_eq!(code(None, &["--strict", "--warn"]), Some(2), "wrong usage");
+}
+
+#[test]
 fn required_checks_are_landing_jobs_and_workflows_are_not_empty() {
     let repo = Fixture::good();
     let found = |args: &[&str]| lines(&repo.run(args).stdout);
