@@ -2,6 +2,7 @@
 
 ## Fixed
 
+- `stats` gives the nearest-rank p90: of ten times the ninth, not the largest.
 - Each zone with `requires-periodic` judges the periodic pass by its own `max-age`; a stricter zone no longer
   makes another zone of the same tier run. In the Rust API `Request.periodic` is now keyed by zone name.
 - `run --ref` reads periodic passes from that notes ref too.

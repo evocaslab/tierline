@@ -153,13 +153,11 @@ fn median(values: &[f64]) -> Option<f64> {
     Some(f64::midpoint(low, high))
 }
 
-/// The nearest-rank p90, ties rounded to even; `None` for no values.
+/// The nearest-rank p90; `None` for no values.
 fn p90(values: &[f64]) -> Option<f64> {
     let mut sorted = values.to_vec();
     sorted.sort_by(f64::total_cmp);
-    let scaled = sorted.len() * 9 + 5;
-    let (whole, rest) = (scaled / 10, scaled % 10);
-    let rank = whole + usize::from(rest > 5 || (rest == 5 && whole % 2 == 1));
+    let rank = (sorted.len() * 9).div_ceil(10);
     sorted
         .get(rank.saturating_sub(1).min(sorted.len().saturating_sub(1)))
         .copied()
