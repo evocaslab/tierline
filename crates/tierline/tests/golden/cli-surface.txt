@@ -362,6 +362,7 @@ Commands
       dev-flow.toml: [check] skip = [{ rule = "diagram", reason = "...", added = "YYYY-MM-DD" }] (added optional).
       --latest: the latest release, which you look up; pins-fresh fails a tierline pin that is behind it.
       --format ommascore: one check-result/1 record per rule instead (not with --json), for `ommascore verdict`.
+      [check] originals = ["scripts/setup/setup-just.sh"]: no-vendored does not call this repo's own original a copy.
   tierline rules [DIR] [--json], explain ID [--json]    Every rule of check, on or off; one rule in full.
   tierline select [DIR] --base REF [--stage pre-commit|manual|pre-push]... [--runner prek|pre-commit] [--shadow]
       The hooks of .pre-commit-config.yaml that the changes since merge-base(REF, HEAD) need, work not yet committed

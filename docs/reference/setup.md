@@ -49,6 +49,19 @@ the reason: a `skipped (...)` line, or a `suppression` object in `--json` and `-
 optional, and OmmaScore honours a suppression only with it). The last line on stderr counts the failed, skipped, not
 run and unknown answers. With every rule that applies skipped, `check` exits 1.
 
+## The original of a replaced script
+
+`no-vendored` goes by path, so it also stops the repository that a replaced script comes from. That repository names
+the file, and only that file is no longer called a copy:
+
+```toml
+[check]
+originals = ["scripts/setup/setup-just.sh"]
+```
+
+An entry whose file is gone fails, and so does a named file whose header says it is a copy. `dev-flow.toml` is refused
+when an entry is not a path the rule looks for.
+
 ## Rules of check and the CI workflow
 
 | Rule of `check` | What it finds |
@@ -59,7 +72,7 @@ run and unknown answers. With every rule that applies skipped, `check` exits 1.
 | `changelog` | `AGENTS.md` has no changelog rule, or with `--base` a user-visible change has no entry |
 | `diagram` | the Atlas model of the flow is missing, is not current (by commit dates, commits that only move pins or leave the workflow structure alone aside, or by the hook of `[diagram] current-by`) or fails `atlas check` (unknown without the binary) |
 | `ci` | the workflows folder of a shipping repo is empty, or a required check is no job of a landing-tier workflow |
-| `no-vendored` | a copy of a script that this tool or another released tool replaces (the check scripts, `setup-just.sh`), or a script or config whose header says it is a copy |
+| `no-vendored` | a copy of a script that this tool or another released tool replaces (the check scripts, `setup-just.sh`), or a script or config whose header says it is a copy; a file in `[check] originals` is not one |
 | `wiring` | no hook that can fail (no `--warn`) runs `tierline check` at the `tool` version of `dev-flow.toml`, or no CI job (no `SKIP`) runs that hook and no CI job or landing recipe calls `tierline run --tier landing` |
 | `pins-fresh` | with `--latest X.Y.Z` only: a pin of this tool (`tool`, the hook config, the workflows) is behind it; the finding says `behind: major`, `minor` or `patch` |
 | `skip-no-reason` | a `--skip` or `[check] skip` entry gives no reason; it does not apply |
