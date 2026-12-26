@@ -57,7 +57,8 @@ impl Locks {
     /// Take every lock of the call, waiting for runs that hold one; a call whose hook cannot be named takes all.
     /// `None` when `give_up` said so during a wait.
     ///
-    /// The names are taken in one order, so two runs cannot each hold what the other waits for.
+    /// The files are taken in one order, so two runs cannot each hold what the other waits for. Names that end up in
+    /// one file are one lock.
     pub(crate) fn hold(
         &self,
         holder: &Holder<'_>,
@@ -69,9 +70,7 @@ impl Locks {
                 .hook
                 .is_none_or(|hook| ids.iter().any(|id| id == hook))
         });
-        let started = Instant::now();
-        let mut waited = false;
-        let mut files = Vec::new();
+        let mut locks = BTreeMap::new();
         for (name, _) in names {
             let stem: String = name
                 .chars()
@@ -83,6 +82,12 @@ impl Locks {
                     }
                 })
                 .collect();
+            locks.entry(stem).or_insert(name);
+        }
+        let started = Instant::now();
+        let mut waited = false;
+        let mut files = Vec::new();
+        for (stem, name) in locks {
             let path = self.folder.join(format!("{stem}.lock"));
             let note = self.folder.join(format!("{stem}.holder"));
             let failed = |error| Failure::usage(format!("{}: {error}", path.display()));
@@ -133,5 +138,33 @@ impl Locks {
             _files: files,
             waited_s,
         }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn two_names_with_one_file_do_not_wait_for_each_other() {
+        let folder = tempfile::tempdir().unwrap();
+        let ids = vec!["lint".to_owned()];
+        let locks = Locks {
+            groups: [
+                ("cargo/build".to_owned(), ids.clone()),
+                ("cargo_build".to_owned(), ids),
+            ]
+            .into(),
+            folder: folder.path().to_path_buf(),
+        };
+        let holder = Holder {
+            tier: "commit",
+            hook: Some("lint"),
+        };
+        let deadline = Instant::now() + Duration::from_secs(2);
+        let held = locks
+            .hold(&holder, "repo", || Instant::now() >= deadline)
+            .unwrap();
+        assert!(held.is_some());
     }
 }

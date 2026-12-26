@@ -292,48 +292,43 @@ fn host() -> Option<String> {
         .filter(|value| !value.is_empty())
 }
 
-/// Evaluate dynamic periodic freshness for every tier referenced by `[select.zones.<name>] requires-periodic`.
+/// Evaluate periodic freshness for every zone with `requires-periodic`, by zone name: each by its own max age (else
+/// the tier's), from the records at the notes ref `notes`.
 fn periodic_states(
     disk: &Disk,
     file: &FlowFile,
     merge_base: Option<&str>,
+    notes: &str,
 ) -> BTreeMap<String, PeriodicState> {
-    let mut tiers: BTreeMap<String, Option<f64>> = BTreeMap::new();
-    for zone in file.zones.zones.values() {
-        let Some(tier) = &zone.requires_periodic else {
-            continue;
-        };
-        let age = zone
-            .max_age_s
-            .or_else(|| file.periodic.get(tier).map(|periodic| periodic.max_age_s));
-        tiers
-            .entry(tier.clone())
-            .and_modify(|existing| {
-                *existing = match (*existing, age) {
-                    (Some(a), Some(b)) => Some(a.min(b)),
-                    // a zone with no age at all must not borrow another's: the tier stays unproven
-                    _ => None,
-                };
-            })
-            .or_insert(age);
-    }
-    if tiers.is_empty() {
+    let zones: Vec<_> = file
+        .zones
+        .zones
+        .iter()
+        .filter_map(|(name, zone)| {
+            let tier = zone.requires_periodic.as_deref()?;
+            let age = zone
+                .max_age_s
+                .or_else(|| file.periodic.get(tier).map(|periodic| periodic.max_age_s));
+            Some((name, tier, age))
+        })
+        .collect();
+    if zones.is_empty() {
         return BTreeMap::new();
     }
-    let text = ledger::lines(disk, DEFAULT_REF)
+    let text = ledger::lines(disk, notes)
         .ok()
         .flatten()
         .unwrap_or_default();
     let records = record::parse(&text).records;
     let machine = host();
     let at = now();
-    tiers
+    zones
         .into_iter()
-        .map(|(tier, max_age_s)| {
+        .map(|(name, tier, max_age_s)| {
             let state = match (merge_base, max_age_s) {
                 (Some(base), Some(max_age)) => select::periodic_state(
                     &records,
-                    &tier,
+                    tier,
                     max_age,
                     machine.as_deref(),
                     at,
@@ -352,7 +347,7 @@ fn periodic_states(
                     reason: Some(format!("no max-age configured for {tier}")),
                 },
             };
-            (tier, state)
+            (name.clone(), state)
         })
         .collect()
 }
@@ -365,6 +360,7 @@ pub(crate) fn choose(
     base: Option<&str>,
     stages: &[&str],
     runner: Runner,
+    notes: &str,
 ) -> Chosen {
     let mut diff = Diff::default();
     let full = match base {
@@ -384,7 +380,7 @@ pub(crate) fn choose(
         _ => None,
     };
     let zone_file = zone_file_of(disk, &file.zones);
-    let periodic = periodic_states(disk, file, diff.base.as_deref());
+    let periodic = periodic_states(disk, file, diff.base.as_deref(), notes);
     let selection = select::select(&Request {
         config: files.config.as_deref(),
         base_config: base_config.as_deref(),
@@ -460,6 +456,7 @@ pub(crate) fn select(args: &SelectArgs) -> Result<ExitCode, Failure> {
         Some(&args.base),
         &stage_names(&args.stages),
         args.runner.runner(),
+        DEFAULT_REF,
     );
     let mut chosen = chosen;
     if args.order == Order::FailFirst {

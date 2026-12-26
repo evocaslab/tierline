@@ -153,13 +153,11 @@ fn median(values: &[f64]) -> Option<f64> {
     Some(f64::midpoint(low, high))
 }
 
-/// The nearest-rank p90, ties rounded to even; `None` for no values.
+/// The nearest-rank p90; `None` for no values.
 fn p90(values: &[f64]) -> Option<f64> {
     let mut sorted = values.to_vec();
     sorted.sort_by(f64::total_cmp);
-    let scaled = sorted.len() * 9 + 5;
-    let (whole, rest) = (scaled / 10, scaled % 10);
-    let rank = whole + usize::from(rest > 5 || (rest == 5 && whole % 2 == 1));
+    let rank = (sorted.len() * 9).div_ceil(10);
     sorted
         .get(rank.saturating_sub(1).min(sorted.len().saturating_sub(1)))
         .copied()
@@ -487,6 +485,18 @@ not json
             .concat();
         let found = per_repo(&parse_rows(&log), &Tips::new());
         assert_eq!((found[0].med_min, found[0].p90_min), (Some(1.0), Some(1.0)));
+    }
+
+    #[test]
+    fn p90_of_ten_values_is_the_ninth() {
+        let log = (1..=10)
+            .map(|n| {
+                let rest = format!(r#","branch":"b{n}","shipped":true,"total_s":{}"#, n * 60);
+                row(&format!("2030-01-{n:02}T10:00:00Z"), &rest)
+            })
+            .collect::<String>();
+        let found = per_repo(&parse_rows(&log), &Tips::new());
+        assert_eq!(found[0].p90_min, Some(9.0));
     }
 
     #[test]

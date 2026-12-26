@@ -458,7 +458,7 @@ repos:
         full_on: &[],
         zones: &zones,
         zone_file: None,
-        periodic: &[("nightly".to_owned(), state)].into(),
+        periodic: &[("web".to_owned(), state)].into(),
         narrow: &[],
         narrow_enforce: false,
         manifests: &[],

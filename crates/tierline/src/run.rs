@@ -158,6 +158,7 @@ impl Ran {
 
 /// The limit of the tier in seconds, endless for a tier with none, and whether the repo counts load-fair.
 fn limit_for(tier: &str, dir: &Path) -> Result<(f64, bool), Failure> {
+    let tier = canonical_tier(tier);
     if budget::name_of(tier).is_err() {
         return Ok((f64::INFINITY, false));
     }
@@ -455,6 +456,8 @@ fn call_once(
     waits: &Waits,
 ) -> Result<limited::Done, Failure> {
     let caller = Caller {
+        // hooks and their file names belong to the checkout of --dir, not to the caller's folder
+        dir: Some(gate.disk.root.clone()),
         spent: (spent > 0.0).then_some(spent),
         cancel: Some(Arc::clone(&gate.cancel)),
         capture: gate
@@ -1022,6 +1025,7 @@ impl Planned {
             args.base.as_deref(),
             stages,
             args.runner.runner(),
+            &args.notes,
         );
         let mut plan = plan(
             &chosen.selection,

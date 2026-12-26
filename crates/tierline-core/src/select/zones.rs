@@ -216,11 +216,11 @@ fn covers(name: &str, zone: &Zone, id: &str) -> bool {
 }
 
 /// Whether `zone`'s periodic requirement (if any) allows skipping `hook_id`.
-fn periodic_allows(request: &Request<'_>, zone: &Zone, hook_id: &str) -> bool {
-    let Some(tier) = zone.requires_periodic.as_deref() else {
+fn periodic_allows(request: &Request<'_>, name: &str, zone: &Zone, hook_id: &str) -> bool {
+    if zone.requires_periodic.is_none() {
         return true;
-    };
-    let Some(state) = request.periodic.get(tier) else {
+    }
+    let Some(state) = request.periodic.get(name) else {
         return false;
     };
     state.ok && state.has_hooks && state.passed_hooks.iter().any(|id| id == hook_id)
@@ -260,10 +260,11 @@ pub(super) fn cleared(
         {
             continue;
         }
-        if !own
+        let proven = zones
             .iter()
-            .all(|zone| periodic_allows(request, zone, &hook.id))
-        {
+            .filter(|(name, zone)| covers(name, zone, &hook.id))
+            .all(|(name, zone)| periodic_allows(request, name, zone, &hook.id));
+        if !proven {
             continue;
         }
         let clear = request.changes.iter().all(|change| {
