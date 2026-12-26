@@ -49,6 +49,9 @@ pub(crate) struct Caller {
     /// Write the output to a log and show it with a prefix.
     #[arg(skip)]
     pub capture: Option<Capture>,
+    /// The folder the command runs in; `None` is the caller's own.
+    #[arg(skip)]
+    pub dir: Option<PathBuf>,
 }
 
 fn from_zero(text: &str) -> Result<f64, &'static str> {
@@ -269,6 +272,9 @@ pub(crate) fn run(
     let mut warned = false;
     let mut command: Command = platform::command(program, rest)?;
     let mut tail = capture(&mut command, caller)?;
+    if let Some(dir) = &caller.dir {
+        command.current_dir(dir);
+    }
     for (name, value) in variables {
         match value {
             Some(value) => command.env(name, value),
