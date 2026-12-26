@@ -22,6 +22,12 @@
 A command-line check of a repository's development flow: tiers from the commit to the periodic run, their time
 budgets and the gate wiring.
 
+In practice: you have decided which checks run at commit, before a merge and on a schedule, and you want to be told
+when the repository no longer does that, for example when the pre-merge recipe was emptied or the hook removed.
+`tierline check` reads the repository's files and names what is broken. It does not lint or test your code. It is for
+people who keep that flow in git, with `AGENTS.md`, `dev-flow.toml`, `just` and pre-commit style hooks
+([when not to use it](#do-not-use-it-if)).
+
 Status: alpha. Before 1.0 a minor release can break the command line or the config format
 ([versioning](docs/RELEASING.md#which-number-to-bump)). Why it works this way: [decision records](docs/decisions/README.md).
 [Contributing](CONTRIBUTING.md) ·
@@ -40,9 +46,29 @@ uv tool install evocaslab-tierline
 tierline --version    # proves it works: prints the version
 ```
 
+To see what it reports, run it in any git repository. It writes nothing:
+
+```bash
+tierline check        # one line per broken rule, exit 1
+```
+
+A repository that was never set up for it fails on every missing part. Some of the lines:
+
+```text
+dev-flow agents: no AGENTS.md
+dev-flow tiers: T0: no commit-stage hook in .pre-commit-config.yaml
+dev-flow changelog: AGENTS.md has no changelog rule
+dev-flow wiring: no hook in .pre-commit-config.yaml runs `tierline check`
+```
+
 Or build it from crates.io with `cargo install --locked evocaslab-tierline`; that needs Rust 1.100 or newer.
 The setup under [Start a repository](#start-a-repository) also needs [just](https://just.systems/) and
-[prek](https://prek.j178.dev/) (or [pre-commit](https://pre-commit.com/)).
+[prek](https://prek.j178.dev/) (or [pre-commit](https://pre-commit.com/)). With uv:
+
+```bash
+uv tool install rust-just
+uv tool install prek
+```
 
 Each [release](https://github.com/evocaslab/tierline/releases) also carries the wheels, the sdist, `SHA256SUMS` and
 build-provenance attestations.
@@ -63,6 +89,16 @@ just q-check                  # runs tierline run --tier landing
 ```
 
 The generated `q-check` needs `tierline` and `prek` on PATH, even if you use `pre-commit` for commits.
+`check` also prints `unknown` and `not run` lines for what it could not read or was not given, such as the diagram
+without the `atlas` program; those do not change the exit code, except that `--strict` exits 2 on an `unknown` one.
+
+To see it catch something, replace the line `tierline run --tier landing` in the generated `justfile` with `true` and
+run `tierline check` again. It exits 1 and prints:
+
+```text
+dev-flow tiers: T2: `just q-check` does nothing (only true, `:`, echo), so it gates nothing
+```
+
 Keep any project-specific fixers before the [gate](docs/reference/gate.md#run-the-gate) and coverage reports after it in the recipe.
 
 `tierline init` writes `AGENTS.md`, `dev-flow.toml`, `.pre-commit-config.yaml` (the `dev-flow` hook), a `justfile` with the landing
@@ -71,6 +107,17 @@ gate `q-check` and a `release` recipe, `.github/workflows/dev-flow.yml`, `docs/d
 `.justfile` or `.pre-commit-config.yml`) is there, it lists them and writes nothing. The hook and the workflow pin the
 version of the binary that wrote them, so that version has to be on PyPI for them to install. The deployed kinds
 (`web-app`, `bot`, `client-app`, `static-site`) need a smoke recipe and a `deploy-*` tag, and are set up by hand.
+
+## Do not use it if
+
+- You want something that runs or writes your checks. That is what pre-commit, prek and your CI do, and they are enough
+  for most projects. `tierline` comes on top of them and checks that they are still wired as you said.
+- A required status check on the main branch already covers you: one CI workflow, no local tiers, nobody who is likely
+  to empty it unnoticed.
+- You do not want its conventions: `AGENTS.md` and `dev-flow.toml` naming the kind of repository and the tiers, and a
+  `justfile`. `init --profile standard` writes less, and single rules can be skipped with a reason
+  ([setup and rules](docs/reference/setup.md)).
+- You need a stable format: before 1.0 a minor release can change the command line or the config.
 
 ## Use
 
