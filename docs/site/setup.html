@@ -100,6 +100,8 @@ full and passed fails as <code>skip-unused</code>. A skipped rule does not fail 
 the reason: a <code>skipped (...)</code> line, or a <code>suppression</code> object in <code>--json</code> and <code>--format ommascore</code> (<code>added</code> is
 optional, and OmmaScore honours a suppression only with it). The last line on stderr counts the failed, skipped, not
 run and unknown answers. With every rule that applies skipped, <code>check</code> exits 1.</p>
+<p>An unknown answer alone exits 0. With <code>--strict</code> it exits 2, unless a rule fails (1) or the unknown rule is skipped
+with a reason (0).</p>
 <h2 id="rules-of-check-and-the-ci-workflow"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-page"/></svg>Rules of check and the CI workflow <a class="anchor" href="#rules-of-check-and-the-ci-workflow" aria-label="Link to Rules of check and the CI workflow">#</a></h2>
 <div class="scroll" tabindex="0" role="group" aria-label="Table"><table>
 <thead>
