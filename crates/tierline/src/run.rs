@@ -1025,6 +1025,7 @@ impl Planned {
             args.base.as_deref(),
             stages,
             args.runner.runner(),
+            &args.notes,
         );
         let mut plan = plan(
             &chosen.selection,

@@ -145,7 +145,7 @@ pub struct Request<'a> {
     /// Parsed zone file (`structure.yaml` by default), when any zone uses `zone:<name>` references.
     /// `None` when no `zone:` reference is used, or when the zone file is missing or unreadable (failing open).
     pub zone_file: Option<&'a ZoneFile>,
-    /// Dynamic freshness state for periodic tiers referenced by `[select.zones.<name>] requires-periodic`.
+    /// Freshness state of each zone with `[select.zones.<name>] requires-periodic`, by zone name.
     pub periodic: &'a BTreeMap<String, PeriodicState>,
     /// `[select.narrow] cargo`: the ids of the hooks to narrow to workspace packages.
     pub narrow: &'a [String],
