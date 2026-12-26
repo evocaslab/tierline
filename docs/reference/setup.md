@@ -49,6 +49,9 @@ the reason: a `skipped (...)` line, or a `suppression` object in `--json` and `-
 optional, and OmmaScore honours a suppression only with it). The last line on stderr counts the failed, skipped, not
 run and unknown answers. With every rule that applies skipped, `check` exits 1.
 
+An unknown answer alone exits 0. With `--strict` it exits 2, unless a rule fails (1) or the unknown rule is skipped
+with a reason (0).
+
 ## The original of a replaced script
 
 `no-vendored` goes by path, so it also stops the repository that a replaced script comes from. That repository names

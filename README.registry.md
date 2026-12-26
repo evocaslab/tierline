@@ -79,7 +79,7 @@ version of the binary that wrote them, so that version has to be on PyPI for the
 tierline init [DIR] [--kind K]         # the smallest setup that passes check, into a repository without one
 tierline ci [DIR]                      # write .github/workflows/tierline.yml from dev-flow.toml
 tierline ci --check                    # write nothing, exit 1 when that workflow is not current
-tierline check [DIR]                   # one line per broken rule, exit 1; --warn, --json, --skip RULE=REASON
+tierline check [DIR]                   # one line per broken rule, exit 1; --warn, --strict, --json, --skip RULE=REASON
 tierline rules [DIR]                   # every rule of check, on or off
 tierline explain tiers                 # one rule: what, why, bad and good example, fix, basis
 tierline check --base origin/main --required-file rules.json   # also judge the changelog and the required checks
@@ -127,8 +127,8 @@ except for these, each with its reason:
 
 - A config cannot turn a rule off other than by a skip, limit it to paths or set options per rule: the rules judge the
   repository as a whole. There are no skip comments or per-path skips for the same reason.
-- Exit code 2 is for wrong usage and unreadable input only: an `unknown` answer is printed and counted and exits 0,
-  because changing it would turn passing repositories red.
+- An `unknown` answer is printed and counted and exits 0, because changing the default would turn passing repositories
+  red. `check --strict` exits 2 for it, the code that otherwise means wrong usage or unreadable input.
 - A rule that does not apply or has no input is recorded as `n-a`, not `info`. `changelog` without `--base` records a
   `pass` whose evidence says that no change was judged; the count line lists that part as not run.
 - `rules` and `explain` cover `check`, not the conditions of `proof`.

@@ -42,6 +42,7 @@ Arguments:
 
 Options:
       --warn                           Print failures as warnings and exit 0
+      --strict                         Exit 2 when no rule fails but one that applies is unknown: it could not be judged
       --kind <KIND>                    The repo kind, instead of what the repo says [default: ""]
       --registry-kind <REGISTRY_KIND>  A registry's kind mark, for the release rules of a repo that names no kind [default: ""]
       --base <BASE>                    A ref: judge the changelog entry of the changes since it [default: ""]
@@ -360,6 +361,7 @@ Commands
       One line per broken rule; skipped, not run and unknown rules and a count go to stderr. --warn: exit 0. --base
       also asks for a changelog entry. A skip needs a reason (skip-no-reason) and a failing rule (skip-unused); in
       dev-flow.toml: [check] skip = [{ rule = "diagram", reason = "...", added = "YYYY-MM-DD" }] (added optional).
+      --strict (not with --warn): exit 2 when no rule fails but one that applies is unknown; without it, unknown is 0.
       --latest: the latest release, which you look up; pins-fresh fails a tierline pin that is behind it.
       --format ommascore: one check-result/1 record per rule instead (not with --json), for `ommascore verdict`.
       [check] originals = ["scripts/setup/setup-just.sh"]: no-vendored does not call this repo's own original a copy.

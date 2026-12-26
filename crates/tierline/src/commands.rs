@@ -56,6 +56,9 @@ pub(crate) struct CheckArgs {
     /// Print failures as warnings and exit 0.
     #[arg(long)]
     warn: bool,
+    /// Exit 2 when no rule fails but one that applies is unknown: it could not be judged.
+    #[arg(long, conflicts_with = "warn")]
+    strict: bool,
     /// The repo kind, instead of what the repo says.
     #[arg(long, default_value = "")]
     kind: String,
@@ -187,9 +190,19 @@ pub(crate) fn check(args: &CheckArgs) -> Result<ExitCode, Failure> {
     if unchecked {
         output::error("dev-flow: every rule that applies is skipped, nothing was checked");
     }
-    Ok(ExitCode::from(u8::from(
-        (unchecked || !failed.is_empty()) && !args.warn,
-    )))
+    let unknown = findings
+        .iter()
+        .any(|f| f.state == State::Unknown && f.suppression.is_none());
+    let code: u8 = if args.warn {
+        0
+    } else if unchecked || !failed.is_empty() {
+        1
+    } else if args.strict && unknown {
+        2
+    } else {
+        0
+    };
+    Ok(ExitCode::from(code))
 }
 
 /// What was skipped, did not run or could not be told, each with its reason, then the count of rules in each.

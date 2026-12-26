@@ -101,6 +101,8 @@ full and passed fails as <code>skip-unused</code>. A skipped rule does not fail 
 the reason: a <code>skipped (...)</code> line, or a <code>suppression</code> object in <code>--json</code> and <code>--format ommascore</code> (<code>added</code> is
 optional, and OmmaScore honours a suppression only with it). The last line on stderr counts the failed, skipped, not
 run and unknown answers. With every rule that applies skipped, <code>check</code> exits 1.</p>
+<p>An unknown answer alone exits 0. With <code>--strict</code> it exits 2, unless a rule fails (1) or the unknown rule is skipped
+with a reason (0).</p>
 <h2 id="the-original-of-a-replaced-script"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-page"/></svg>The original of a replaced script <a class="anchor" href="#the-original-of-a-replaced-script" aria-label="Link to The original of a replaced script">#</a></h2>
 <p><code>no-vendored</code> goes by path, so it also stops the repository that a replaced script comes from. That repository names
 the file, and only that file is no longer called a copy:</p>
