@@ -56,7 +56,7 @@ const OVERRIDE_KEYS: [&str; 3] = ["tier", "limit", "reason"];
 const PLACEMENT_KEYS: [&str; 3] = ["needs-merged-tree", "scope", "cacheable-by"];
 const DIAGRAM_KEYS: [&str; 1] = ["current-by"];
 const RUN_KEYS: [&str; 1] = ["locks"];
-const CHECK_KEYS: [&str; 1] = ["skip"];
+const CHECK_KEYS: [&str; 2] = ["originals", "skip"];
 const SKIP_KEYS: [&str; 3] = ["rule", "reason", "added"];
 const SCOPES: [&str; 2] = ["changed-files", "all"];
 const CACHEABLE_BY: [&str; 2] = ["tree", "none"];
@@ -109,7 +109,7 @@ pub struct FlowFile {
     pub locks: BTreeMap<String, Vec<String>>,
     /// `[gate]` declarative path-scoped gate profiles.
     pub gate: Gate,
-    /// `[check]` settings (`skip`).
+    /// `[check]` settings (`skip`, `originals`).
     pub check: Check,
     /// `[fix]`: per-tier safe autofix commands (`tier -> [cmd, ...]`), run before tier checks under `run --fix`.
     pub fix: BTreeMap<String, Vec<String>>,
@@ -146,6 +146,8 @@ impl FlowFile {
 pub struct Check {
     /// Rules to leave out (`[check] skip`), each of one of [`crate::check::RULES`], with its reason.
     pub skip: Vec<crate::check::Skip>,
+    /// Replaced scripts whose original this repo holds (`[check] originals`): `no-vendored` does not call them copies.
+    pub originals: Vec<String>,
 }
 
 /// One `[placement."<action>"]` row; a key the row does not set is `None`.
@@ -445,17 +447,42 @@ fn locks(value: &Value) -> Result<BTreeMap<String, Vec<String>>, FlowError> {
 }
 
 fn check_section(value: &Value) -> Result<Check, FlowError> {
-    let Some(raw) = table(value, "check", &CHECK_KEYS)?.get("skip") else {
-        return Ok(Check::default());
-    };
-    let Value::Array(items) = raw else {
+    let found = table(value, "check", &CHECK_KEYS)?;
+    Ok(Check {
+        skip: section(found, "skip", skips)?,
+        originals: section(found, "originals", originals)?,
+    })
+}
+
+fn skips(value: &Value) -> Result<Vec<crate::check::Skip>, FlowError> {
+    let Value::Array(items) = value else {
         return invalid("check.skip must be a list of rule names or {rule, reason} tables");
     };
-    let mut skip = Vec::with_capacity(items.len());
+    (1_usize..)
+        .zip(items)
+        .map(|(index, item)| skip_entry(index, item))
+        .collect()
+}
+
+fn originals(value: &Value) -> Result<Vec<String>, FlowError> {
+    let Value::Array(items) = value else {
+        return invalid("check.originals must be a list of paths");
+    };
+    let known = crate::check::replaced_scripts();
+    let mut found = Vec::with_capacity(items.len());
     for (index, item) in (1_usize..).zip(items) {
-        skip.push(skip_entry(index, item)?);
+        let Some(path) = item.as_str() else {
+            return invalid(format!("check.originals {index} must be a path"));
+        };
+        if !known.contains(&path) {
+            return invalid(format!(
+                "check.originals: `{path}` is no replaced script (one of {})",
+                known.join(", ")
+            ));
+        }
+        found.push(path.to_owned());
     }
-    Ok(Check { skip })
+    Ok(found)
 }
 
 /// One `check.skip` entry: a rule name, which has no reason, or a `{rule, reason, added}` table.
@@ -628,6 +655,15 @@ mod tests {
         "check.skip 1.added must be a YYYY-MM-DD date"
     )]
     #[case::skip_unknown_rule("[check]\nskip = [\"bogus\"]", "check.skip: unknown rule `bogus`")]
+    #[case::originals_not_a_list(
+        "[check]\noriginals = \"scripts/needs.py\"",
+        "check.originals must be a list of paths"
+    )]
+    #[case::original_not_a_path("[check]\noriginals = [1]", "check.originals 1 must be a path")]
+    #[case::original_not_known(
+        "[check]\noriginals = [\"scripts/other.sh\"]",
+        "check.originals: `scripts/other.sh` is no replaced script (one of scripts/needs.py, "
+    )]
     fn wrong_check_section_is_refused(#[case] content: &str, #[case] expected: &str) {
         let got = why(&format!("kind = \"tool\"\n{content}"));
         assert!(

@@ -262,11 +262,11 @@ pub const CATALOGUE: [Rule; 11] = [
         bad: example(&[("scripts/needs.py", "print('a copy')\n")]),
         good: example(&[("scripts/build.sh", "#!/bin/sh\necho build\n")]),
         fix: "remove the copy and run what the finding names: this tool, or `uv tool install rust-just` for \
-              `setup-just.sh`",
+              `setup-just.sh`; the repo that holds the original names it in `[check] originals`",
         weight: WEIGHT,
         basis: Basis::Judgment,
         since: "0.1.0",
-        options: &[],
+        options: &["[check] originals"],
     },
     Rule {
         id: "dev-flow-wiring",

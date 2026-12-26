@@ -582,6 +582,48 @@ fn vendored_copies_are_refused() {
     repo.fails_with("dev-flow no-vendored: scripts/other.sh carries the ");
 }
 
+/// A repo with `setup-just.sh`; its `dev-flow.toml` says that it holds the original.
+fn source_repo() -> Fixture {
+    let repo = Fixture::good();
+    repo.write("scripts/setup/setup-just.sh", "pass\n");
+    repo.write(
+        "dev-flow.toml",
+        &format!("{FLOW}\n[check]\noriginals = [\"scripts/setup/setup-just.sh\"]\n"),
+    );
+    repo
+}
+
+#[test]
+fn the_named_original_of_a_script_is_not_a_copy() {
+    source_repo().passes();
+}
+
+#[test]
+fn a_named_original_excuses_no_other_file() {
+    let repo = source_repo();
+    repo.write("scripts/needs.py", "pass\n");
+    repo.fails_with("dev-flow no-vendored: scripts/needs.py is a vendored copy: ");
+}
+
+#[test]
+fn a_named_original_whose_header_says_copy_is_refused() {
+    let repo = source_repo();
+    repo.write(
+        "scripts/setup/setup-just.sh",
+        concat!("# Vendored by ", "HQ: do not edit\n"),
+    );
+    repo.fails_with("dev-flow no-vendored: scripts/setup/setup-just.sh is a vendored copy: ");
+}
+
+#[test]
+fn a_named_original_that_is_gone_is_refused() {
+    let repo = source_repo();
+    std::fs::remove_file(repo.root().join("scripts/setup/setup-just.sh")).unwrap();
+    repo.fails_with(
+        "dev-flow no-vendored: [check] originals names scripts/setup/setup-just.sh, which is not there",
+    );
+}
+
 #[test]
 fn a_mention_of_the_marker_is_not_a_copy() {
     let marker = concat!("Vendored by ", "HQ");

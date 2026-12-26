@@ -52,6 +52,19 @@ run and unknown answers. With every rule that applies skipped, `check` exits 1.
 An unknown answer alone exits 0. With `--strict` it exits 2, unless a rule fails (1) or the unknown rule is skipped
 with a reason (0).
 
+## The original of a replaced script
+
+`no-vendored` goes by path, so it also stops the repository that a replaced script comes from. That repository names
+the file, and only that file is no longer called a copy:
+
+```toml
+[check]
+originals = ["scripts/setup/setup-just.sh"]
+```
+
+An entry whose file is gone fails, and so does a named file whose header says it is a copy. `dev-flow.toml` is refused
+when an entry is not a path the rule looks for.
+
 ## Rules of check and the CI workflow
 
 | Rule of `check` | What it finds |

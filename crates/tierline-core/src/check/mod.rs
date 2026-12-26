@@ -21,6 +21,7 @@ pub use latest::version;
 use repo::Repo;
 use serde::Serialize;
 pub use skip::{Skip, Suppression, about_skips, parts_not_run};
+pub(crate) use vendored::replaced_scripts;
 
 use crate::flow;
 
