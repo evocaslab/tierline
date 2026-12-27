@@ -62,6 +62,7 @@
       <ul>
         <li class="level-2"><a href="#install">Install</a></li>
         <li class="level-2"><a href="#start-a-repository">Start a repository</a></li>
+        <li class="level-3"><a href="#add-it-to-a-repository-that-has-a-setup">Add it to a repository that has a setup</a></li>
         <li class="level-2"><a href="#use">Use</a></li>
         <li class="level-2"><a href="#use-with-ai-agents">Use with AI agents</a></li>
       </ul>
@@ -74,13 +75,16 @@
 (x86-64 and arm64), macOS (Intel and Apple silicon) and Windows (x86-64):</p>
 <div class="code"><div class="code-bar"><span>Shell</span><ui-copy data-target="#code-1"><button type="button" aria-label="Copy the Shell code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-1">uv<span class="w"> </span>tool<span class="w"> </span>install<span class="w"> </span>evocaslab-tierline
 tierline<span class="w"> </span>--version<span class="w">    </span><span class="c1"># proves it works: prints the version</span></code></pre></div>
-<p>To see what it reports, run it in any git repository. It writes nothing:</p>
+<p>To see what it reports, run it in the root folder of any git repository (a subfolder is judged as if it were the whole
+repository). It writes nothing:</p>
 <div class="code"><div class="code-bar"><span>Shell</span><ui-copy data-target="#code-2"><button type="button" aria-label="Copy the Shell code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-2">tierline<span class="w"> </span>check<span class="w">        </span><span class="c1"># one line per broken rule, exit 1</span></code></pre></div>
 <p>A repository that was never set up for it fails on every missing part. Some of the lines:</p>
 <div class="code"><div class="code-bar"><span>Text</span><ui-copy data-target="#code-3"><button type="button" aria-label="Copy the Text code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-3">dev-flow agents: no AGENTS.md
 dev-flow tiers: T0: no commit-stage hook in .pre-commit-config.yaml
 dev-flow changelog: AGENTS.md has no changelog rule
 dev-flow wiring: no hook in .pre-commit-config.yaml runs `tierline check`</code></pre></div>
+<p>The word before the colon is the rule: <code>tierline explain wiring</code> says why it exists and how to fix it. Next:
+<a href="#start-a-repository">start a repository</a>, or <a href="#add-it-to-a-repository-that-has-a-setup">add it to one that has a setup</a>.</p>
 <p>Or build it from crates.io with <code>cargo install --locked evocaslab-tierline</code>; that needs Rust 1.100 or newer.
 The setup under <a href="#start-a-repository">Start a repository</a> also needs <a href="https://just.systems/">just</a> and
 <a href="https://prek.j178.dev/">prek</a> (or <a href="https://pre-commit.com/">pre-commit</a>). With uv:</p>
@@ -90,28 +94,54 @@ uv<span class="w"> </span>tool<span class="w"> </span>install<span class="w"> </
 build-provenance attestations.</p>
 <p>To run the check as a commit hook: <a href="setup.html#as-a-hook">hook setup</a>.</p>
 <h2 id="start-a-repository"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-spark"/></svg>Start a repository <a class="anchor" href="#start-a-repository" aria-label="Link to Start a repository">#</a></h2>
-<p><code>tierline init</code> writes the smallest setup that passes <code>tierline check</code> into a git repository:</p>
+<p><code>tierline init</code> writes a setup that passes <code>tierline check</code> into a git repository. <code>--profile standard</code> is the smaller
+one and the easier start:</p>
 <div class="code"><div class="code-bar"><span>Shell</span><ui-copy data-target="#code-5"><button type="button" aria-label="Copy the Shell code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-5">git<span class="w"> </span>init<span class="w"> </span>-b<span class="w"> </span>main<span class="w"> </span>demo<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nb">cd</span><span class="w"> </span>demo
-tierline<span class="w"> </span>init<span class="w">                 </span><span class="c1"># --kind tool (default), library, desktop-app or notes</span>
-prek<span class="w"> </span>install<span class="w">                  </span><span class="c1"># or: pre-commit install</span>
+tierline<span class="w"> </span>init<span class="w"> </span>--profile<span class="w"> </span>standard<span class="w">   </span><span class="c1"># --kind tool (default), library, desktop-app or notes</span>
+prek<span class="w"> </span>install<span class="w">                       </span><span class="c1"># or: pre-commit install</span>
 git<span class="w"> </span>add<span class="w"> </span>-A<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>git<span class="w"> </span>commit<span class="w"> </span>-m<span class="w"> </span><span class="s2">"chore: set up the development flow"</span>
-tierline<span class="w"> </span>check<span class="w">                </span><span class="c1"># prints no broken rule, exit 0</span>
-just<span class="w"> </span>q-check<span class="w">                  </span><span class="c1"># runs tierline run --tier landing</span></code></pre></div>
+tierline<span class="w"> </span>check<span class="w">                     </span><span class="c1"># names no broken rule, exit 0</span>
+just<span class="w"> </span>q-check<span class="w">                       </span><span class="c1"># runs tierline run --tier landing</span></code></pre></div>
 <p>The generated <code>q-check</code> needs <code>tierline</code> and <code>prek</code> on PATH, even if you use <code>pre-commit</code> for commits.
-<code>check</code> also prints <code>unknown</code> and <code>not run</code> lines for what it could not read or was not given, such as the diagram
-without the <code>atlas</code> program; those do not change the exit code, except that <code>--strict</code> exits 2 on an <code>unknown</code> one.</p>
+<code>check</code> also prints <code>skipped</code> lines for the two rules this profile turns off, and <code>unknown</code> and <code>not run</code> lines for what
+it could not read or was not given, such as the names of the required checks. Those do not change the exit code, except
+that <code>--strict</code> exits 2 on an <code>unknown</code> one.</p>
 <p>To see it catch something, replace the line <code>tierline run --tier landing</code> in the generated <code>justfile</code> with <code>true</code> and
 run <code>tierline check</code> again. It exits 1 and prints:</p>
 <div class="code"><div class="code-bar"><span>Text</span><ui-copy data-target="#code-6"><button type="button" aria-label="Copy the Text code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-6">dev-flow tiers: T2: `just q-check` does nothing (only true, `:`, echo), so it gates nothing</code></pre></div>
+<p>Put the line back. So far the gate runs one hook, <code>tierline check</code> itself. Put your own checks beside it, under <code>hooks:</code> in
+<code>.pre-commit-config.yaml</code>; <code>just q-check</code> then runs them too and stops at the first that fails:</p>
+<div class="code"><div class="code-bar"><span>YAML</span><ui-copy data-target="#code-7"><button type="button" aria-label="Copy the YAML code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-7"><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">tests</span>
+<span class="w">        </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">tests</span>
+<span class="w">        </span><span class="nt">language</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">system</span>
+<span class="w">        </span><span class="nt">entry</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">just test</span><span class="w">        </span><span class="c1"># your own command</span>
+<span class="w">        </span><span class="nt">pass_filenames</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">false</span>
+<span class="w">        </span><span class="nt">always_run</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+<span class="w">        </span><span class="nt">stages</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">pre-push</span><span class="p p-Indicator">]</span><span class="w">      </span><span class="c1"># not at every commit; the gate runs it all the same</span></code></pre></div>
 <p>Keep any project-specific fixers before the <a href="gate.html#run-the-gate">gate</a> and coverage reports after it in the recipe.</p>
-<p><code>tierline init</code> writes <code>AGENTS.md</code>, <code>dev-flow.toml</code>, <code>.pre-commit-config.yaml</code> (the <code>dev-flow</code> hook), a <code>justfile</code> with the landing
-gate <code>q-check</code> and a <code>release</code> recipe, <code>.github/workflows/dev-flow.yml</code>, <code>docs/dev-flow.md</code> and a small model in
-<code>docs/architecture/dev-flow/</code>. It needs <code>just</code> and <code>git</code>. It changes no file: when one of these (or a <code>Justfile</code>,
-<code>.justfile</code> or <code>.pre-commit-config.yml</code>) is there, it lists them and writes nothing. The hook and the workflow pin the
+<p><code>tierline init</code> writes <code>AGENTS.md</code>, <code>dev-flow.toml</code>, <code>.pre-commit-config.yaml</code> (the <code>dev-flow</code> hook), a <code>justfile</code> with
+the landing gate <code>q-check</code> and a <code>release</code> recipe, and <code>.github/workflows/dev-flow.yml</code>. Without <code>--profile standard</code> it
+also writes <code>docs/dev-flow.md</code> and a small model of the flow in <code>docs/architecture/dev-flow/</code>. The check then refuses a
+commit that changes the hooks but not that model, so describe a new hook there, for example in <code>elements/t0.yaml</code>, in
+the same commit.</p>
+<p><code>init</code> needs <code>git</code>; <code>check</code> reads the <code>justfile</code> with <code>just</code>. <code>init</code> changes no file: when one of these (or a
+<code>Justfile</code>, <code>.justfile</code> or <code>.pre-commit-config.yml</code>) is there, it lists them and writes nothing. The hook and the workflow pin the
 version of the binary that wrote them, so that version has to be on PyPI for them to install. The deployed kinds
 (<code>web-app</code>, <code>bot</code>, <code>client-app</code>, <code>static-site</code>) need a smoke recipe and a <code>deploy-*</code> tag, and are set up by hand.</p>
+<h3 id="add-it-to-a-repository-that-has-a-setup">Add it to a repository that has a setup <a class="anchor" href="#add-it-to-a-repository-that-has-a-setup" aria-label="Link to Add it to a repository that has a setup">#</a></h3>
+<p><code>init</code> refuses when a <code>justfile</code>, an <code>AGENTS.md</code> or a hook config is already there. Let it write into an empty
+repository beside yours, and copy from that:</p>
+<div class="code"><div class="code-bar"><span>Shell</span><ui-copy data-target="#code-8"><button type="button" aria-label="Copy the Shell code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-8">git<span class="w"> </span>init<span class="w"> </span>../tierline-setup
+tierline<span class="w"> </span>init<span class="w"> </span>../tierline-setup<span class="w"> </span>--profile<span class="w"> </span>standard<span class="w">   </span><span class="c1"># five files, no flow page and no model</span></code></pre></div>
+<ol>
+<li>Copy <code>dev-flow.toml</code> and <code>.github/workflows/dev-flow.yml</code>.</li>
+<li>Add the <code>dev-flow</code> hook to your <code>.pre-commit-config.yaml</code>, the <code>q-check</code> and <code>release</code> recipes to your <code>justfile</code>,
+and the lines of <code>AGENTS.md</code> to yours. If your gate or release recipe has another name, keep it and name the gate as
+<code>T2</code> in <code>dev-flow.toml</code> and <code>AGENTS.md</code>.</li>
+<li>Run <code>tierline check</code> until it names no broken rule, then commit.</li>
+</ol>
 <h2 id="use"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-terminal"/></svg>Use <a class="anchor" href="#use" aria-label="Link to Use">#</a></h2>
-<div class="code"><div class="code-bar"><span>Shell</span><ui-copy data-target="#code-7"><button type="button" aria-label="Copy the Shell code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-7">tierline<span class="w"> </span>init<span class="w"> </span><span class="o">[</span>DIR<span class="o">]</span><span class="w"> </span><span class="o">[</span>--kind<span class="w"> </span>K<span class="o">]</span><span class="w">         </span><span class="c1"># the smallest setup that passes check, into a repository without one</span>
+<div class="code"><div class="code-bar"><span>Shell</span><ui-copy data-target="#code-9"><button type="button" aria-label="Copy the Shell code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-9">tierline<span class="w"> </span>init<span class="w"> </span><span class="o">[</span>DIR<span class="o">]</span><span class="w"> </span><span class="o">[</span>--kind<span class="w"> </span>K<span class="o">]</span><span class="w"> </span><span class="o">[</span>--profile<span class="w"> </span>standard<span class="o">]</span><span class="w">   </span><span class="c1"># a setup that passes check, into a repository without one</span>
 tierline<span class="w"> </span>ci<span class="w"> </span><span class="o">[</span>DIR<span class="o">]</span><span class="w">                      </span><span class="c1"># write .github/workflows/tierline.yml from dev-flow.toml</span>
 tierline<span class="w"> </span>ci<span class="w"> </span>--check<span class="w">                    </span><span class="c1"># write nothing, exit 1 when that workflow is not current</span>
 tierline<span class="w"> </span>check<span class="w"> </span><span class="o">[</span>DIR<span class="o">]</span><span class="w">                   </span><span class="c1"># one line per broken rule, exit 1; --warn, --strict, --json, --skip RULE=REASON</span>
@@ -155,7 +185,7 @@ limits.</li>
 <h2 id="use-with-ai-agents"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-bot"/></svg>Use with AI agents <a class="anchor" href="#use-with-ai-agents" aria-label="Link to Use with AI agents">#</a></h2>
 <p>A coding agent can check a repository with <code>tierline check --json</code> (each object carries <code>schema_version</code>);
 <code>tierline agent-help</code> prints the commands, the exit codes and the JSON shapes. The skill <a href="https://github.com/evocaslab/tierline/blob/main/skills/tierline/SKILL.md"><code>skills/tierline/SKILL.md</code></a> (it needs <code>tierline</code> 0.1.0 or newer on <code>PATH</code>):</p>
-<div class="code"><div class="code-bar"><span>Shell</span><ui-copy data-target="#code-8"><button type="button" aria-label="Copy the Shell code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-8">npx<span class="w"> </span>skills<span class="w"> </span>add<span class="w"> </span>evocaslab/tierline</code></pre></div>
+<div class="code"><div class="code-bar"><span>Shell</span><ui-copy data-target="#code-10"><button type="button" aria-label="Copy the Shell code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-10">npx<span class="w"> </span>skills<span class="w"> </span>add<span class="w"> </span>evocaslab/tierline</code></pre></div>
 <p>Agents read <code>AGENTS.md</code> for the rules of this repo.</p>
     </main>
     </div>
