@@ -135,8 +135,15 @@ pub(crate) fn init(args: &InitArgs) -> Result<ExitCode, Failure> {
         &["rev-parse".into(), "--show-prefix".into()],
         dir,
     );
-    if code != 0 || !prefix.trim().is_empty() {
+    if code != 0 {
         return Err(not_root());
+    }
+    if !prefix.trim().is_empty() {
+        // Not the advice above: `git init` here would nest a second repository.
+        return Err(Failure::usage(format!(
+            "{} is inside a git repository but is not its root (`git rev-parse --show-toplevel` prints the root)",
+            dir.display()
+        )));
     }
     let files = files_for(args.profile);
     let mut there = Vec::new();
@@ -147,7 +154,9 @@ pub(crate) fn init(args: &InitArgs) -> Result<ExitCode, Failure> {
     }
     if !there.is_empty() {
         return Err(refused(format!(
-            "init writes into a repository without these files and changes none; already there: {}",
+            "init writes into a repository without these files and changes none; already there: {}\n\
+             nothing was written; run init in a new, empty git repository and copy what is missing here from it, \
+             then `tierline check` names what is left",
             there.join(", ")
         )));
     }

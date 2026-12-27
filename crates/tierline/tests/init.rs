@@ -61,7 +61,9 @@ fn a_file_that_is_there_stops_it_before_anything_is_written() {
         repo.write(taken, "mine\n");
         let done = repo.run(&["init"]);
         assert_eq!(done.status.code(), Some(1), "{taken}: {done:?}");
-        assert!(String::from_utf8_lossy(&done.stderr).contains(taken));
+        let said = String::from_utf8_lossy(&done.stderr);
+        assert!(said.contains(taken));
+        assert!(said.contains("copy what is missing"), "{said}");
         assert_eq!(repo.read(taken), "mine\n");
         assert!(!repo.root().join("dev-flow.toml").exists(), "{taken}");
     }
@@ -79,6 +81,11 @@ fn it_wants_the_root_of_a_git_repo_and_a_kind_it_can_set_up() {
         assert_eq!(repo.run(args).status.code(), Some(2), "{args:?}");
     }
     assert!(!repo.root().join("sub/dev-flow.toml").exists());
+
+    // In a subfolder `git init` would be the wrong advice.
+    let said = String::from_utf8_lossy(&repo.run(&["init", "sub"]).stderr).into_owned();
+    assert!(said.contains("is not its root"), "{said}");
+    assert!(!said.contains("git init"), "{said}");
 }
 
 #[test]
