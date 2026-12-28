@@ -173,7 +173,7 @@ repos:
     # The repo's documents, the README masthead and README.registry.md (the copy PyPI and crates.io show, absolute
     # links only). After a README or version change:
     # `uvx --from git+https://github.com/evocaslab/dossier@<this rev> dossier registry --write`.
-    rev: a9ce57e011a4f188fad785845d72a0d2df8826e8  # frozen: v0.8.0
+    rev: c6aa9bea371e5265d5a2296a58b21d588061245a  # frozen: v0.8.1
     hooks:
     -   id: dossier
 - repo: local
