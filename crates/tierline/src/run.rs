@@ -603,8 +603,9 @@ fn execute(gate: &Gate<'_>, shard: usize, steps: &[Step]) -> Result<Ran, Failure
                 if done.code == 127 {
                     gate.cancel.store(true, Ordering::SeqCst);
                     return Err(Failure::usage(format!(
-                        "cannot run {}",
-                        step.command.join(" ")
+                        "cannot run {} (is `{}` installed and on PATH?)",
+                        step.command.join(" "),
+                        step.command.first().map_or("", String::as_str)
                     )));
                 }
                 spent += done.counted;

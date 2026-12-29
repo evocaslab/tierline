@@ -301,7 +301,9 @@ fn model_age(repo: &Repo<'_>) -> Option<Finding> {
         if let Some(name) = staged_flow_change(repo, path) {
             return Some(Finding::fail(
                 RULE,
-                format!("{MODEL_DIR} is older than the staged change of {name}"),
+                format!(
+                    "{MODEL_DIR} is older than the staged change of {name} (update the model in the same commit)"
+                ),
             ));
         }
     }

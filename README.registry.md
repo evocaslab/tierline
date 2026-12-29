@@ -49,7 +49,8 @@ uv tool install evocaslab-tierline
 tierline --version    # proves it works: prints the version
 ```
 
-To see what it reports, run it in any git repository. It writes nothing:
+To see what it reports, run it in the root folder of any git repository (a subfolder is judged as if it were the whole
+repository). It writes nothing:
 
 ```bash
 tierline check        # one line per broken rule, exit 1
@@ -63,6 +64,9 @@ dev-flow tiers: T0: no commit-stage hook in .pre-commit-config.yaml
 dev-flow changelog: AGENTS.md has no changelog rule
 dev-flow wiring: no hook in .pre-commit-config.yaml runs `tierline check`
 ```
+
+The word before the colon is the rule: `tierline explain wiring` says why it exists and how to fix it. Next:
+[start a repository](#start-a-repository), or [add it to one that has a setup](#add-it-to-a-repository-that-has-a-setup).
 
 Or build it from crates.io with `cargo install --locked evocaslab-tierline`; that needs Rust 1.100 or newer.
 The setup under [Start a repository](#start-a-repository) also needs [just](https://just.systems/) and
@@ -80,20 +84,22 @@ To run the check as a commit hook: [hook setup](https://github.com/evocaslab/tie
 
 ## Start a repository
 
-`tierline init` writes the smallest setup that passes `tierline check` into a git repository:
+`tierline init` writes a setup that passes `tierline check` into a git repository. `--profile standard` is the smaller
+one and the easier start:
 
 ```bash
 git init -b main demo && cd demo
-tierline init                 # --kind tool (default), library, desktop-app or notes
-prek install                  # or: pre-commit install
+tierline init --profile standard   # --kind tool (default), library, desktop-app or notes
+prek install                       # or: pre-commit install
 git add -A && git commit -m "chore: set up the development flow"
-tierline check                # prints no broken rule, exit 0
-just q-check                  # runs tierline run --tier landing
+tierline check                     # names no broken rule, exit 0
+just q-check                       # runs tierline run --tier landing
 ```
 
 The generated `q-check` needs `tierline` and `prek` on PATH, even if you use `pre-commit` for commits.
-`check` also prints `unknown` and `not run` lines for what it could not read or was not given, such as the diagram
-without the `atlas` program; those do not change the exit code, except that `--strict` exits 2 on an `unknown` one.
+`check` also prints `skipped` lines for the two rules this profile turns off, and `unknown` and `not run` lines for what
+it could not read or was not given, such as the names of the required checks. Those do not change the exit code, except
+that `--strict` exits 2 on an `unknown` one.
 
 To see it catch something, replace the line `tierline run --tier landing` in the generated `justfile` with `true` and
 run `tierline check` again. It exits 1 and prints:
@@ -102,12 +108,29 @@ run `tierline check` again. It exits 1 and prints:
 dev-flow tiers: T2: `just q-check` does nothing (only true, `:`, echo), so it gates nothing
 ```
 
+Put the line back. So far the gate runs one hook, `tierline check` itself. Put your own checks beside it, under `hooks:` in
+`.pre-commit-config.yaml`; `just q-check` then runs them too and stops at the first that fails:
+
+```yaml
+      - id: tests
+        name: tests
+        language: system
+        entry: just test        # your own command
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]      # not at every commit; the gate runs it all the same
+```
+
 Keep any project-specific fixers before the [gate](https://github.com/evocaslab/tierline/blob/v0.7.0/docs/reference/gate.md#run-the-gate) and coverage reports after it in the recipe.
 
-`tierline init` writes `AGENTS.md`, `dev-flow.toml`, `.pre-commit-config.yaml` (the `dev-flow` hook), a `justfile` with the landing
-gate `q-check` and a `release` recipe, `.github/workflows/dev-flow.yml`, `docs/dev-flow.md` and a small model in
-`docs/architecture/dev-flow/`. It needs `just` and `git`. It changes no file: when one of these (or a `Justfile`,
-`.justfile` or `.pre-commit-config.yml`) is there, it lists them and writes nothing. The hook and the workflow pin the
+`tierline init` writes `AGENTS.md`, `dev-flow.toml`, `.pre-commit-config.yaml` (the `dev-flow` hook), a `justfile` with
+the landing gate `q-check` and a `release` recipe, and `.github/workflows/dev-flow.yml`. Without `--profile standard` it
+also writes `docs/dev-flow.md` and a small model of the flow in `docs/architecture/dev-flow/`. The check then refuses a
+commit that changes the hooks but not that model, so describe a new hook there, for example in `elements/t0.yaml`, in
+the same commit.
+
+`init` needs `git`; `check` reads the `justfile` with `just`. `init` changes no file: when one of these (or a
+`Justfile`, `.justfile` or `.pre-commit-config.yml`) is there, it lists them and writes nothing. The hook and the workflow pin the
 version of the binary that wrote them, so that version has to be on PyPI for them to install. The deployed kinds
 (`web-app`, `bot`, `client-app`, `static-site`) need a smoke recipe and a `deploy-*` tag, and are set up by hand.
 
@@ -124,6 +147,22 @@ can safely be extended. Otherwise it prints the item to insert by hand. It leave
 recipes, instructions and workflows intact. Run `tierline check` afterwards to verify the tier descriptions
 and changelog rule in `AGENTS.md`, the release recipe and the [gate wiring](https://github.com/evocaslab/tierline/blob/v0.7.0/docs/reference/setup.md).
 
+### Add it to a repository that has a setup
+
+`init` refuses when a `justfile`, an `AGENTS.md` or a hook config is already there. Where `adopt` does not do enough,
+let `init` write into an empty repository beside yours, and copy from that:
+
+```bash
+git init ../tierline-setup
+tierline init ../tierline-setup --profile standard   # five files, no flow page and no model
+```
+
+1. Copy `dev-flow.toml` (unless `adopt` wrote one) and `.github/workflows/dev-flow.yml`.
+2. Add the `dev-flow` hook to your `.pre-commit-config.yaml`, the `q-check` and `release` recipes to your `justfile`,
+   and the lines of `AGENTS.md` to yours. If your gate or release recipe has another name, keep it and name the gate as
+   `T2` in `dev-flow.toml` and `AGENTS.md`.
+3. Run `tierline check` until it names no broken rule, then commit.
+
 ## Do not use it if
 
 - You want something that runs or writes your checks. That is what pre-commit, prek and your CI do, and they are enough
@@ -138,7 +177,7 @@ and changelog rule in `AGENTS.md`, the release recipe and the [gate wiring](http
 ## Use
 
 ```bash
-tierline init [DIR] [--kind K]         # the smallest setup that passes check, into a repository without one
+tierline init [DIR] [--kind K] [--profile standard]   # a setup that passes check, into a repository without one
 tierline adopt [DIR] [--dry-run | --write]  # preview or apply a setup from existing hooks and just recipes
 tierline ci [DIR]                      # write .github/workflows/tierline.yml from dev-flow.toml
 tierline ci --check                    # write nothing, exit 1 when that workflow is not current
