@@ -87,6 +87,10 @@ const fn files_for(profile: Profile) -> &'static [(&'static str, &'static str)] 
     }
 }
 
+/// What to do when `init` stops because of what is already there.
+const NOTHING_WRITTEN: &str = "nothing was written; run init in a new, empty git repository and copy what is missing \
+                               here from it, then `tierline check` names what is left";
+
 /// Other names of a file above; writing beside one of them would leave two.
 const ALSO: [&str; 3] = [".pre-commit-config.yml", "Justfile", ".justfile"];
 
@@ -157,15 +161,17 @@ pub(crate) fn init(args: &InitArgs) -> Result<ExitCode, Failure> {
     let files = files_for(args.profile);
     let mut there = Vec::new();
     for path in files.iter().map(|(path, _)| *path).chain(ALSO) {
-        if taken(&dir.join(path))? {
+        // A path that cannot be looked at (`docs` is a file) stops it too, with the same way on.
+        if taken(&dir.join(path))
+            .map_err(|failure| refused(format!("{}\n{NOTHING_WRITTEN}", failure.message)))?
+        {
             there.push(path);
         }
     }
     if !there.is_empty() {
         return Err(refused(format!(
             "init writes into a repository without these files and changes none; already there: {}\n\
-             nothing was written; run init in a new, empty git repository and copy what is missing here from it, \
-             then `tierline check` names what is left",
+             {NOTHING_WRITTEN}",
             there.join(", ")
         )));
     }
