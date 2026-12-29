@@ -4,7 +4,8 @@ Work that comes back on a schedule. It is not [backlog](backlog/README.md): noth
 a chore, mention the date and outcome in the commit message (or in the item it produced) and add a
 `Chore: <id>` trailer to that commit (one trailer per chore). `just docs-chores` prints each chore with the date of
 its last trailer and whether it is due (`weekly` after 7 days, `monthly` after 30; event-driven chores are never
-due by date).
+due by date). Keep the `Chore:` lines in the message's last paragraph, together with `Co-Authored-By` and no blank line
+between them: git reads trailers only there, so lines above it are not counted.
 
 | Id | Chore | When | How |
 | --- | --- | --- | --- |
