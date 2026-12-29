@@ -1,5 +1,6 @@
 //! `check`: every rule of the development flow over one checkout.
 
+mod adopt;
 mod agents;
 mod catalogue;
 mod changelog;
@@ -16,6 +17,7 @@ mod tiers;
 mod vendored;
 mod wiring;
 
+pub use adopt::{Adoption, adoption};
 pub use catalogue::{Basis, CATALOGUE, Example, Rule, find};
 pub use latest::version;
 use repo::Repo;

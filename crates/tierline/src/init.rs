@@ -1,4 +1,8 @@
-//! `init`: write the smallest setup that passes `check` into a repository that has none of it.
+//! Set up a new repository or adopt its existing hooks.
+
+mod adopt;
+
+pub(crate) use adopt::{AdoptArgs, adopt};
 
 use std::io::{ErrorKind, Write as _};
 use std::path::{Path, PathBuf};
@@ -119,8 +123,7 @@ fn write_new(path: &Path, content: &str) -> std::io::Result<()> {
     std::fs::File::create_new(path)?.write_all(content.as_bytes())
 }
 
-pub(crate) fn init(args: &InitArgs) -> Result<ExitCode, Failure> {
-    let dir = &args.dir;
+fn require_root(dir: &Path) -> Result<(), Failure> {
     let not_root = || {
         Failure::usage(format!(
             "{} is not the root of a git repository (run `git init` first)",
@@ -145,6 +148,12 @@ pub(crate) fn init(args: &InitArgs) -> Result<ExitCode, Failure> {
             dir.display()
         )));
     }
+    Ok(())
+}
+
+pub(crate) fn init(args: &InitArgs) -> Result<ExitCode, Failure> {
+    let dir = &args.dir;
+    require_root(dir)?;
     let files = files_for(args.profile);
     let mut there = Vec::new();
     for path in files.iter().map(|(path, _)| *path).chain(ALSO) {

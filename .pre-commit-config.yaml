@@ -171,9 +171,9 @@ repos:
         stages: [pre-push]
 -   repo: https://github.com/evocaslab/dossier
     # The repo's documents, the README masthead and README.registry.md (the copy PyPI and crates.io show, absolute
-    # links only). A commit SHA: no released dossier version has the `registry` check yet. After a README or version
-    # change: `uvx --from git+https://github.com/evocaslab/dossier@<this rev> dossier registry --write`.
-    rev: 689f083a0c57367e51b2cdfc53f4b70400404ef9
+    # links only). After a README or version change:
+    # `uvx --from git+https://github.com/evocaslab/dossier@<this rev> dossier registry --write`.
+    rev: a982996a5422b47c882f6fae5a9559a05dd0d51d  # frozen: v0.9.0
     hooks:
     -   id: dossier
 - repo: local
@@ -230,7 +230,7 @@ repos:
     -   id: docs-layout
         # docs/site/layout.css is a pinned copy of evocaslab/ui's src/static/layout.css: change it there, copy again,
         # then `shasum -a 256 docs/site/layout.css > docs/site/layout.css.sha256`.
-        # ui.css, ui.js and code.css are byte copies of src/static/ at commit 79cec736e87ea8a941dc73430ccac39fecbce4b9
+        # ui.css, ui.js and code.css are byte copies of src/static/ at tag v0.81.0
         # (their digests are its src/static/manifest.json); ui.sha256 holds them.
         name: docs site files of evocaslab/ui unchanged
         entry: shasum -a 256 --check --quiet docs/site/layout.css.sha256 docs/site/ui.sha256
