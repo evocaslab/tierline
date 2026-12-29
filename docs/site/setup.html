@@ -62,6 +62,7 @@
       <ul>
         <li class="level-2"><a href="#as-a-hook">As a hook</a></li>
         <li class="level-2"><a href="#without-the-house-rules">Without the house rules</a></li>
+        <li class="level-2"><a href="#the-original-of-a-replaced-script">The original of a replaced script</a></li>
         <li class="level-2"><a href="#rules-of-check-and-the-ci-workflow">Rules of check and the CI workflow</a></li>
       </ul>
     </nav>
@@ -100,6 +101,15 @@ full and passed fails as <code>skip-unused</code>. A skipped rule does not fail 
 the reason: a <code>skipped (...)</code> line, or a <code>suppression</code> object in <code>--json</code> and <code>--format ommascore</code> (<code>added</code> is
 optional, and OmmaScore honours a suppression only with it). The last line on stderr counts the failed, skipped, not
 run and unknown answers. With every rule that applies skipped, <code>check</code> exits 1.</p>
+<p>An unknown answer alone exits 0. With <code>--strict</code> it exits 2, unless a rule fails (1) or the unknown rule is skipped
+with a reason (0).</p>
+<h2 id="the-original-of-a-replaced-script"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-page"/></svg>The original of a replaced script <a class="anchor" href="#the-original-of-a-replaced-script" aria-label="Link to The original of a replaced script">#</a></h2>
+<p><code>no-vendored</code> goes by path, so it also stops the repository that a replaced script comes from. That repository names
+the file, and only that file is no longer called a copy:</p>
+<div class="code"><div class="code-bar"><span>TOML</span><ui-copy data-target="#code-4"><button type="button" aria-label="Copy the TOML code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-4"><span class="k">[check]</span>
+<span class="n">originals</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">"scripts/setup/setup-just.sh"</span><span class="p">]</span></code></pre></div>
+<p>An entry whose file is gone fails, and so does a named file whose header says it is a copy. <code>dev-flow.toml</code> is refused
+when an entry is not a path the rule looks for.</p>
 <h2 id="rules-of-check-and-the-ci-workflow"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-page"/></svg>Rules of check and the CI workflow <a class="anchor" href="#rules-of-check-and-the-ci-workflow" aria-label="Link to Rules of check and the CI workflow">#</a></h2>
 <div class="scroll" tabindex="0" role="group" aria-label="Table"><table>
 <thead>

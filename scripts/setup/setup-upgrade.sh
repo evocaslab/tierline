@@ -8,7 +8,7 @@ cd "$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 # Only a standalone uv (the install script) can update itself; a package-manager uv says so and we go on.
 uv self update || echo "uv self update unavailable; upgrade uv with the tool that installed it" >&2
 uv tool upgrade --all
-# `archive/...` tags keep superseded branches: never a release. dossier is pinned to a commit on purpose
-# (see .pre-commit-config.yaml); without the exclusion autoupdate would replace it with an older tag.
+# `archive/...` tags keep superseded branches: never a release. dossier is pinned by commit (`# frozen:` names the
+# release) and autoupdate would write the bare tag instead, so Dependabot moves that pin.
 uv run prek autoupdate --exclude-tag 'archive/**' --exclude-repo https://github.com/evocaslab/dossier
 git diff --stat -- .pre-commit-config.yaml

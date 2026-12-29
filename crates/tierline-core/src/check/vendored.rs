@@ -21,6 +21,11 @@ const HEADER_LINES: usize = 10;
 const PROSE: [&str; 5] = ["md", "mdx", "rst", "txt", "adoc"];
 const COMMENTS: [&str; 7] = ["#", "//", "/*", "*", "--", ";", "<!--"];
 
+/// The paths of the replaced scripts: what `[check] originals` may name.
+pub(crate) fn replaced_scripts() -> [&'static str; 4] {
+    PATHS.map(|(path, _)| path)
+}
+
 /// Whether a script or config says in its header comment that it is a copy; a mention elsewhere does not count.
 fn marked(repo: &Repo<'_>, path: &str) -> bool {
     let prose = std::path::Path::new(path)
@@ -43,16 +48,27 @@ pub(super) fn check(repo: &Repo<'_>) -> Vec<Finding> {
     let (code, out) = repo
         .checkout
         .git(&["grep", "-I", "-i", "-l", "-z", "-F", "-e", MARKER]);
-    let mut out_lines: Vec<Finding> = PATHS
-        .into_iter()
-        .filter(|(path, _)| repo.checkout.is_file(path))
-        .map(|(path, instead)| {
-            Finding::fail(
+    let originals = match &repo.flow {
+        Some(Ok(file)) => file.check.originals.as_slice(),
+        _ => &[],
+    };
+    let mut out_lines = Vec::new();
+    for (path, instead) in PATHS {
+        let original = originals.iter().any(|named| named == path);
+        if !repo.checkout.is_file(path) {
+            if original {
+                out_lines.push(Finding::fail(
+                    RULE,
+                    format!("[check] originals names {path}, which is not there"),
+                ));
+            }
+        } else if !original || marked(repo, path) {
+            out_lines.push(Finding::fail(
                 RULE,
                 format!("{path} is a vendored copy: remove it and {instead} instead"),
-            )
-        })
-        .collect();
+            ));
+        }
+    }
     if code == 0 {
         out_lines.extend(
             out.split('\0')
