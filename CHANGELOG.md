@@ -2,6 +2,11 @@
 
 Released versions. What is not released yet is in `docs/changelog/`, one file per landed branch.
 
+## [Unreleased]
+
+- `tierline adopt` previews a development flow from existing hooks and just recipes. `--write` creates
+  `dev-flow.toml` and appends the pinned hook when the YAML layout permits it.
+
 ## [0.7.0] - 2026-12-24
 
 Breaking: what passed with 0.6.0 may fail now, and the Rust API changed. Move the pin and the fixes in one commit.

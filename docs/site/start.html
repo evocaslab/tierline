@@ -62,6 +62,7 @@
       <ul>
         <li class="level-2"><a href="#install">Install</a></li>
         <li class="level-2"><a href="#start-a-repository">Start a repository</a></li>
+        <li class="level-3"><a href="#adopt-existing-hooks">Adopt existing hooks</a></li>
         <li class="level-2"><a href="#use">Use</a></li>
         <li class="level-2"><a href="#use-with-ai-agents">Use with AI agents</a></li>
       </ul>
@@ -110,8 +111,19 @@ gate <code>q-check</code> and a <code>release</code> recipe, <code>.github/workf
 <code>.justfile</code> or <code>.pre-commit-config.yml</code>) is there, it lists them and writes nothing. The hook and the workflow pin the
 version of the binary that wrote them, so that version has to be on PyPI for them to install. The deployed kinds
 (<code>web-app</code>, <code>bot</code>, <code>client-app</code>, <code>static-site</code>) need a smoke recipe and a <code>deploy-*</code> tag, and are set up by hand.</p>
+<h3 id="adopt-existing-hooks">Adopt existing hooks <a class="anchor" href="#adopt-existing-hooks" aria-label="Link to Adopt existing hooks">#</a></h3>
+<p>Run <code>tierline adopt</code> in a git repository with a pre-commit config and a justfile to preview the changes.
+<code>tierline adopt --write</code> creates <code>dev-flow.toml</code> and refuses to overwrite an existing one. It uses the kind
+from <code>AGENTS.md</code> or defaults to <code>tool</code>. T0 is <code>git commit</code> when existing hooks run at commit time. T2 uses the
+first available recipe in order of preference, <code>q-check</code>, <code>check</code>, <code>gate</code>, then <code>ci</code>. If none exists, the
+command reports the gap and leaves T2 for you to set.</p>
+<p>The command appends the pinned <code>dev-flow</code> hook only when <code>repos:</code> is the last top-level key and its list
+can safely be extended. Otherwise it prints the item to insert by hand. It leaves existing hooks, comments,
+recipes, instructions and workflows intact. Run <code>tierline check</code> afterwards to verify the tier descriptions
+and changelog rule in <code>AGENTS.md</code>, the release recipe and the <a href="setup.html">gate wiring</a>.</p>
 <h2 id="use"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-terminal"/></svg>Use <a class="anchor" href="#use" aria-label="Link to Use">#</a></h2>
 <div class="code"><div class="code-bar"><span>Shell</span><ui-copy data-target="#code-7"><button type="button" aria-label="Copy the Shell code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-7">tierline<span class="w"> </span>init<span class="w"> </span><span class="o">[</span>DIR<span class="o">]</span><span class="w"> </span><span class="o">[</span>--kind<span class="w"> </span>K<span class="o">]</span><span class="w">         </span><span class="c1"># the smallest setup that passes check, into a repository without one</span>
+tierline<span class="w"> </span>adopt<span class="w"> </span><span class="o">[</span>DIR<span class="o">]</span><span class="w"> </span><span class="o">[</span>--dry-run<span class="w"> </span><span class="p">|</span><span class="w"> </span>--write<span class="o">]</span><span class="w">  </span><span class="c1"># preview or apply a setup from existing hooks and just recipes</span>
 tierline<span class="w"> </span>ci<span class="w"> </span><span class="o">[</span>DIR<span class="o">]</span><span class="w">                      </span><span class="c1"># write .github/workflows/tierline.yml from dev-flow.toml</span>
 tierline<span class="w"> </span>ci<span class="w"> </span>--check<span class="w">                    </span><span class="c1"># write nothing, exit 1 when that workflow is not current</span>
 tierline<span class="w"> </span>check<span class="w"> </span><span class="o">[</span>DIR<span class="o">]</span><span class="w">                   </span><span class="c1"># one line per broken rule, exit 1; --warn, --strict, --json, --skip RULE=REASON</span>
