@@ -8,6 +8,7 @@ Commands:
   rules          List every rule of `check` and whether the repo has it on
   explain        Print the catalogue entry of one rule: what, why, a bad and a good example, the fix
   init           Write the smallest setup that passes `check` into a git repository that has none of it
+  adopt          Derive dev-flow.toml from existing hooks and just recipes
   ci             Write .github/workflows/tierline.yml from dev-flow.toml; with --check, exit 1 when it is not current
   select         Name the hooks that the changes since a base need, and the commands that run them (one JSON object)
   plan           Select the narrowest safe gate scope(s) for the diff since a base, and explain why
@@ -91,6 +92,19 @@ Options:
       --kind <KIND>        The repo kind. A deployed kind also needs a smoke recipe and a `deploy-*` tag, so it is set up by hand [default: tool] [possible values: tool, library, desktop-app, notes]
       --profile <PROFILE>  `evocaslab`: the full house setup. `standard`: no house documents or model, their rules skipped [default: evocaslab] [possible values: standard, evocaslab]
   -h, --help               Print help
+
+$ tierline adopt --help
+Derive dev-flow.toml from existing hooks and just recipes
+
+Usage: tierline adopt [OPTIONS] [DIR]
+
+Arguments:
+  [DIR]  The root of a git repository [default: .]
+
+Options:
+      --dry-run  Preview the changes (default)
+      --write    Create dev-flow.toml and append the hook when safe
+  -h, --help     Print help
 
 $ tierline ci --help
 Write .github/workflows/tierline.yml from dev-flow.toml; with --check, exit 1 when it is not current
@@ -355,6 +369,9 @@ Commands
   tierline init [DIR] [--kind tool|library|desktop-app|notes]
       Write the smallest setup that passes check into the root of a git repository. Changes no file: when one is
       there already it writes nothing and exits 1.
+  tierline adopt [DIR] [--dry-run | --write]
+      Preview dev-flow.toml from commit hooks and the first of q-check, check, gate or ci. Report a missing T2.
+      --write creates the file and appends the hook only to a final repos list, otherwise prints the item.
   tierline ci [DIR] [--check]    Write .github/workflows/tierline.yml from dev-flow.toml; --check only compares.
   tierline check [DIR] [--json] [--warn] [--base REF] [--kind K] [--registry-kind K] [--latest X.Y.Z]
                  [--required NAME]... [--required-file FILE] [--format ommascore [--subject NAME]] [--skip RULE=REASON]...

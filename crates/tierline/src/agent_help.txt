@@ -4,6 +4,9 @@ Commands
   tierline init [DIR] [--kind tool|library|desktop-app|notes]
       Write the smallest setup that passes check into the root of a git repository. Changes no file: when one is
       there already it writes nothing and exits 1.
+  tierline adopt [DIR] [--dry-run | --write]
+      Preview dev-flow.toml from commit hooks and the first of q-check, check, gate or ci. Report a missing T2.
+      --write creates the file and appends the hook only to a final repos list, otherwise prints the item.
   tierline ci [DIR] [--check]    Write .github/workflows/tierline.yml from dev-flow.toml; --check only compares.
   tierline check [DIR] [--json] [--warn] [--base REF] [--kind K] [--registry-kind K] [--latest X.Y.Z]
                  [--required NAME]... [--required-file FILE] [--format ommascore [--subject NAME]] [--skip RULE=REASON]...
