@@ -369,9 +369,7 @@ Commands
   tierline init [DIR] [--kind tool|library|desktop-app|notes]
       Write the smallest setup that passes check into the root of a git repository. Changes no file: when one is
       there already it writes nothing and exits 1.
-  tierline adopt [DIR] [--dry-run | --write]
-      Preview dev-flow.toml from commit hooks and the first of q-check, check, gate or ci. Report a missing T2.
-      --write creates the file and appends the hook only to a final repos list, otherwise prints the item.
+  tierline adopt [DIR] [--dry-run | --write]    dev-flow.toml from existing hooks and recipes; previews by default.
   tierline ci [DIR] [--check]    Write .github/workflows/tierline.yml from dev-flow.toml; --check only compares.
   tierline check [DIR] [--json] [--warn] [--base REF] [--kind K] [--registry-kind K] [--latest X.Y.Z]
                  [--required NAME]... [--required-file FILE] [--format ommascore [--subject NAME]] [--skip RULE=REASON]...
@@ -433,8 +431,7 @@ Commands
       failed, 10 passed trees over 7 days, a [periodic.<name>] that blocks release or deploy covers it (`check`
       asks for that under mode = "enforce"). Exit 1 unless every zoned hook is ready.
   tierline budget TIER [--dir DIR] [--json]    Limit in seconds; TIER: commit (T0), landing (T2), release, nightly.
-  tierline placement [--dir DIR] [--json]
-      Every [placement."ACTION"] row of dev-flow.toml, one line per action (needs-merged-tree, scope, cacheable-by).
+  tierline placement [--dir DIR] [--json]    Each [placement."ACTION"] row: needs-merged-tree, scope, cacheable-by.
   tierline offline [--dir DIR] [--json]    true or false: commit and landing checks download nothing (default false).
   tierline prepare [--dir DIR] [--json]    The `prepare` lines of dev-flow.toml; the release limit is `budget release`.
   tierline version release [DIR] [--ref REF]    The `release` part of versions.yaml at REF (origin/main); exit 1: none.
