@@ -8,6 +8,7 @@ Commands:
   rules          List every rule of `check` and whether the repo has it on
   explain        Print the catalogue entry of one rule: what, why, a bad and a good example, the fix
   init           Write the smallest setup that passes `check` into a git repository that has none of it
+  adopt          Derive dev-flow.toml from existing hooks and just recipes
   ci             Write .github/workflows/tierline.yml from dev-flow.toml; with --check, exit 1 when it is not current
   select         Name the hooks that the changes since a base need, and the commands that run them (one JSON object)
   plan           Select the narrowest safe gate scope(s) for the diff since a base, and explain why
@@ -91,6 +92,19 @@ Options:
       --kind <KIND>        The repo kind. A deployed kind also needs a smoke recipe and a `deploy-*` tag, so it is set up by hand [default: tool] [possible values: tool, library, desktop-app, notes]
       --profile <PROFILE>  `evocaslab`: the full house setup. `standard`: no house documents or model, their rules skipped [default: evocaslab] [possible values: standard, evocaslab]
   -h, --help               Print help
+
+$ tierline adopt --help
+Derive dev-flow.toml from existing hooks and just recipes
+
+Usage: tierline adopt [OPTIONS] [DIR]
+
+Arguments:
+  [DIR]  The root of a git repository [default: .]
+
+Options:
+      --dry-run  Preview the changes (default)
+      --write    Create dev-flow.toml and append the hook when safe
+  -h, --help     Print help
 
 $ tierline ci --help
 Write .github/workflows/tierline.yml from dev-flow.toml; with --check, exit 1 when it is not current
@@ -355,6 +369,7 @@ Commands
   tierline init [DIR] [--kind tool|library|desktop-app|notes]
       Write the smallest setup that passes check into the root of a git repository. Changes no file: when one is
       there already it writes nothing and exits 1.
+  tierline adopt [DIR] [--dry-run | --write]    dev-flow.toml from existing hooks and recipes; previews by default.
   tierline ci [DIR] [--check]    Write .github/workflows/tierline.yml from dev-flow.toml; --check only compares.
   tierline check [DIR] [--json] [--warn] [--base REF] [--kind K] [--registry-kind K] [--latest X.Y.Z]
                  [--required NAME]... [--required-file FILE] [--format ommascore [--subject NAME]] [--skip RULE=REASON]...
@@ -416,8 +431,7 @@ Commands
       failed, 10 passed trees over 7 days, a [periodic.<name>] that blocks release or deploy covers it (`check`
       asks for that under mode = "enforce"). Exit 1 unless every zoned hook is ready.
   tierline budget TIER [--dir DIR] [--json]    Limit in seconds; TIER: commit (T0), landing (T2), release, nightly.
-  tierline placement [--dir DIR] [--json]
-      Every [placement."ACTION"] row of dev-flow.toml, one line per action (needs-merged-tree, scope, cacheable-by).
+  tierline placement [--dir DIR] [--json]    Each [placement."ACTION"] row: needs-merged-tree, scope, cacheable-by.
   tierline offline [--dir DIR] [--json]    true or false: commit and landing checks download nothing (default false).
   tierline prepare [--dir DIR] [--json]    The `prepare` lines of dev-flow.toml; the release limit is `budget release`.
   tierline version release [DIR] [--ref REF]    The `release` part of versions.yaml at REF (origin/main); exit 1: none.

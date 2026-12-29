@@ -110,6 +110,19 @@ gate `q-check` and a `release` recipe, `.github/workflows/dev-flow.yml`, `docs/d
 version of the binary that wrote them, so that version has to be on PyPI for them to install. The deployed kinds
 (`web-app`, `bot`, `client-app`, `static-site`) need a smoke recipe and a `deploy-*` tag, and are set up by hand.
 
+### Adopt existing hooks
+
+Run `tierline adopt` in a git repository with a pre-commit config and a justfile to preview the changes.
+`tierline adopt --write` creates `dev-flow.toml` and refuses to overwrite an existing one. It uses the kind
+from `AGENTS.md` or defaults to `tool`. T0 is `git commit` when existing hooks run at commit time. T2 uses the
+first available recipe in order of preference, `q-check`, `check`, `gate`, then `ci`. If none exists, the
+command reports the gap and leaves T2 for you to set.
+
+The command appends the pinned `dev-flow` hook only when `repos:` is the last top-level key and its list
+can safely be extended. Otherwise it prints the item to insert by hand. It leaves existing hooks, comments,
+recipes, instructions and workflows intact. Run `tierline check` afterwards to verify the tier descriptions
+and changelog rule in `AGENTS.md`, the release recipe and the [gate wiring](docs/reference/setup.md).
+
 ## Do not use it if
 
 - You want something that runs or writes your checks. That is what pre-commit, prek and your CI do, and they are enough
@@ -125,6 +138,7 @@ version of the binary that wrote them, so that version has to be on PyPI for the
 
 ```bash
 tierline init [DIR] [--kind K]         # the smallest setup that passes check, into a repository without one
+tierline adopt [DIR] [--dry-run | --write]  # preview or apply a setup from existing hooks and just recipes
 tierline ci [DIR]                      # write .github/workflows/tierline.yml from dev-flow.toml
 tierline ci --check                    # write nothing, exit 1 when that workflow is not current
 tierline check [DIR]                   # one line per broken rule, exit 1; --warn, --strict, --json, --skip RULE=REASON

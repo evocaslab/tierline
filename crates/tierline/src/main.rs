@@ -44,6 +44,8 @@ enum Command {
     Explain(commands::ExplainArgs),
     /// Write the smallest setup that passes `check` into a git repository that has none of it.
     Init(init::InitArgs),
+    /// Derive dev-flow.toml from existing hooks and just recipes.
+    Adopt(init::AdoptArgs),
     /// Write .github/workflows/tierline.yml from dev-flow.toml; with --check, exit 1 when it is not current.
     Ci(ci::CiArgs),
     /// Name the hooks that the changes since a base need, and the commands that run them (one JSON object).
@@ -133,6 +135,7 @@ fn main() -> ExitCode {
         Command::Rules(args) => commands::rules(&args),
         Command::Explain(args) => commands::explain(&args),
         Command::Init(args) => init::init(&args),
+        Command::Adopt(args) => init::adopt(&args),
         Command::Ci(args) => ci::ci(&args),
         Command::Select(args) => select::select(&args),
         Command::Plan(args) => plan::plan(&args),
