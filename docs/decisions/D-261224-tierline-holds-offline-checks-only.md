@@ -47,3 +47,9 @@ declaring a flow. Such a command is a program of its own. `landed` and `branches
 ## Confirmation
 
 `scripts/quality/check-boundaries.sh` fails when `gitlanded` and the `tierline` crates depend on each other.
+
+## Update 2026-12-30
+
+`crates/gitlanded` is removed: its program is maintained outside this repository now. The decision stands, `tierline`
+has neither command. The two recipes, `just git-cleanup` and `just q-landed`, run the small scripts again, so the
+confirmation above no longer applies.

@@ -241,12 +241,6 @@ except for these, each with its reason:
 large source files and packages, dependency cycles and forbidden uses, and fails when one is new or grows. A gate runs
 it as one more hook; it shares no code with `tierline`.
 
-## Branches that landed
-
-[`crates/gitlanded`](https://github.com/evocaslab/tierline/blob/v0.7.0/crates/gitlanded/README.md) is another program of this workspace, not released yet: it says
-whether a branch landed on `origin` and removes merged agent branches. It uses the network and deletes, so it is not
-part of `tierline`.
-
 ## Use with AI agents
 
 A coding agent can check a repository with `tierline check --json` (each object carries `schema_version`);
