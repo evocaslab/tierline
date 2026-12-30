@@ -28,7 +28,6 @@ _DEFAULT_FILE: Final[Path] = _ROOT / "docs" / "CHORES.md"
 _INTERVALS: Final[dict[str, int]] = {"weekly": 7, "monthly": 30}
 _MIN_CELLS: Final[int] = 3  # Id, Chore, When
 _ID_RE: Final[re.Pattern[str]] = re.compile(r"^`([a-z0-9]+(?:-[a-z0-9]+)*)`$")
-_CHORE_LINE_RE: Final[re.Pattern[str]] = re.compile(r"^Chore:[ \t]*(\S+)[ \t]*$", re.MULTILINE)
 
 
 @dataclass(frozen=True)
@@ -92,8 +91,10 @@ def last_runs(repo: Path) -> dict[str, dt.date]:
     for record in result.stdout.split("\x1e"):
         day, _, message = record.partition("\t")
         # Any paragraph counts: git's trailer reader drops a line that a blank line separates from the last block.
-        for chore_id in _CHORE_LINE_RE.findall(message):
-            _ = runs.setdefault(chore_id, dt.date.fromisoformat(day))
+        for line in message.splitlines():
+            chore_id = line.removeprefix("Chore:").strip()
+            if line.startswith("Chore:") and chore_id:
+                _ = runs.setdefault(chore_id, dt.date.fromisoformat(day))
     return runs
 
 
