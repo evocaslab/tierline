@@ -8,9 +8,10 @@
 Usage:
     uv run --script scripts/docs/chores.py [--file FILE] [--repo DIR] [--today YYYY-MM-DD]
 
-A chore ran on the committer date of the newest commit with a `Chore: <id>` trailer reachable
-from HEAD. `weekly` chores are due 7 days after that, `monthly` ones after 30; chores tied to an
-event ("each session start", "when …") are never due by date. Exits 1 when the table is malformed.
+A chore ran on the committer date of the newest commit with a `Chore: <id>` line, in any
+paragraph of its message, reachable from HEAD. `weekly` chores are due 7 days after that,
+`monthly` ones after 30; chores tied to an event ("each session start", "when …") are never due
+by date. Exits 1 when the table is malformed.
 """
 
 import argparse
@@ -80,19 +81,20 @@ def last_runs(repo: Path) -> dict[str, dt.date]:
             "-C",
             str(repo),
             "log",
-            "--format=%cs%x09%(trailers:key=Chore,valueonly,separator=%x2C)",
+            "--format=%x1e%cs%x09%B",
         ],
         capture_output=True,
         text=True,
         check=True,
     )
     runs: dict[str, dt.date] = {}
-    for line in result.stdout.splitlines():
-        day, _, values = line.partition("\t")
-        for value in values.split(","):
-            chore_id = value.strip()
-            if chore_id and chore_id not in runs:
-                runs[chore_id] = dt.date.fromisoformat(day)
+    for record in result.stdout.split("\x1e"):
+        day, _, message = record.partition("\t")
+        # Any paragraph counts: git's trailer reader drops a line that a blank line separates from the last block.
+        for line in message.splitlines():
+            chore_id = line.removeprefix("Chore:").strip()
+            if line.startswith("Chore:") and chore_id:
+                _ = runs.setdefault(chore_id, dt.date.fromisoformat(day))
     return runs
 
 
