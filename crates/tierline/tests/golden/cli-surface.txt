@@ -368,8 +368,7 @@ tierline: check a repository's development flow offline (gate tiers, time budget
 Commands
   tierline init [DIR] [--kind tool|library|desktop-app|notes] [--profile standard|evocaslab]
       Write the smallest setup that passes check into the root of a git repository. Changes no file: when one is
-      there already it writes nothing and exits 1. --profile: evocaslab (default) or standard (no house docs or
-      model, their rules skipped).
+      there already it writes nothing and exits 1. --profile standard: no house docs or model (default: evocaslab).
   tierline adopt [DIR] [--dry-run | --write]    dev-flow.toml from existing hooks and recipes; previews by default.
   tierline ci [DIR] [--check]    Write .github/workflows/tierline.yml from dev-flow.toml; --check only compares.
   tierline check [DIR] [--json] [--warn] [--base REF] [--kind K] [--registry-kind K] [--latest X.Y.Z]
