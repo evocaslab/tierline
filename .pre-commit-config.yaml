@@ -173,7 +173,7 @@ repos:
     # The repo's documents, the README masthead and README.registry.md (the copy PyPI and crates.io show, absolute
     # links only). After a README or version change:
     # `uvx --from git+https://github.com/evocaslab/dossier@<this rev> dossier registry --write`.
-    rev: 1e760f1c8ee5cbb83e2d43258864e3ece9cb40d1  # frozen: v0.10.0
+    rev: 5973e4261d9111ed0c46fdd5fa2c02802920d339  # frozen: archive/superseded/dependabot-github_actions-astral-sh-setup-uv-10.4.0
     hooks:
     -   id: dossier
 - repo: local
