@@ -112,11 +112,11 @@ git worktree add -b <type>/<short-name> .claude/worktrees/<short-name> origin/ma
 | --- | --- | --- | --- |
 | `q-` | `quality` | `quality.just` | lint, types, tests, the gate |
 | `git-` | `git` | `git.just` | branch and worktree housekeeping |
-| `dev-` | `dev` | `dev.just` | `dev-run`, `dev-build`: run and build the binary and the wheel |
+| `dev-` | `dev` | `library.just` | `dev-run`, `dev-build`, `dev-wheel`: run and build the binary and the wheel |
 | `docs-` | `docs` | `docs.just` | maintainer questions and actions, chores, docs site |
 | `setup-` | `setup` | `setup.just` | machine setup, check, upgrade, uv pins |
 | `cc-` | `claude` | `claude.just` | n/a stubs: Claude Code sessions are started from HQ |
-| `release-` | `release` | `release.just` | release checks and the release tag |
+| `release-` | `release` | `release.just`, `library.just` | release checks (`release-check`) and the release tag (`release-cut`) |
 
 A new area gets a new module, prefix and group, an `import` in `justfile`, and a row here. Scripts are
 bash 3.2 compatible (`set -euo pipefail`, usage header, executable bit); Python helpers are uv scripts

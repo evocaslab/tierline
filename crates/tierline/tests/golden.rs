@@ -63,3 +63,32 @@ fn cli_surface_matches_the_golden_file() {
         "the CLI surface changed: review the diff, run with UPDATE_GOLDEN=1, and pick the version bump by docs/RELEASING.md"
     );
 }
+
+#[test]
+fn agent_help_shows_every_init_option() {
+    let init_help = tierline(&["init", "--help"]);
+    let agent = tierline(&["agent-help"]);
+    let init_line = agent
+        .lines()
+        .find(|line| line.trim_start().starts_with("tierline init "))
+        .expect("agent-help lists init");
+    let options = init_help
+        .lines()
+        .skip_while(|line| *line != "Options:")
+        .skip(1);
+    let mut found = 0;
+    for line in options {
+        let Some(flag) = line.split_whitespace().next() else {
+            continue;
+        };
+        if flag.starts_with("--") {
+            assert!(init_line.contains(flag), "missing {flag} in: {init_line}");
+            found += 1;
+        }
+    }
+    assert!(found >= 2, "expected --kind and --profile in init --help");
+    assert!(
+        init_line.contains("--profile standard|evocaslab"),
+        "missing profile values in: {init_line}"
+    );
+}

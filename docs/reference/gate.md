@@ -159,8 +159,9 @@ command = "just q-docs"
 
 The plan is the full gate (`[tiers] T2`) when no scope is declared, when any path matches none, and for lockfiles,
 workflows, hook configs, `dev-flow.toml`, `.cargo/` and the root build and lint files, whatever the globs say. It is
-an error when the full gate is needed and `T2` names no command. Uncommitted changes are not read. An empty diff has
-no command.
+an error when the full gate is needed and `T2` names no command. Uncommitted changes are not read. When
+`[[gate.scopes]]` are declared, an empty diff has no command; without them, even an empty diff selects the full gate
+with the `T2` command.
 
 ## Run the gate
 
