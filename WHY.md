@@ -25,17 +25,17 @@ to know when a recipe is emptied, a hook is dropped, or a periodic tier stops ru
 
 ## Compared with
 
-| Tool | What it does better | What it does not do of this job |
-| --- | --- | --- |
-| [alint](https://github.com/zeropier/alint) | General repository linting in Rust via `.alint.yml` with bundled rulesets, GitHub Actions SHA-pinning checks, `alint fix`, pre-commit hooks, and LSP editor support. | Does not model flow tiers, enforce per-tier time budgets, or verify wiring across `dev-flow.toml`, `AGENTS.md`, `just`, and hook configs. |
-| [Repolinter](https://github.com/todogroup/repolinter) | Checks repository files and patterns with conditional axioms (`where` clauses) and automated fix actions. Archived (read-only). | Archived; checks file presence and content rules rather than semantic wiring across `just` recipes, hooks, workflows, and time budgets. |
-| [Conftest](https://www.conftest.dev/) | Evaluates arbitrary structured configs (YAML, JSON, TOML, HCL, Dockerfiles) in Rego, unit-tests policies (`conftest verify`), and shares bundles over OCI registries (`conftest pull`). | Ships no built-in model of `dev-flow.toml`, `AGENTS.md`, `justfile` recipes, git hook wiring, or tier time budgets; every rule must be written in Rego. |
-| [OpenSSF Scorecard](https://github.com/ossf/scorecard) | Scores repository security posture (0–10 per check) across branch protection, pinned dependencies, and token permissions, with SARIF output for GitHub Code Scanning. | Targets supply-chain security posture and GitHub settings rather than offline checks of local flow files, `just` recipes, hooks, or time budgets. |
-| [OpenSSF Allstar](https://github.com/ossf/allstar) | Continuously monitors GitHub organizations from a `.allstar` repo and enforces security policies by logging, opening issues, or reverting settings via a GitHub Action or service. | Enforces GitHub-hosted repository settings online rather than checking local git-tracked flow wiring and tier budgets offline. |
-| [cruft](https://github.com/cruft/cruft) | Detects drift against an upstream Cookiecutter template (`cruft check`) and merges template updates (`cruft update`). | Only compares against a template; does not inspect whether local edits emptied a gate recipe, broke hook wiring, or exceeded a tier budget. |
-| [actionlint](https://github.com/rhysd/actionlint) | Static checker for `.github/workflows/` validating YAML, `${{ }}` expression types, action inputs/outputs, cron schedules, runner labels, and embedded scripts via ShellCheck and Pyflakes. | Only lints GitHub Actions workflow files; knows nothing about local commit hooks, `just` recipes, `AGENTS.md`, `dev-flow.toml`, or tier budgets. |
-
 Checked on 2026-12-31.
+
+| Tool | What it does better | What it does not do of this job | Pick it instead when |
+| --- | --- | --- | --- |
+| [alint](https://github.com/zeropier/alint) | General repository linting from `.alint.yml`, with bundled rulesets, GitHub Actions pinning checks, `alint fix`, a pre-commit hook and editor support. | Its README describes no flow tiers or per-tier time budgets. | you want rules about files and their contents |
+| [Repolinter](https://github.com/todogroup/repolinter) | Rulesets over files and their contents, with conditions (`axioms`) and fix actions. | Archived; no model of tiers or time budgets. | you already maintain its rulesets |
+| [Conftest](https://www.conftest.dev/) | Policies in Rego over YAML, JSON, TOML, HCL and more, with policy tests (`conftest verify`) and bundles in OCI registries. | No built-in model of the flow; every rule is yours to write in Rego. | you want your own policies over many kinds of configuration |
+| [OpenSSF Scorecard](https://github.com/ossf/scorecard) | Scores a project's security practices per check, such as branch protection, pinned dependencies and token permissions. | Rates security practices, not whether your commit and merge checks are still wired. | you want a security rating of a repository |
+| [OpenSSF Allstar](https://github.com/ossf/allstar) | Watches GitHub organizations for policy violations, opens issues and can revert settings; you run it yourself as an Action or a service. | Enforces repository settings on GitHub, not local flow files or time budgets. | the problem is settings drifting across a GitHub organization |
+| [cruft](https://github.com/cruft/cruft) | Tells you when a project is behind its Cookiecutter template (`cruft check`) and applies updates (`cruft update`). | Compares with a template only. | your repositories should follow one template |
+| [actionlint](https://github.com/rhysd/actionlint) | Static checks of workflow files: syntax, `${{ }}` types, action inputs, cron, runner labels, scripts through ShellCheck and Pyflakes. | Reads workflow files only. | the risk is a broken workflow file |
 
 ## What stays out
 
