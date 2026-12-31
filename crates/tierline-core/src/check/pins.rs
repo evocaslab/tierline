@@ -1,6 +1,8 @@
 //! A hook config or workflow with its versions and SHA pins blanked: two texts that then match differ in pins only,
-//! as an update bot or a release writes them. Line by line, so every other byte, comments included, still counts. A
-//! layout it does not know (a flow mapping, a branch as a ref) is left as it is, which keeps it a change.
+//! as an update bot or a release writes them. Line by line, so every other byte, comments included, still counts. For
+//! a SHA-pinned action with a single-word non-version comment (e.g. `# main`), only the SHA is blanked and the
+//! comment word stays, so a branch change still counts. A layout it does not know (a flow mapping, a branch as a ref)
+//! is left as it is, which keeps it a change.
 
 use crate::pattern::{Pattern, compile};
 
@@ -8,6 +10,13 @@ use crate::pattern::{Pattern, compile};
 static USES: Pattern = Pattern::new(|| {
     compile(
         r#"^([ \t]*(?:- )?uses:[ \t]*["']?[^@\s"'#]+)@(?:[0-9a-f]{40}|v?\d+(?:\.\d+)*)(["']?)(?:[ \t]+#[ \t]*(?:tag=)?v?\d[\w.+-]*)?[ \t]*$"#,
+    )
+});
+
+/// `uses: owner/repo@<sha> # <branch>`
+static USES_BRANCH: Pattern = Pattern::new(|| {
+    compile(
+        r#"^([ \t]*(?:- )?uses:[ \t]*["']?[^@\s"'#]+)@[0-9a-f]{40}(["']?)[ \t]+#[ \t]*([^\s"'#]+)[ \t]*$"#,
     )
 });
 
@@ -127,12 +136,22 @@ pub(super) fn workflow(text: &str) -> String {
         if run.is_some() {
             out.push(PACKAGE.replace_all(line, "${1}${2}PIN").into_owned());
         } else if !OPTION.is_match(line) {
-            out.push(USES.replace(line, "${1}@PIN${2}").into_owned());
+            out.push(action(line));
         }
     }
     keep_blanks(&mut blanks, &mut out);
     close(with, &mut out);
     out.join("\n")
+}
+
+fn action(line: &str) -> String {
+    if USES.is_match(line) {
+        USES.replace(line, "${1}@PIN${2}").into_owned()
+    } else {
+        USES_BRANCH
+            .replace(line, "${1}@PIN${2} # ${3}")
+            .into_owned()
+    }
 }
 
 /// The blank lines after a dropped step stay only when none stands before it.
@@ -203,6 +222,7 @@ mod tests {
     use super::*;
 
     const SHA: &str = "3d3c42e5aac5ba805825da76410c181273ba90b1";
+    const OTHER_SHA: &str = "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2";
 
     #[test]
     fn action_pins_are_blanked() {
@@ -215,6 +235,31 @@ mod tests {
             "uses: a/b@v4 # keep: needed for x",
         ] {
             assert_eq!(workflow(kept), kept);
+        }
+    }
+
+    #[test]
+    fn branch_comment_sha_pins_keep_the_branch_word() {
+        for branch in ["main", "stable", "release/v1"] {
+            let old = format!("steps:\n  - uses: owner/x@{SHA} # {branch}\n");
+            let new = format!("steps:\n  - uses: owner/x@{OTHER_SHA} # {branch}\n");
+            let expected = format!("steps:\n  - uses: owner/x@PIN # {branch}\n");
+            assert_eq!(workflow(&old), expected);
+            assert_eq!(workflow(&old), workflow(&new));
+        }
+        let quoted = format!("uses: 'owner/x@{SHA}' # main");
+        assert_eq!(workflow(&quoted), "uses: 'owner/x@PIN' # main");
+        let main = format!("uses: owner/x@{SHA} # main");
+        let stable = format!("uses: owner/x@{SHA} # stable");
+        assert_ne!(workflow(&main), workflow(&stable));
+        for kept in [
+            format!("uses: owner/x@{SHA} # keep: needed for x"),
+            format!("uses: owner/x@{SHA} # main branch"),
+            format!("uses: 'owner/x@{SHA} # main'"),
+            "uses: owner/x@v4 # main".to_owned(),
+            "uses: a/b@main".to_owned(),
+        ] {
+            assert_eq!(workflow(&kept), kept);
         }
     }
 
