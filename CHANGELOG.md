@@ -6,6 +6,8 @@ Released versions. What is not released yet is in `docs/changelog/`, one file pe
 
 - `tierline adopt` previews a development flow from existing hooks and just recipes. `--write` creates
   `dev-flow.toml` and appends the pinned hook when the YAML layout permits it.
+- `tierline agent-help` lists `--profile standard|evocaslab` on `init`, and `docs/reference/gate.md` documents when
+  `plan` returns a command on an empty diff.
 
 ## [0.7.0] - 2026-12-24
 
