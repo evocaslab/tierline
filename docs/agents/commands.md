@@ -10,10 +10,10 @@ Full list of the recipes AGENTS.md points to.
   `# type: ignore` or `# pyright: ignore` without a reason comment on its line or just above.
 - `just q-architecture` (a gate stage, `scripts/docs/check_architecture.py`): `ARCHITECTURE.md` has its review date,
   `accTitle`/`accDescr` on every diagram and only the palette's colours.
-- `just q-vocabulary` (also the prek hook `just-vocabulary`, `scripts/quality/recipe-vocabulary.py`): every core recipe in
+- prek hook `just-vocabulary` (`scripts/quality/recipe-vocabulary.py`): every core recipe in
   `just/core-recipes.yaml` exists under its group; the shared files (`.repo-template.yaml`)
   match the template at `ref` (`--update` syncs them, never commits). Core names are never renamed or regrouped; a
-  rename keeps the old name one release as an alias in `just/aliases.just` (`# remove after <date>`).
+  rename keeps the old name one release as an alias (`# remove after <date>`).
 - `just q-lint`: ruff with unsafe fixes, then the type-hatch check; review `git diff` after it.
 - `just q-integrity`: flag a branch diff that weakens a gate unless a commit has a `Gate-change:` line.
 - `just q-secrets`: gitleaks over the whole history (the commit hook scans staged changes); a real hit is

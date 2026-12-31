@@ -178,8 +178,9 @@ It runs nothing.</p>
 <span class="n">command</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"just q-docs"</span></code></pre></div>
 <p>The plan is the full gate (<code>[tiers] T2</code>) when no scope is declared, when any path matches none, and for lockfiles,
 workflows, hook configs, <code>dev-flow.toml</code>, <code>.cargo/</code> and the root build and lint files, whatever the globs say. It is
-an error when the full gate is needed and <code>T2</code> names no command. Uncommitted changes are not read. An empty diff has
-no command.</p>
+an error when the full gate is needed and <code>T2</code> names no command. Uncommitted changes are not read. When
+<code>[[gate.scopes]]</code> are declared, an empty diff has no command; without them, even an empty diff selects the full gate
+with the <code>T2</code> command.</p>
 <h2 id="run-the-gate"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-page"/></svg>Run the gate <a class="anchor" href="#run-the-gate" aria-label="Link to Run the gate">#</a></h2>
 <p><code>tierline run [DIR] --tier T</code> runs the hooks of the <code>pre-commit</code> and <code>pre-push</code> stages (<code>--stage</code> picks others),
 one <code>prek run --all-files &lt;id&gt;</code> call each, fail-first, and records what each did on <code>HEAD</code>.</p>

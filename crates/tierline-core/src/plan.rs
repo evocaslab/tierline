@@ -384,4 +384,18 @@ mod tests {
         assert_eq!(out.commands, Vec::<String>::new());
         assert_eq!(out.explanations, Vec::new());
     }
+
+    #[test]
+    fn empty_diff_without_scopes_selects_full() {
+        let out = plan(&Request {
+            scopes: &[],
+            full_command: Some("just q-check"),
+            changed_paths: &[],
+        });
+        assert_eq!(out.mode, Mode::Full);
+        assert_eq!(out.scope.as_deref(), Some("full"));
+        assert_eq!(out.scopes, Vec::new());
+        assert_eq!(out.commands, ["just q-check"]);
+        assert_eq!(out.explanations, Vec::new());
+    }
 }
