@@ -125,7 +125,7 @@ struct Diff {
 }
 
 /// The output of a `git` call, `None` when it fails.
-fn git(disk: &Disk, args: &[&str]) -> Option<String> {
+pub(crate) fn git(disk: &Disk, args: &[&str]) -> Option<String> {
     let (code, out) = disk.git(args);
     (code == 0).then_some(out)
 }
@@ -135,7 +135,7 @@ fn list(output: &str) -> impl Iterator<Item = String> {
     output.split_terminator('\0').map(str::to_owned)
 }
 
-fn commit(disk: &Disk, name: &str) -> Option<String> {
+pub(crate) fn commit(disk: &Disk, name: &str) -> Option<String> {
     let spec = format!("{name}^{{commit}}");
     git(
         disk,
