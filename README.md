@@ -37,6 +37,8 @@ Status: alpha. Before 1.0 a minor release can break the command line or the conf
 
 New to the idea? [tierline in plain words](docs/in-plain-words.md).
 
+Deciding whether to use it? [Why tierline exists and what else to use](WHY.md).
+
 ## Install
 
 You need `git`, and [uv](https://docs.astral.sh/uv/). The
