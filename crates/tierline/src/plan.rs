@@ -5,13 +5,11 @@ use std::process::ExitCode;
 
 use clap::Args;
 use serde::Serialize;
-use tierline_core::check::Checkout as _;
 use tierline_core::plan::{Mode, Plan, Request, plan as compute_plan};
 
-use crate::checkout::Disk;
 use crate::commands::{Failure, SCHEMA_VERSION, flow_of};
 use crate::output;
-use crate::select::checkout_at;
+use crate::select::{checkout_at, commit, git};
 
 #[derive(Debug, Args)]
 pub(crate) struct PlanArgs {
@@ -33,26 +31,6 @@ struct Answer {
     head: Option<String>,
     #[serde(flatten)]
     plan: Plan,
-}
-
-fn git(disk: &Disk, args: &[&str]) -> Option<String> {
-    let (code, out) = disk.git(args);
-    (code == 0).then_some(out)
-}
-
-fn commit(disk: &Disk, name: &str) -> Option<String> {
-    let spec = format!("{name}^{{commit}}");
-    git(
-        disk,
-        &[
-            "rev-parse",
-            "--verify",
-            "--quiet",
-            "--end-of-options",
-            &spec,
-        ],
-    )
-    .map(|out| out.trim().to_owned())
 }
 
 pub(crate) fn plan(args: &PlanArgs) -> Result<ExitCode, Failure> {
