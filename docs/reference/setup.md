@@ -14,6 +14,10 @@ repos:
       - id: tierline
 ```
 
+That hook runs the check, but the `wiring` rule does not count it: `wiring` reads only your
+`.pre-commit-config.yaml` and looks for `entry: tierline check` with the version in `additional_dependencies`. To pass
+`wiring`, use the `local` form below, with `prek` too.
+
 Upstream `pre-commit` cannot build that hook: it runs `cargo install --path .`, which a virtual workspace refuses.
 With `pre-commit`, use the `local` form, with the version pinned:
 

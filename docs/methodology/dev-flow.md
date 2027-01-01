@@ -114,12 +114,12 @@ The readings of scripts are narrow on purpose; what they cannot follow is not `o
   before the call. The call may end in `|| exit` with a status from 1 to 255 or `$?`, and nothing else.
 - `release` without a recipe: a shallow clone, or one set not to fetch tags, is `unknown`.
 - `model`: a link to a page outside the repository is `unknown`.
-- `t4`: only runs with `event` equal to `schedule` count; a record without `event` is `unknown`.
+- `t4`: only runs with `event` equal to `schedule` or `workflow_dispatch` count; a record without `event` is `unknown`.
 
 The tool reads no network. Save the nightly's runs first and pass the file:
 
 ```bash
-gh run list --workflow nightly --event schedule --status completed --json conclusion,createdAt,event,workflowName > nightly.json
+gh run list --workflow nightly --status completed --json conclusion,createdAt,event,workflowName > nightly.json
 ```
 
 `--runs` takes JSON lines, one per timed run: `ts` (ISO 8601), `tier` (`commit` or `landing`), `run_s` (seconds) and
