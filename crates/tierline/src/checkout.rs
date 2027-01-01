@@ -131,7 +131,7 @@ fn atlas_binary() -> Option<PathBuf> {
         return (!named.is_empty()).then(|| PathBuf::from(named));
     }
     std::env::split_paths(&std::env::var_os("PATH")?)
-        .map(|dir| dir.join("evocaslab-atlas"))
+        .map(|dir| dir.join(format!("evocaslab-atlas{}", std::env::consts::EXE_SUFFIX)))
         .find(|path| path.is_file())
 }
 

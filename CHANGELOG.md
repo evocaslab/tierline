@@ -4,6 +4,8 @@ Released versions. What is not released yet is in `docs/changelog/`, one file pe
 
 ## [Unreleased]
 
+- Fixed: a date that its month does not have (`2026-02-31`) is refused instead of rolling into the next month.
+- Fixed: `tierline check` finds `evocaslab-atlas.exe` on `PATH` on Windows.
 - `tierline adopt` previews a development flow from existing hooks and just recipes. `--write` creates
   `dev-flow.toml` and appends the pinned hook when the YAML layout permits it.
 - `tierline agent-help` lists `--profile standard|evocaslab` on `init`, and `docs/reference/gate.md` documents when

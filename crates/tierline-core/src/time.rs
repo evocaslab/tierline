@@ -43,7 +43,14 @@ pub fn date(text: &str) -> Option<i64> {
     let mut parts = text.split('-');
     let year = field(parts.next()?, 1, 9999)?;
     let month = field(parts.next()?, 1, 12)?;
-    let day = field(parts.next()?, 1, 31)?;
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let days = match month {
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => 31,
+    };
+    let day = field(parts.next()?, 1, days)?;
     parts
         .next()
         .is_none()
@@ -104,6 +111,14 @@ pub fn iso(seconds: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_day_the_month_does_not_have_is_refused() {
+        for text in ["2026-02-31", "2025-02-29", "2100-02-29", "2026-04-31"] {
+            assert_eq!(date(text), None, "{text}");
+        }
+        assert!(date("2024-02-29").is_some() && date("2000-02-29").is_some());
+    }
 
     #[test]
     fn times_round_trip() {
