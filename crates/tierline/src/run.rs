@@ -543,7 +543,7 @@ fn recheck(
         let done = call_once(gate, 0, step, spent, waits)?;
         spent += done.counted;
         let changed = fix::changed(gate.disk, &before, &fix::snapshot(gate.disk)?)?;
-        if done.code != 0 || !changed.is_empty() {
+        if !changed.is_empty() {
             ran.fixed.extend(changed);
             ran.stopped = done.end == limited::End::Limit;
             if let Some(hook) = ran

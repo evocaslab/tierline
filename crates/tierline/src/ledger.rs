@@ -297,7 +297,7 @@ pub(crate) fn append(disk: &Disk, notes: &str, entry: &Entry<'_>) -> Result<Stri
     git(
         disk,
         &["notes", &notes, "append", "-m", &line, entry.commit],
-        "git notes append failed (are user.name and user.email set?)",
+        "git notes append failed",
     )?;
     Ok(line)
 }

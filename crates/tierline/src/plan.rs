@@ -41,7 +41,7 @@ pub(crate) fn plan(args: &PlanArgs) -> Result<ExitCode, Failure> {
     let named = commit(&disk, &args.base)
         .ok_or_else(|| Failure::usage(format!("unknown base: {}", args.base)))?;
     let merge_base = git(&disk, &["merge-base", &named, &head])
-        .ok_or_else(|| Failure::usage(format!("no merge base of {} and HEAD", args.base)))?
+        .unwrap_or_else(|| named.clone())
         .split_whitespace()
         .next()
         .map(str::to_owned);
