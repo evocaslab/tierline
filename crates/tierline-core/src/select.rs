@@ -479,7 +479,7 @@ fn full_reason(request: &Request<'_>) -> Option<String> {
     if let Some(change) = request
         .changes
         .iter()
-        .find(|change| change.path.contains('\u{fffd}') && change.submodule)
+        .find(|change| change.path.contains('\u{fffd}'))
     {
         return Some(format!("a path is not UTF-8: {}", change.path));
     }
