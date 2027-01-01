@@ -236,6 +236,14 @@ fn a_zone_never_skips_for_an_unmapped_or_needed_path() {
 }
 
 #[test]
+fn an_untracked_symlink_clears_no_zoned_hook() {
+    let repo = zoned("mode = \"enforce\"\n");
+    std::os::unix::fs::symlink("../src/app.py", repo.root().join("docs/link.md")).unwrap();
+    let answer = select(&repo, &[]);
+    assert_eq!(ids(&answer, "selected"), ["docs", "always"]);
+}
+
+#[test]
 fn a_cargo_hook_is_narrowed_only_when_select_narrow_names_it() {
     let repo = repo();
     repo.write(
