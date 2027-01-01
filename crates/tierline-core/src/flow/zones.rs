@@ -729,7 +729,7 @@ mod tests {
                  blocks = \"release\"\ncovers = {covers}\n"
             )
         };
-        assert!(crate::flow::parse(&flow("\"all\"")).is_ok());
+        crate::flow::parse(&flow("\"all\"")).unwrap();
         let refused = crate::flow::parse(&flow("[]"));
         assert!(refused.is_err_and(|error| error.to_string().contains("periodic.nightly.covers")),);
     }
