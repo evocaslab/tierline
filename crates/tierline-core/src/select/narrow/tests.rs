@@ -303,3 +303,75 @@ fn the_root_package_is_a_dependent_of_the_members_it_needs() {
         ["app", "core-x", "mid", "rootpkg"]
     );
 }
+
+#[test]
+fn a_dependency_of_an_excluded_crate_is_no_member() {
+    let found = manifests(&[
+        (
+            "crates/skipped/Cargo.toml",
+            "[package]\nname = \"skipped\"\n[dependencies]\nextra = { path = \"../../tools/extra\" }\n",
+        ),
+        ("tools/extra/Cargo.toml", "[package]\nname = \"extra\"\n"),
+        (
+            "crates/leaf/Cargo.toml",
+            "[package]\nname = \"leaf\"\n[dependencies]\nskipped = { path = \"../skipped\" }\n",
+        ),
+    ]);
+    assert_eq!(packages(&found, &["tools/extra/src/lib.rs"]), None);
+}
+
+#[test]
+fn a_zone_that_waits_for_a_periodic_run_drops_nothing_without_it() {
+    let zone = Zone {
+        needs: vec!["^crates/".to_owned()],
+        safe: vec!["^docs/".to_owned()],
+        requires_periodic: Some("nightly".to_owned()),
+        ..Zone::default()
+    };
+    let zones = Zones {
+        enforce: false,
+        source: None,
+        zones: [("cargo-test".to_owned(), zone)].into(),
+    };
+    let changes = [
+        Change::file("docs/a.md"),
+        Change::file("crates/leaf/src/lib.rs"),
+    ];
+    assert_eq!(run(&manifests(&[]), &changes, &zones), []);
+}
+
+#[test]
+fn a_redefined_hook_is_not_narrowed() {
+    let zone = Zone {
+        needs: vec!["^crates/".to_owned()],
+        safe: vec!["^\\.pre-commit-config\\.yaml$".to_owned()],
+        ..Zone::default()
+    };
+    let zones = Zones {
+        enforce: false,
+        source: None,
+        zones: [("cargo-test".to_owned(), zone)].into(),
+    };
+    let base = CONFIG.replace("cargo test --workspace", "cargo test");
+    let found = select(&Request {
+        config: Some(CONFIG),
+        base_config: Some(&base),
+        files: &[],
+        changes: &[
+            Change::file(".pre-commit-config.yaml"),
+            Change::file("crates/leaf/src/lib.rs"),
+        ],
+        full: None,
+        full_on: &[],
+        zones: &zones,
+        zone_file: None,
+        periodic: &BTreeMap::new(),
+        narrow: &["cargo-test".to_owned()],
+        narrow_enforce: false,
+        manifests: &manifests(&[]),
+        stages: &["pre-commit"],
+        runner: Runner::Prek,
+    });
+    assert_eq!(found.mode, Mode::Selective, "{found:?}");
+    assert_eq!(found.narrowed, []);
+}

@@ -206,28 +206,30 @@ fn workspace(manifests: &[Manifest]) -> Option<Workspace> {
         .filter(|folder| listed.iter().any(|one| names(one, folder)) && !is_excluded(folder))
         .map(|folder| (folder.clone(), true))
         .collect();
+    // each with whether cargo reads it as a member
     // the root package owns no path: what is not in a member's folder is not narrowed
     if root.contains_key("package") {
-        queue.push((String::new(), false));
+        queue.push((String::new(), true));
     }
     let mut packages = BTreeMap::new();
     let mut members = BTreeSet::new();
+    let mut seen = BTreeSet::new();
     while let Some((folder, member)) = queue.pop() {
-        if member {
+        if member && !folder.is_empty() {
             members.insert(folder.clone());
         }
-        if packages.contains_key(&folder) {
+        // read again when it turns out to be a member, for its dependencies are then members too
+        if !seen.insert((folder.clone(), member)) {
             continue;
         }
         let data: Table = texts.get(&folder)?.parse().ok()?;
         let found = package(&data, &folder, shared)?;
-        // a path dependency inside the workspace is a member too, unless excluded
+        // a path dependency of a member is a member too, unless excluded
         queue.extend(
             found
                 .needs
                 .iter()
-                .filter(|need| !packages.contains_key(*need))
-                .map(|need| (need.clone(), !need.is_empty() && !is_excluded(need))),
+                .map(|need| (need.clone(), member && !is_excluded(need))),
         );
         packages.insert(folder, found);
     }
@@ -316,7 +318,7 @@ pub(super) fn narrowed<'a>(
             let changes: Vec<&Change> = request
                 .changes
                 .iter()
-                .filter(|change| !zones::unconcerned(request.zones, request.zone_file, id, change))
+                .filter(|change| !zones::unconcerned(request, id, change))
                 .collect();
             let names = workspace.affected(&changes)?;
             let args: Vec<String> = names

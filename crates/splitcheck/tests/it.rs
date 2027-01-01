@@ -372,3 +372,50 @@ fn a_record_refuses_to_drop_an_indented_table_after_the_baseline() {
     let kept = std::fs::read_to_string(dir.path().join("splitcheck.toml")).unwrap();
     assert_eq!(kept, text);
 }
+
+#[test]
+fn copied_and_generated_manifests_and_test_files_count_nothing() {
+    let dir = repo(&[
+        (
+            "splitcheck.toml",
+            "[limits]\npackage-lines = 100\ntest-binaries = 1\n",
+        ),
+        ("x/Cargo.toml", "[package]\nname = \"app\"\n"),
+        ("x/tests/one.rs", ""),
+        ("x/tests/gone.rs", ""),
+        ("x/tests/made.rs", "// @generated\n"),
+        ("vendor/y/Cargo.toml", "[package]\nname = \"y\"\n"),
+        ("vendor/y/tests/a.rs", ""),
+        ("vendor/y/tests/b.rs", ""),
+        ("x/fixtures/bad/Cargo.toml", "not a manifest ["),
+    ]);
+    let add = Command::new("git")
+        .args(["add", "x/tests/gone.rs"])
+        .current_dir(dir.path())
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_WORK_TREE")
+        .env_remove("GIT_INDEX_FILE")
+        .status()
+        .unwrap();
+    assert!(add.success());
+    std::fs::remove_file(dir.path().join("x/tests/gone.rs")).unwrap();
+    let done = run(&dir, &[]);
+    assert_eq!(done.status.code(), Some(0), "{done:?}");
+}
+
+#[test]
+fn of_two_packages_with_one_name_the_shallower_is_depended_on() {
+    let dir = repo(&[
+        ("splitcheck.toml", "[limits]\ncycle-modules = 1\n"),
+        (
+            "app/Cargo.toml",
+            "[package]\nname = \"app\"\n[dependencies]\nlib = \"1\"\n",
+        ),
+        (
+            "lib/Cargo.toml",
+            "[package]\nname = \"lib\"\n[dependencies]\napp = \"1\"\n",
+        ),
+        ("samples/one/lib/Cargo.toml", "[package]\nname = \"lib\"\n"),
+    ]);
+    assert_eq!(fails(&dir), ["crate-cycle app", "crate-cycle lib"]);
+}

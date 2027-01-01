@@ -108,6 +108,7 @@ repos:
         language: python
         entry: tierline check
         additional_dependencies: [\"evocaslab-tierline==0.7.0\"]
+        pass_filenames: false
 ";
 const WORKFLOW: &str = "\
 name: ci
@@ -342,6 +343,11 @@ pub const CATALOGUE: [Rule; 11] = [
 mod tests {
     use super::*;
     use crate::check::RULES;
+
+    #[test]
+    fn the_wired_example_passes_no_file_names_to_check() {
+        assert!(WIRED.contains("pass_filenames: false"), "{WIRED}");
+    }
 
     #[test]
     fn the_catalogue_has_the_rules_of_check_and_stable_ids() {

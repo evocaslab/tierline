@@ -78,7 +78,11 @@ pub fn periodic_state(
     let passed_hooks = hooks
         .iter()
         .filter(|hook| {
-            hook.result == HookResult::Pass
+            // an id passed only when each of its stage runs did
+            hooks
+                .iter()
+                .filter(|other| other.id == hook.id)
+                .all(|other| other.result == HookResult::Pass)
                 && record
                     .deferred
                     .as_ref()
@@ -178,13 +182,9 @@ fn has_unresolved_ref(own: &[&Zone], compiled: Option<&CompiledZones<'_>>) -> bo
 }
 
 /// Whether the zones say the hook `id`, which has a zone, need not see this one change.
-pub(super) fn unconcerned(
-    zones: &Zones,
-    zone_file: Option<&ZoneFile>,
-    id: &str,
-    change: &Change,
-) -> bool {
-    let compiled = compile_zone_file(zone_file);
+pub(super) fn unconcerned(request: &Request<'_>, id: &str, change: &Change) -> bool {
+    let zones = request.zones;
+    let compiled = compile_zone_file(request.zone_file);
     let own: Vec<&Zone> = zones
         .zones
         .iter()
@@ -192,6 +192,11 @@ pub(super) fn unconcerned(
         .map(|(_, zone)| zone)
         .collect();
     !own.is_empty()
+        && zones
+            .zones
+            .iter()
+            .filter(|(name, zone)| covers(name, zone, id))
+            .all(|(name, zone)| periodic_allows(request, name, zone, id))
         && !has_unresolved_ref(&own, compiled.as_ref())
         && !change.symlink
         && !change.submodule
