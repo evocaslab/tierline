@@ -344,6 +344,11 @@ mod tests {
     use crate::check::RULES;
 
     #[test]
+    fn the_wired_example_passes_no_file_names_to_check() {
+        assert!(WIRED.contains("pass_filenames: false"), "{WIRED}");
+    }
+
+    #[test]
     fn the_catalogue_has_the_rules_of_check_and_stable_ids() {
         let names: Vec<&str> = CATALOGUE.iter().map(Rule::short).collect();
         assert_eq!(names, RULES);

@@ -1165,3 +1165,41 @@ fn a_zone_file_that_cannot_be_parsed_fails() {
         repo.fails_with("zone file `structure.yaml` is invalid");
     }
 }
+
+#[test]
+fn a_recipe_started_by_part_of_a_line_runs_before_the_rest_of_it() {
+    const LATE: &str = "dev-flow release: recipe `release` tags before its check";
+    let tag = "git tag -a v1 -m x";
+    library(&format!(
+        "release version:\n    just preflight && {tag}\npreflight:\n    just q-check\n"
+    ))
+    .passes();
+    library(&format!(
+        "release version:\n    just bump && just q-check\nbump:\n    {tag}\n"
+    ))
+    .fails_with(LATE);
+}
+
+#[test]
+fn a_dependency_inside_a_module_is_followed() {
+    let repo = library("mod m\n");
+    repo.write("m.just", "release: bump\nbump:\n    git tag -a v1 -m x\n");
+    repo.fails_with("dev-flow release: recipe `m::release` tags with no check before it");
+}
+
+#[test]
+fn a_heredoc_mark_in_a_comment_or_in_python_hides_nothing() {
+    const NEVER: &str = "dev-flow release: recipe `release` tags with no check before it";
+    let script = library("release version:\n    scripts/release.sh {{ version }}\n");
+    script.write(
+        "scripts/release.sh",
+        "#!/bin/sh\n# see <<EOF\necho x # or <<END\ngit tag -a v1 -m x\n",
+    );
+    script.fails_with(NEVER);
+    let script = library("release version:\n    scripts/release.py {{ version }}\n");
+    script.write(
+        "scripts/release.py",
+        "mask = 1 <<width\nrun([\"git\", \"tag\", \"-a\", version])\n",
+    );
+    script.fails_with(NEVER);
+}

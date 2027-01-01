@@ -237,6 +237,7 @@ mod tests {
             "set -e\njust q-checks",
             "just q-check\nset -e\nrelease",
             "set -e\nset +e\njust q-check\nrelease",
+            "set -u errexit\njust q-check",
             "set -e\nv=\"$(release)\"\njust q-check",
             "set -e\njust q-check \"$(release)\"",
         ] {
@@ -270,6 +271,8 @@ mod tests {
             "ok() {\nreturn 0\n}\nexec prek hook-impl",
             "ok() { return 0; }\nexec prek hook-impl",
             "function ok {\nif true; then\nreturn\nfi\n}\nexec prek hook-impl",
+            "cd x || exit\nexec prek hook-impl",
+            "cd x || exit $?\nexec prek hook-impl",
         ] {
             assert_eq!(shim(helper), Shim::Runs, "{helper}");
         }
@@ -279,6 +282,7 @@ mod tests {
             "exit 0\nexec prek hook-impl -- \"$@\"",
             "true && exit\nexec prek hook-impl",
             "# exec prek hook-impl",
+            "true || exit 0\nexec prek hook-impl",
         ] {
             assert_eq!(shim(never), Shim::Never, "{never}");
         }
@@ -287,6 +291,7 @@ mod tests {
             "echo prek hook-impl",
             "exec prek hook-impl || true",
             "exec true\nexec prek hook-impl",
+            "x && exec true\nexec prek hook-impl",
             "cat <<X\nexec prek hook-impl",
             "if false; then\nexec prek hook-impl\nfi",
         ] {
