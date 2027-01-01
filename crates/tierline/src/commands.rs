@@ -133,8 +133,7 @@ pub(crate) fn check(args: &CheckArgs) -> Result<ExitCode, Failure> {
         Some(path) => {
             let text =
                 std::fs::read_to_string(path).map_err(|error| Failure::usage(error.to_string()))?;
-            let names =
-                required_from_rules(&text).map_err(|why| Failure::usage(why.to_string()))?;
+            let names = required_from_rules(&text).map_err(Failure::usage)?;
             Some(names)
         }
         None => (!args.required.is_empty()).then(|| args.required.clone()),
