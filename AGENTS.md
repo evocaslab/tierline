@@ -8,7 +8,7 @@ the task; do not refactor outside its scope unless asked.
 
 This file holds what binds work in this repo.
 
-- The README is the front door: it starts with how to run the repo and is updated in the same commit as any change to a command, recipe, config key, check or layout; run its Quick start once before landing.
+- The README is the front door: it starts with how to run the repo, stays a front page of at most 100 lines, and it or the page it links (`docs/usage.md` for commands) is updated in the same commit as any change to a command, recipe, config key, check or layout; run its Quick start once before landing.
 
 ## Read when
 

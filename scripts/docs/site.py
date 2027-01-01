@@ -3,14 +3,14 @@
 # requires-python = ">=3.14"
 # dependencies = ["markdown-it-py>=4", "pygments>=2.19", "typer>=0.15"]
 # ///
-"""Build the docs site of docs/site/ from docs/site-src/, the README and the method documents.
+"""Build the docs site of docs/site/ from docs/site-src/ and the documents under docs/.
 
 Usage: scripts/docs/site.py build      write the pages of docs/site/, its 404 page, llms.txt and sitemap.xml
        scripts/docs/site.py check      exit 1 when a page or a diagram is not what `build` and `diagrams` would write
        scripts/docs/site.py diagrams   render the Atlas diagrams (needs evocaslab-atlas; ATLAS_BIN names it)
 
 Every page is committed. The menu, the icons and the page frame are written here once; a page's own text comes from a
-file in docs/site-src/, from sections of README.md or from a method document, so the site cannot drift from them.
+file in docs/site-src/ or from a document under docs/, so the site cannot drift from them.
 """
 
 import hashlib
@@ -102,9 +102,7 @@ class Page:
     title: str
     description: str
     source: str
-    sections: tuple[str, ...] = ()
     script: str = ""
-    lead: str = ""
     diagram: Diagram | None = None
 
 
@@ -135,9 +133,7 @@ PAGES: Final = (
         "download",
         "tierline: get started",
         "Install tierline, set up a repository and read its commands and rules.",
-        "README.md",
-        sections=("Install", "Start a repository", "Use", "Use with AI agents"),
-        lead="# Get started",
+        "docs/usage.md",
     ),
     Page(
         "setup.html",
@@ -222,19 +218,6 @@ def slug(heading: str) -> str:
     return re.sub(r"[^\w\- ]", "", heading.strip().lower()).replace(" ", "-")
 
 
-def readme_sections(text: str, names: Sequence[str]) -> str:
-    """The named `##` sections of the README, in that order; a missing one stops the build."""
-    parts = dict[str, str]()
-    for block in re.split(r"(?m)^(?=## )", text):
-        heading, _, _ = block.partition("\n")
-        parts[heading.removeprefix("## ").strip()] = block
-    missing = [name for name in names if name not in parts]
-    if missing:
-        message = f"README.md has no section: {', '.join(missing)}"
-        raise typer.BadParameter(message)
-    return "".join(parts[name] for name in names)
-
-
 def link(target: str, source: str) -> str:
     """A link of a document, as the site needs it: another page of the site, or the file on GitHub."""
     if re.match(r"[a-z]+:", target) or target.startswith("#"):
@@ -242,7 +225,7 @@ def link(target: str, source: str) -> str:
     path, mark, anchor = target.partition("#")
     resolved = os.path.normpath(Path(source).parent / path)
     for page in PAGES:
-        if page.source == resolved and not page.sections:
+        if page.source == resolved:
             return f"{page.file}{mark}{anchor}"
     kind = "tree" if (ROOT / resolved).is_dir() else "blob"
     return f"{REPOSITORY}/{kind}/main/{resolved}{mark}{anchor}"
@@ -365,8 +348,6 @@ def body(page: Page) -> str:
     if page.source.endswith(".html"):
         text = re.sub(r"\{\{icon:([a-z]+)\}\}", lambda found: icon(found[1]), text)
         return text.replace("{{example}}", example())
-    if page.sections:
-        text = f"{page.lead}\n\n{readme_sections(text, page.sections)}"
     html = markdown(text, page.source)
     if page.diagram:
         html = html.replace("</h1>\n", f"</h1>\n{figure(page.diagram)}", 1)
