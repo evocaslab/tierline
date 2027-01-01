@@ -10,8 +10,9 @@ to know when a recipe is emptied, a hook is dropped, or a periodic tier stops ru
 
 - You only want to run linters, formatters, or tests at commit, push, or in CI: use [prek](https://prek.j178.dev/),
   [pre-commit](https://pre-commit.com/), and your CI workflows directly. `tierline` sits on top of them and does not
-  lint or test your source code.
-- A single required CI check on the main branch is enough and you have no local tiers or time budgets to keep aligned.
+  run or write your checks of the source code: it checks that they are still wired as you said.
+- A single required CI check on the main branch is enough: one workflow, no local tiers or time budgets to keep
+  aligned, nobody who is likely to empty it unnoticed.
 - You want general repository hygiene (file presence, naming, license checks, or workflow pinning) without a tiered
   flow model: use [alint](https://github.com/zeropier/alint).
 - You already write organization-wide config policies in OPA Rego across Terraform, Kubernetes, and CI: use
@@ -21,7 +22,10 @@ to know when a recipe is emptied, a hook is dropped, or a periodic tier stops ru
 - You want supply-chain security scoring or continuous enforcement of GitHub repository settings across an organization:
   use [OpenSSF Scorecard](https://github.com/ossf/scorecard) or [OpenSSF Allstar](https://github.com/ossf/allstar).
 - You keep repositories aligned with a shared Cookiecutter template: use [cruft](https://github.com/cruft/cruft).
-- You do not want `dev-flow.toml`, `AGENTS.md`, and `justfile` conventions, or you need a stable 1.0 config format.
+- You do not want its conventions: `AGENTS.md` and `dev-flow.toml` naming the kind of repository and the tiers, and a
+  `justfile`. `init --profile standard` writes less, and single rules can be skipped with a reason
+  ([setup and rules](docs/reference/setup.md)).
+- You need a stable format: before 1.0 a minor release can change the command line or the config.
 
 ## Compared with
 

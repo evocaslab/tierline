@@ -19,6 +19,8 @@ parts:
     present: [README.md, docs/RELEASING.md]
   agents:
     present: [AGENTS.md, skills/tierline/SKILL.md]
+# The README stays a front page (HQ practice readme-front-door): the limit only goes down.
+readme_shape: {max_lines: 100, strict: true}
 # A crate boundary: the rules crate never depends on the CLI crate.
 boundaries:
   cmd: [scripts/quality/check-boundaries.sh]
