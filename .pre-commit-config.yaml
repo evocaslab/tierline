@@ -205,7 +205,7 @@ repos:
       name: needs.yaml lint
       entry: needs lint
       language: python
-      additional_dependencies: ["evocaslab-needs==0.1.2"]
+      additional_dependencies: ["evocaslab-needs==0.2.0"]
       files: ^needs\.yaml$
       pass_filenames: false
     - id: needs-ci
@@ -213,7 +213,7 @@ repos:
       name: needs.yaml covers the workflows
       entry: needs ci
       language: python
-      additional_dependencies: ["evocaslab-needs==0.1.2"]
+      additional_dependencies: ["evocaslab-needs==0.2.0"]
       files: ^(needs\.yaml|\.github/workflows/)
       pass_filenames: false
     - id: needs-render
@@ -221,7 +221,7 @@ repos:
       name: needs.yaml render is current
       entry: needs render --check
       language: python
-      additional_dependencies: ["evocaslab-needs==0.1.2"]
+      additional_dependencies: ["evocaslab-needs==0.2.0"]
       files: ^(needs\.yaml|README\.md)$
       pass_filenames: false
 
