@@ -528,6 +528,32 @@ fn failing_declared_fix_command_reports_clearly() {
     );
 }
 
+#[test]
+fn a_declared_fix_command_over_the_limit_is_stopped_and_named() {
+    let repo = Repo::new(
+        &["a"],
+        "[budgets]\nlanding = 1\n[fix]\nlanding = [\"sleep 20\"]\n",
+    );
+    let done = repo.run(&["--fix"]);
+    assert_eq!(code(&done), 1, "{done:?}");
+    assert_eq!(repo.calls(), Vec::<String>::new(), "{done:?}");
+    let err = String::from_utf8_lossy(&done.stderr);
+    assert!(
+        err.contains("fix command failed (timed out): sleep 20"),
+        "{err}"
+    );
+}
+
+#[test]
+fn a_hooks_log_that_cannot_be_written_is_refused_with_its_path() {
+    let repo = Repo::new(&["a"], "");
+    let log = repo.outside().join("nowhere").join("hooks.log");
+    let done = repo.run(&["--hooks-log", &log.display().to_string()]);
+    assert_eq!(code(&done), 2, "{done:?}");
+    let err = String::from_utf8_lossy(&done.stderr);
+    assert!(err.contains(&format!("{}: ", log.display())), "{err}");
+}
+
 /// What a run that ran no hook looks like: no pass, no record.
 fn ran_nothing(repo: &Repo, done: &Output) {
     assert_eq!(code(done), 1, "{done:?}");

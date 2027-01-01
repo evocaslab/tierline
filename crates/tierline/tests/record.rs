@@ -272,6 +272,30 @@ fn wrong_usage_is_refused() {
     assert!(!Path::new(&repo.root().join(".git/refs/notes")).exists());
 }
 
+#[test]
+fn a_selection_that_is_missing_or_broken_is_refused_and_nothing_is_recorded() {
+    let repo = repo();
+    // outside the checkout: a file in it would be a change of the work tree
+    let outside = repo.root().parent().unwrap().to_path_buf();
+    let broken = outside.join("broken.json");
+    std::fs::write(&broken, "not json").unwrap();
+    for (path, why) in [
+        (outside.join("missing.json"), "(os error 2)"),
+        (broken, "line 1 column"),
+    ] {
+        let path = path.display().to_string();
+        let args = [&["record", "add", "--selection", &path], &PASS[..]].concat();
+        let done = run(&repo, &args);
+        assert_eq!(done.status.code(), Some(2), "{done:?}");
+        let err = String::from_utf8_lossy(&done.stderr);
+        assert!(
+            err.contains(&format!("{path}: ")) && err.contains(why),
+            "{err}"
+        );
+    }
+    assert!(!repo.root().join(".git/refs/notes").exists());
+}
+
 /// The line of `deferred` in `proof --records`.
 fn deferred(repo: &Fixture) -> String {
     let done = run(repo, &["proof", "--records"]);
