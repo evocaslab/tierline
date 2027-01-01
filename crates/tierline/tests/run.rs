@@ -45,6 +45,10 @@ churn)
     echo again >>code.txt
     exit 1
     ;;
+restless)
+    echo again >>code.txt
+    [ "$(grep -c . code.txt)" -gt 1 ]
+    ;;
 here) test -f here/x || exit 1 ;;
 parting)
     # INT is what a stopped run gets first
@@ -538,14 +542,17 @@ fn a_fixer_fails_without_fix_and_when_it_never_settles() {
     repo.repo.commit("code", "2030-01-02T00:00:00Z");
     assert_eq!(code(&repo.run(&[])), 1);
     assert_eq!(repo.calls(), ["format"]);
-    let repo = Repo::new(&["churn"], "");
-    let done = repo.run(&["--fix"]);
-    assert_eq!(code(&done), 1, "{done:?}");
-    assert_eq!(repo.calls(), ["churn", "churn"]);
-    assert!(
-        String::from_utf8_lossy(&done.stdout).contains("fixed: code.txt"),
-        "{done:?}"
-    );
+    // `restless` exits 0 the second time, `churn` never does
+    for id in ["churn", "restless"] {
+        let repo = Repo::new(&[id], "");
+        let done = repo.run(&["--fix"]);
+        assert_eq!(code(&done), 1, "{done:?}");
+        assert_eq!(repo.calls(), [id, id]);
+        assert!(
+            String::from_utf8_lossy(&done.stdout).contains("fixed: code.txt"),
+            "{done:?}"
+        );
+    }
 }
 
 #[test]

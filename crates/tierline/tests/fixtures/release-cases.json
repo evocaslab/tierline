@@ -73,6 +73,14 @@
     "version": null
   },
   {
+    "name": "duplicate part id",
+    "files": {
+      "package.json": "{\"version\": \"1.0.0\"}\n",
+      "versions.yaml": "format: versions/0\nparts:\n  - {id: release, kind: app, scheme: semver, source: {file: package.json, key: version}, paths: []}\n  - {id: release, kind: app, scheme: semver, source: {file: package.json, key: version}, paths: []}\n"
+    },
+    "version": null
+  },
+  {
     "name": "pattern with two groups",
     "files": {
       "v.txt": "1.2\n",
