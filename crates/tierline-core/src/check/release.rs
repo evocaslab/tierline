@@ -81,8 +81,22 @@ fn recipe_text(repo: &Repo<'_>, recipe: &Value) -> String {
     texts.join("\n")
 }
 
-/// A script's lines without the text of its here-documents.
-fn script_lines(text: &str) -> Vec<String> {
+/// A shell line without the comment that ends it.
+fn without_comment(line: &str) -> &str {
+    let open = |before: &str, quote: char| before.matches(quote).count() % 2 == 1;
+    line.match_indices('#')
+        .map(|(at, _)| line.split_at(at).0)
+        .find(|before| {
+            (before.is_empty() || before.ends_with([' ', '\t']))
+                && !open(before, '"')
+                && !open(before, '\'')
+        })
+        .unwrap_or(line)
+}
+
+/// A script's lines without the text of its here-documents, which only a shell script has.
+fn script_lines(path: &str, text: &str) -> Vec<String> {
+    let shell = !path.ends_with(".py");
     let mut end: Option<String> = None;
     let mut out = Vec::new();
     for line in text.lines() {
@@ -93,12 +107,30 @@ fn script_lines(text: &str) -> Vec<String> {
             continue;
         }
         end = HEREDOC
-            .captures(line)
+            .captures(without_comment(line))
+            .filter(|_| shell)
             .and_then(|found| found.get(1))
             .map(|word| word.as_str().to_owned());
         out.push(line.to_owned());
     }
     out
+}
+
+/// The recipes a recipe depends on, by their full names: `just` writes one of the same module without `mod::`.
+fn dependencies_of(recipes: &BTreeMap<String, &Value>, name: &str, recipe: &Value) -> Vec<String> {
+    let module = name.rfind("::").and_then(|at| name.get(..at + 2));
+    recipe["dependencies"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|d| d["recipe"].as_str())
+        .map(|needed| {
+            module
+                .map(|module| format!("{module}{needed}"))
+                .filter(|full| recipes.contains_key(full))
+                .unwrap_or_else(|| needed.to_owned())
+        })
+        .collect()
 }
 
 /// What a recipe runs, in order: what it depends on, its lines with the repo's scripts they call in place, then
@@ -117,12 +149,7 @@ fn run_order(
         return;
     }
     let priors = usize::try_from(recipe["priors"].as_u64().unwrap_or_default()).unwrap_or_default();
-    let dependencies: Vec<&str> = recipe["dependencies"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|d| d["recipe"].as_str())
-        .collect();
+    let dependencies = dependencies_of(recipes, name, recipe);
     let depend = |name: &str, seen: &mut BTreeSet<String>, out: &mut Vec<String>| {
         if DEPENDENCY_CHECK.is_match(name) {
             out.push(format!("just {name}"));
@@ -132,24 +159,30 @@ fn run_order(
     for name in dependencies.iter().take(priors) {
         depend(name, seen, out);
     }
+    // each command of a line is followed by what it runs, before the next command of that line
     for line in recipe_lines(recipe) {
-        let scripts: Vec<String> = line
-            .split_whitespace()
-            .map(|word| word.trim_matches(['"', '\'']))
-            .filter(|word| SCRIPT_FILE.is_match(word))
-            .filter_map(|word| repo.checkout.script(word))
-            .collect();
-        let started = started_by(&line);
-        out.push(line);
-        for text in scripts {
-            out.extend(script_lines(&text));
+        if is_comment(&line) {
+            continue;
         }
-        // a check counts as the line that calls it, whose failure may be ignored there
-        for name in started
-            .iter()
-            .filter(|name| !DEPENDENCY_CHECK.is_match(name))
-        {
-            run_order(repo, recipes, name, seen, out);
+        for command in SEPARATOR.split(&line) {
+            let scripts: Vec<Vec<String>> = command
+                .split_whitespace()
+                .map(|word| word.trim_matches(['"', '\'']))
+                .filter(|word| SCRIPT_FILE.is_match(word))
+                .filter_map(|word| {
+                    let text = repo.checkout.script(word)?;
+                    Some(script_lines(word, &text))
+                })
+                .collect();
+            out.push(command.to_owned());
+            out.extend(scripts.into_iter().flatten());
+            // a check counts as the line that calls it, whose failure may be ignored there
+            for name in started_by(command)
+                .iter()
+                .filter(|name| !DEPENDENCY_CHECK.is_match(name))
+            {
+                run_order(repo, recipes, name, seen, out);
+            }
         }
     }
     for name in dependencies.iter().skip(priors) {
@@ -179,15 +212,8 @@ fn started_by(line: &str) -> Vec<String> {
 /// The names of the recipes that another one depends on or starts.
 fn helpers(recipes: &BTreeMap<String, &Value>) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
-    for recipe in recipes.values() {
-        out.extend(
-            recipe["dependencies"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(|d| d["recipe"].as_str())
-                .map(str::to_owned),
-        );
+    for (name, recipe) in recipes {
+        out.extend(dependencies_of(recipes, name, recipe));
         out.extend(
             recipe_lines(recipe)
                 .iter()

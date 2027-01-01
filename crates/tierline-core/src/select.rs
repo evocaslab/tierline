@@ -771,7 +771,9 @@ fn selective(request: &Request<'_>, config: &Config, redefined: &BTreeSet<String
         out.selected
             .iter()
             .chain(&out.unknown)
-            .map(|p| p.id.as_str()),
+            .map(|p| p.id.as_str())
+            // a redefined hook may not be what its zones were written for
+            .filter(|id| !redefined.contains(*id)),
     );
     let command = if request.narrow_enforce {
         commands_with_narrow(request.runner, request.stages, &picked, &out.narrowed)
