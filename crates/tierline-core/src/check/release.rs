@@ -21,7 +21,8 @@ static GIT_TAG: Pattern = Pattern::new(|| compile(r"\bgit(?: -C \S+)? tag\b"));
 /// or deletes tags.
 static TAG_QUERY: Pattern = Pattern::new(|| {
     compile(concat!(
-        r#"^(?:[ \t]*(?:$|[|;&)`#\r\n"']|\d?[<>])"#,
+        // a quote right after `tag` closes a quoted command; after a space it opens an argument
+        r#"^(?:["']|[ \t]*(?:$|[|;&)`#\r\n]|\d?[<>])"#,
         r"|[ \t]+(?:-[ldv]\b|-n\d*\b|--(?:delete|verify|list|points-at|contains|no-contains|sort|merged|no-merged|column|format)\b))",
     ))
 });
