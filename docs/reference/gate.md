@@ -28,7 +28,9 @@ hooks run on all files: the selection picks hooks, not files. `--stage` (repeata
 A hook the config cannot decide (a pattern that only Python can read, a type that needs the file's content) is listed
 under `unknown` and runs too. `mode` is `full`, with a `reason`, and every hook runs when there is no merge base, the
 config cannot be read, is `prek.toml`, is nested or has a `repo: meta` hook, a submodule changed, or a changed path is
-a hook config, `dev-flow.toml`, `.gitmodules`, a lockfile or matches `[select] full-on`:
+`prek.toml`, `dev-flow.toml`, `.gitmodules`, a lockfile or matches `[select] full-on` (an edit of the root
+`.pre-commit-config.yaml` or `.yml` is compared hook by hook and stays selective, unless a top-level key other than
+`repos` changed or a side cannot be read):
 
 ```toml
 [select]
@@ -189,7 +191,9 @@ tierline run --tier landing --budget 420           # the fewest shards that fit 
 - `run --base` whose changes need no hook exits 0, says so and records nothing, so `record check` still refuses the
   commit; give the gate one `always_run` hook when such a change has to be proven.
 - Exit codes: 0 pass or carried, 1 a hook failed or none ran, 2 usage, 3 stopped at twice the limit.
-- It fixes nothing and retries nothing: a hook that rewrites files fails, as in `prek`.
+- Without `--fix` it fixes nothing and retries nothing: a hook that rewrites files fails, as in `prek`. With `--fix`
+  (no shards), the tier's `[fix]` commands run first, a hook that fails and rewrites files is rerun once (a pass if
+  it then exits 0 and changes nothing), earlier hooks are rechecked and the changed paths are listed.
 - With `--shards` or `--budget` the hooks are split as `shard` does it, by the times of the last 20 records,
   and the shards run side by side. A line of output starts with its shard, as in `[2]`, and each hook has a log in
   `.git/tierline/run/`. The first red of any shard stops the others, unless `--keep-going`; a hook stopped that

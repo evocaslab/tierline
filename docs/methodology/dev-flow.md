@@ -119,7 +119,7 @@ The readings of scripts are narrow on purpose; what they cannot follow is not `o
 The tool reads no network. Save the nightly's runs first and pass the file:
 
 ```bash
-gh run list --workflow nightly --status completed --json conclusion,createdAt,event,workflowName > nightly.json
+gh run list --branch main --status completed --json conclusion,createdAt,event,workflowName > nightly.json
 ```
 
 `--runs` takes JSON lines, one per timed run: `ts` (ISO 8601), `tier` (`commit` or `landing`), `run_s` (seconds) and
