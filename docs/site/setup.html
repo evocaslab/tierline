@@ -76,6 +76,9 @@
 <span class="w">    </span><span class="nt">rev</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">v0.7.0</span>
 <span class="w">    </span><span class="nt">hooks</span><span class="p">:</span>
 <span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">tierline</span></code></pre></div>
+<p>That hook runs the check, but the <code>wiring</code> rule does not count it: <code>wiring</code> reads only your
+<code>.pre-commit-config.yaml</code> and looks for <code>entry: tierline check</code> with the version in <code>additional_dependencies</code>. To pass
+<code>wiring</code>, use the <code>local</code> form below, with <code>prek</code> too.</p>
 <p>Upstream <code>pre-commit</code> cannot build that hook: it runs <code>cargo install --path .</code>, which a virtual workspace refuses.
 With <code>pre-commit</code>, use the <code>local</code> form, with the version pinned:</p>
 <div class="code"><div class="code-bar"><span>YAML</span><ui-copy data-target="#code-2"><button type="button" aria-label="Copy the YAML code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-2"><span class="nt">repos</span><span class="p">:</span>
