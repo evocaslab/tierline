@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::Value;
 
 use super::repo::Repo;
-use super::tiers::{all_recipes, body_lines};
+use super::tiers::{all_recipes, recipe_lines};
 use super::{Finding, State};
 use crate::pattern::{Pattern, compile};
 
@@ -69,7 +69,7 @@ fn tags_version(text: &str) -> bool {
 
 /// A recipe's lines and the text of the repo's scripts they call.
 fn recipe_text(repo: &Repo<'_>, recipe: &Value) -> String {
-    let lines = body_lines(recipe);
+    let lines = recipe_lines(recipe);
     let mut texts = lines.clone();
     texts.extend(
         lines
@@ -132,7 +132,7 @@ fn run_order(
     for name in dependencies.iter().take(priors) {
         depend(name, seen, out);
     }
-    for line in body_lines(recipe) {
+    for line in recipe_lines(recipe) {
         let scripts: Vec<String> = line
             .split_whitespace()
             .map(|word| word.trim_matches(['"', '\'']))
@@ -188,7 +188,11 @@ fn helpers(recipes: &BTreeMap<String, &Value>) -> BTreeSet<String> {
                 .filter_map(|d| d["recipe"].as_str())
                 .map(str::to_owned),
         );
-        out.extend(body_lines(recipe).iter().flat_map(|line| started_by(line)));
+        out.extend(
+            recipe_lines(recipe)
+                .iter()
+                .flat_map(|line| started_by(line)),
+        );
     }
     out
 }

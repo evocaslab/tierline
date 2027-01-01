@@ -127,7 +127,7 @@ JSON (--json on check, budget, placement, offline, prepare, proof and stats; bac
          "ruff"]}],"deferred":["docs"],"would_skip":[]}; with --shards or --budget also
          "shards":[{"hooks":["ruff"],"predicted_s":4.2}].
   run --result: {"schema_version":1,"tier":"landing","result":"pass","run_s":41.2,"hooks":[{"id":"ruff",
-         "result":"pass","s":4.2}],"deferred":[],"recorded":true}; result: pass, fail, stopped or carried.
+         "result":"pass","s":4.2}],"deferred":[],"recorded":true}; result: pass, fail, stopped, carried or nothing.
   record add: the line it wrote: {"schema":"tier-record/1","commit":"<sha>","tree":"<sha>","tier":"landing",
          "result":"pass","tool":"tierline X.Y.Z","ts":"...","run_s":312.5,"deferred":[],"ran":41}
   record check: {"schema_version":1,"commit":"<sha>","tree":"<sha>","tier":"landing","ok":false,"reason":"...",

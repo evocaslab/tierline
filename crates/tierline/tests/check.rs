@@ -480,10 +480,26 @@ fn a_named_hook_replaces_the_age_rule() {
         "dev-flow.toml",
         &format!("{FLOW}[diagram]\ncurrent-by = \"lint\"\n"),
     );
-    repo.replace(CI_PATH, "name: ci", "name: ci # changed");
+    repo.replace(
+        CI_PATH,
+        "--all-files\n",
+        "--all-files\n      - run: echo changed\n",
+    );
     repo.commit("ci", LATER);
     repo.passes();
-    repo.replace("dev-flow.toml", "\"lint\"", "\"model\"");
+    // the changed step makes the model old by its date, which only the named hook sets aside
+    repo.replace(
+        "dev-flow.toml",
+        "current-by = \"lint\"",
+        "current-by = \"\"",
+    );
+    repo.commit("by age", LATER);
+    repo.fails_with("is older than .github/workflows");
+    repo.replace(
+        "dev-flow.toml",
+        "current-by = \"\"",
+        "current-by = \"model\"",
+    );
     repo.commit("flow", LATER);
     repo.fails_with("dev-flow diagram: `[diagram] current-by` names hook `model`");
 }
@@ -1128,5 +1144,24 @@ fn a_missing_or_invalid_required_file_is_a_usage_error() {
         assert_eq!(done.status.code(), Some(2), "{done:?}");
         let err = String::from_utf8_lossy(&done.stderr);
         assert!(err.contains(name), "{err}");
+    }
+}
+
+#[test]
+fn a_tag_named_by_an_argument_is_a_release() {
+    library("release version: q-check\n    git tag {{ version }}\n").passes();
+}
+
+#[test]
+fn a_zone_file_that_cannot_be_parsed_fails() {
+    let repo = Fixture::good();
+    let flow = repo.read("dev-flow.toml");
+    repo.write(
+        "dev-flow.toml",
+        &format!("{flow}[select]\n[select.zones.docs]\nneeds = [\"zone:docs\"]\n"),
+    );
+    for text in ["zones: [", "zones:\n  docs:\n    paths: ['(']\n"] {
+        repo.write("structure.yaml", text);
+        repo.fails_with("zone file `structure.yaml` is invalid");
     }
 }

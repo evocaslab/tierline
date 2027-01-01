@@ -499,12 +499,14 @@ mod platform {
     }
 
     /// Whether `file` exists, asked with the run paused, so that no step it guards starts between the answer and
-    /// what follows.
+    /// what follows: without the file the run stays paused, and [`stop`] lets it go on with its first signal pending.
     pub(super) fn exists_while_paused(child: &Child, file: &Path) -> bool {
         let mut tree = Tree::of(child);
         tree.signal(Signal::STOP);
         let there = file.exists();
-        tree.signal(Signal::CONT);
+        if there {
+            tree.signal(Signal::CONT);
+        }
         there
     }
 
@@ -514,6 +516,8 @@ mod platform {
         let mut tree = Tree::of(child);
         for signal in [Signal::INT, Signal::TERM, Signal::KILL] {
             tree.signal(signal);
+            // a run paused for the guard question goes on with the signal already there
+            tree.signal(Signal::CONT);
             let end = Instant::now() + grace;
             while Instant::now() < end {
                 if child.try_wait()?.is_some()
@@ -575,5 +579,59 @@ mod platform {
     pub(super) fn stop(child: &mut Child, _grace: Duration) -> std::io::Result<()> {
         child.kill()?;
         child.wait().map(|_| ())
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+#[expect(
+    clippy::unwrap_used,
+    reason = "a process that cannot be started or read fails its test"
+)]
+mod tests {
+    use std::os::unix::process::CommandExt as _;
+    use std::path::Path;
+    use std::process::{Child, Command};
+    use std::time::{Duration, Instant};
+
+    use super::platform;
+
+    fn sleeper() -> Child {
+        Command::new("sleep")
+            .arg("30")
+            .process_group(0)
+            .spawn()
+            .unwrap()
+    }
+
+    /// Whether the process is stopped, once it had time to get a signal.
+    fn paused(child: &Child) -> bool {
+        let end = Instant::now() + Duration::from_secs(2);
+        loop {
+            let stat = std::fs::read_to_string(format!("/proc/{}/stat", child.id())).unwrap();
+            let stopped = stat
+                .rsplit_once(") ")
+                .is_some_and(|(_, rest)| rest.starts_with('T'));
+            if stopped || Instant::now() > end {
+                return stopped;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    #[test]
+    fn a_run_without_the_guard_file_stays_paused_until_it_is_stopped() {
+        let mut child = sleeper();
+        assert!(!platform::exists_while_paused(
+            &child,
+            Path::new("/nonexistent")
+        ));
+        assert!(paused(&child), "it went on before the stop");
+        platform::stop(&mut child, Duration::from_secs(5)).unwrap();
+        assert!(child.try_wait().unwrap().is_some());
+
+        let mut child = sleeper();
+        assert!(platform::exists_while_paused(&child, Path::new("/")));
+        assert!(!paused(&child), "a kept run goes on");
+        platform::stop(&mut child, Duration::from_secs(5)).unwrap();
     }
 }

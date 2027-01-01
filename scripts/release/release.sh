@@ -41,5 +41,5 @@ if [[ "${push}" == push ]]; then
     git push origin main "${tag}"
     echo "release: pushed main and ${tag}"
 else
-    echo "release: not pushed; run 'just release ${version} push' (or git push origin main ${tag})"
+    echo "release: not pushed; run 'git push origin main ${tag}'"
 fi
