@@ -181,8 +181,10 @@ fn read_diff(disk: &Disk, base: &str, untracked: &[String], diff: &mut Diff) -> 
     // the hooks read the work tree, so what is not committed yet counts too
     diff.changes
         .extend(changed(disk, &[&head]).ok_or_else(failed)?);
-    diff.changes
-        .extend(untracked.iter().map(|path| Change::file(path)));
+    diff.changes.extend(untracked.iter().map(|path| Change {
+        symlink: disk.root.join(path).is_symlink(),
+        ..Change::file(path)
+    }));
     Ok(())
 }
 

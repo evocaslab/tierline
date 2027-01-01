@@ -45,6 +45,17 @@ churn)
     exit 1
     ;;
 here) test -f here/x || exit 1 ;;
+parting)
+    # INT is what a stopped run gets first
+    trap 'printf "parting words"; exit 1' INT TERM
+    : >"$CALLS.up"
+    sleep 20 &
+    wait
+    ;;
+trip)
+    until [ -e "$CALLS.up" ]; do sleep 0.1; done
+    exit 1
+    ;;
 meet*)
     : >"$CALLS.$id"
     tries=0
@@ -376,6 +387,36 @@ fn the_first_red_of_a_shard_stops_the_others_and_its_output_is_prefixed_and_logg
         .root()
         .join(".git/tierline/run/pre-commit-red.log");
     assert_eq!(std::fs::read_to_string(log).unwrap(), "boom red\n");
+}
+
+/// The `parting` hook wrote its last words to its log, and they were shown, though the line has no end.
+fn parting_words_are_shown(repo: &Repo, done: &Output) {
+    let log = repo
+        .repo
+        .root()
+        .join(".git/tierline/run/pre-commit-parting.log");
+    let logged = std::fs::read_to_string(log).unwrap();
+    assert!(logged.contains("parting words"), "{logged}");
+    let out = String::from_utf8_lossy(&done.stdout);
+    assert!(out.contains("] parting words"), "{out}");
+}
+
+#[test]
+fn the_last_output_of_a_cancelled_shard_is_shown() {
+    let repo = Repo::new(&["parting", "trip"], "");
+    seed(&repo, &[("parting", "pass", 20.0), ("trip", "pass", 0.1)]);
+    let done = repo.run(&["--no-carry", "--shards", "2"]);
+    assert_eq!(code(&done), 1, "{done:?}");
+    parting_words_are_shown(&repo, &done);
+}
+
+#[test]
+fn the_last_output_of_a_shard_over_its_time_limit_is_shown() {
+    let repo = Repo::new(&["parting", "a"], "[budgets]\nlanding = 1\n");
+    seed(&repo, &[("parting", "pass", 20.0), ("a", "pass", 0.1)]);
+    let done = repo.run(&["--no-carry", "--shards", "2"]);
+    assert_eq!(code(&done), 3, "{done:?}");
+    parting_words_are_shown(&repo, &done);
 }
 
 #[test]
