@@ -441,7 +441,7 @@ fn t4(repo: &Repo<'_>, record: &Record, now: i64) -> Finding {
             Ok(run) => run,
             Err(why) => return Finding::unknown(RULE, format!("{why} {}", flow.file)),
         };
-        if created > now + CLOCK_SKEW && conclusion.is_empty() {
+        if created > now + CLOCK_SKEW {
             return Finding::unknown(RULE, format!("a {} run is dated in the future", flow.file));
         }
         if conclusion != "success" {

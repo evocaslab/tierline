@@ -206,6 +206,8 @@ pub(crate) fn files_of(disk: &Disk) -> Result<Files, Failure> {
     };
     let untracked: Vec<String> = list(&ls(&["--others", "--exclude-standard"])?).collect();
     let mut all: Vec<String> = list(&ls(&[])?).collect();
+    // the index still lists a file that was deleted and not staged
+    all.retain(|path| disk.root.join(path).symlink_metadata().is_ok());
     all.extend(untracked.iter().cloned());
     let config_path = [".pre-commit-config.yaml", ".pre-commit-config.yml"]
         .into_iter()

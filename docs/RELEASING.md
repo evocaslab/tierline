@@ -60,7 +60,7 @@ gh secret delete CARGO_REGISTRY_TOKEN --env crates-io --repo evocaslab/tierline
 ## Which number to bump
 
 [Semantic Versioning 2.0.0](https://semver.org/). Public surface: the CLI (commands, flags, exit codes, `--json`
-shapes), the `tierline.toml` and `dev-flow.toml` formats, and the Rust API of the two crates. A change in what a limit
+shapes), the `dev-flow.toml` format, and the Rust API of the two crates. A change in what a limit
 or a check counts is a change of behaviour, so it counts as breaking.
 
 | Change | Before 1.0 | From 1.0 |

@@ -499,12 +499,14 @@ mod platform {
     }
 
     /// Whether `file` exists, asked with the run paused, so that no step it guards starts between the answer and
-    /// what follows.
+    /// what follows: without the file the run stays paused, and [`stop`] lets it go on with its first signal pending.
     pub(super) fn exists_while_paused(child: &Child, file: &Path) -> bool {
         let mut tree = Tree::of(child);
         tree.signal(Signal::STOP);
         let there = file.exists();
-        tree.signal(Signal::CONT);
+        if there {
+            tree.signal(Signal::CONT);
+        }
         there
     }
 
@@ -514,6 +516,8 @@ mod platform {
         let mut tree = Tree::of(child);
         for signal in [Signal::INT, Signal::TERM, Signal::KILL] {
             tree.signal(signal);
+            // a run paused for the guard question goes on with the signal already there
+            tree.signal(Signal::CONT);
             let end = Instant::now() + grace;
             while Instant::now() < end {
                 if child.try_wait()?.is_some()
