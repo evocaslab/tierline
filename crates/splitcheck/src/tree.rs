@@ -113,7 +113,7 @@ impl Tree {
     }
 
     /// Whether the path or the first lines of a file say it is generated or copied.
-    pub(crate) fn foreign(path: &str, text: &str) -> bool {
+    fn foreign(path: &str, text: &str) -> bool {
         let (folders, name) = path.rsplit_once('/').unwrap_or(("", path));
         let foreign_path = folders
             .split('/')

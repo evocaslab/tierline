@@ -456,7 +456,14 @@ pub(super) fn periodic(value: &Value) -> Result<BTreeMap<String, Periodic>, Flow
         let covers = match row.get("covers") {
             None => Vec::new(),
             Some(Value::String(all)) if all == "all" => Vec::new(),
-            other => strings(other, &format!("{name}.covers"))?,
+            other => {
+                let named = strings(other, &format!("{name}.covers"))?;
+                // empty means all inside, so a written empty list must not be read as that
+                if named.is_empty() {
+                    return invalid(format!("{name}.covers must be \"all\" or name a hook"));
+                }
+                named
+            }
         };
         let command = row.get("command").and_then(Value::as_str);
         found.insert(
@@ -712,5 +719,18 @@ mod tests {
         ZoneFile::parse("zones: []").unwrap_err();
         ZoneFile::parse("zones:\n  a: {}\n").unwrap_err();
         ZoneFile::parse("zones:\n  a:\n    paths: ['(']\n").unwrap_err();
+    }
+
+    #[test]
+    fn an_empty_covers_list_is_refused_and_does_not_mean_all() {
+        let flow = |covers: &str| {
+            format!(
+                "kind = \"tool\"\n[periodic.nightly]\ncommand = \"x\"\ncadence = \"daily\"\nmax-age = 1\n\
+                 blocks = \"release\"\ncovers = {covers}\n"
+            )
+        };
+        crate::flow::parse(&flow("\"all\"")).unwrap();
+        let refused = crate::flow::parse(&flow("[]"));
+        assert!(refused.is_err_and(|error| error.to_string().contains("periodic.nightly.covers")),);
     }
 }

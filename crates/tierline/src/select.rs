@@ -281,7 +281,7 @@ pub(crate) struct Chosen {
 }
 
 /// The current host name, from `HOSTNAME`/`HOST` or `hostname`.
-fn host() -> Option<String> {
+pub(crate) fn host() -> Option<String> {
     if let Some(name) = std::env::var_os("HOSTNAME")
         .or_else(|| std::env::var_os("HOST"))
         .and_then(|value| value.into_string().ok())

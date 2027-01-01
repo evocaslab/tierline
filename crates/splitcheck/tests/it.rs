@@ -267,6 +267,16 @@ fn co_change_reports_pairs_across_modules_and_never_fails() {
     commit(&["x/a.py", "y/b.py", "x/c.py", "tests/test_a.py"], "1");
     commit(&["x/a.py", "y/b.py", "x/c.py", "tests/test_a.py"], "2");
     commit(&["x/a.py"], "3");
+    // copied and generated files pair with nothing, by their first lines or their attributes
+    write(
+        dir.path(),
+        ".gitattributes",
+        "z/attr.py linguist-generated\n",
+    );
+    for text in ["1\n", "2\n"] {
+        commit(&["w/d.py", "z/attr.py"], text);
+        commit(&["w/e.py", "z/head.py"], &format!("# @generated\n{text}"));
+    }
     let done = run(&dir, &["--co-change"]);
     assert_eq!(done.status.code(), Some(0), "{done:?}");
     assert_eq!(
@@ -418,4 +428,15 @@ fn of_two_packages_with_one_name_the_shallower_is_depended_on() {
         ("samples/one/lib/Cargo.toml", "[package]\nname = \"lib\"\n"),
     ]);
     assert_eq!(fails(&dir), ["crate-cycle app", "crate-cycle lib"]);
+}
+
+#[test]
+fn a_file_marked_generated_closes_no_import_cycle() {
+    let dir = repo(&[
+        ("splitcheck.toml", "[limits]\ncycle-modules = 1\n"),
+        (".gitattributes", "b.py linguist-generated\n"),
+        ("a.py", "import b\n"),
+        ("b.py", "import a\n"),
+    ]);
+    assert_eq!(fails(&dir), Vec::<String>::new());
 }

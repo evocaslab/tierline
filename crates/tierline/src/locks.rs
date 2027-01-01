@@ -167,4 +167,21 @@ mod tests {
             .unwrap();
         assert!(held.is_some());
     }
+
+    #[test]
+    fn a_wait_that_is_given_up_ends_without_the_lock() {
+        let folder = tempfile::tempdir().unwrap();
+        let locks = Locks {
+            groups: [("e2e".to_owned(), vec!["lint".to_owned()])].into(),
+            folder: folder.path().to_path_buf(),
+        };
+        let holder = Holder {
+            tier: "commit",
+            hook: Some("lint"),
+        };
+        let first = locks.hold(&holder, "one", || false).unwrap();
+        assert!(first.is_some());
+        let second = locks.hold(&holder, "other", || true).unwrap();
+        assert!(second.is_none());
+    }
 }

@@ -140,3 +140,14 @@ fn adopt_refuses_missing_or_broken_hooks() {
         assert!(!repo.root().join("dev-flow.toml").exists());
     }
 }
+
+#[test]
+fn a_justfile_that_cannot_be_parsed_writes_nothing() {
+    let repo = Fixture::empty();
+    repo.write(CONFIG_PATH, HOOKS);
+    repo.write("justfile", "gate:\n    echo {{\n");
+    let done = repo.run(&["adopt", "--write"]);
+    assert_eq!(done.status.code(), Some(1), "{done:?}");
+    assert_eq!(repo.read(CONFIG_PATH), HOOKS);
+    assert!(!repo.root().join("dev-flow.toml").exists());
+}
