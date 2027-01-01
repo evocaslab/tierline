@@ -477,6 +477,10 @@ fn call_once(
         waits,
         &[(PACKAGES_VARIABLE, packages)],
     )?;
+    if gate.interrupts.caught() {
+        gate.cancel.store(true, Ordering::SeqCst);
+        return Err(interrupted());
+    }
     Ok(done)
 }
 
@@ -596,7 +600,7 @@ fn execute(gate: &Gate<'_>, shard: usize, steps: &[Step]) -> Result<Ran, Failure
                 if rewrote {
                     stale = at;
                 }
-                if done.code == 126 {
+                if done.code == 127 {
                     gate.cancel.store(true, Ordering::SeqCst);
                     return Err(Failure::usage(format!(
                         "cannot run {} (is `{}` installed and on PATH?)",

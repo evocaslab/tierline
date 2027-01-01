@@ -204,6 +204,11 @@ pub(super) fn unconcerned(
             .iter()
             .flat_map(|zone| &zone.needs)
             .all(|source| !entry_matches_need(source, compiled.as_ref(), &change.path))
+        // an extra input concerns the hook wherever it is; a pattern that cannot be read may match
+        && own
+            .iter()
+            .flat_map(|zone| &zone.extra_inputs)
+            .all(|source| pattern(source).is_ok_and(|regex| !regex.is_match(&change.path)))
 }
 
 /// Whether the zone is about the hook `id`.

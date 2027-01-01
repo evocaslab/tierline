@@ -131,10 +131,11 @@ pub(crate) fn check(args: &CheckArgs) -> Result<ExitCode, Failure> {
         .ok_or_else(|| Failure::usage(format!("{} is not a folder", args.dir.display())))?;
     let required = match &args.required_file {
         Some(path) => {
-            // broken for the red run only: the path is missing from both messages
-            let text =
-                std::fs::read_to_string(path).map_err(|error| Failure::usage(error.to_string()))?;
-            let names = required_from_rules(&text).map_err(Failure::usage)?;
+            let at = path.display();
+            let text = std::fs::read_to_string(path)
+                .map_err(|error| Failure::usage(format!("{at}: {error}")))?;
+            let names =
+                required_from_rules(&text).map_err(|why| Failure::usage(format!("{at}: {why}")))?;
             Some(names)
         }
         None => (!args.required.is_empty()).then(|| args.required.clone()),

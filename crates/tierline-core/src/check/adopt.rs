@@ -65,10 +65,10 @@ pub fn adoption(checkout: &dyn Checkout, snippet: &str) -> Result<Adoption, Stri
     let path = CONFIGS
         .into_iter()
         .find(|name| checkout.is_file(name))
-        .ok_or("broken")?;
+        .ok_or("no pre-commit configuration found")?;
     let text = checkout.read_strict(path).ok_or("cannot read hooks")??;
     let repo = Repo::load(checkout, &Options::default());
-    let config = repo.config.as_ref().ok_or("broken too")?;
+    let config = repo.config.as_ref().ok_or("cannot parse hooks")?;
     let dump = repo.dump.as_ref().ok_or("cannot read recipes with just")?;
     let mut recipes = BTreeMap::new();
     tiers::all_recipes(dump, "", &mut recipes);
