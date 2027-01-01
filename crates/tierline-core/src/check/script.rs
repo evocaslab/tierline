@@ -216,6 +216,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::literal_string_with_formatting_args,
+        reason = "the braces are of shell functions"
+    )]
     fn a_hook_must_end_in_hook_impl() {
         let prek = "#!/bin/sh\nPREK=\"/x/prek\"\nif [ ! -x \"$PREK\" ]; then\n    PREK=\"prek\"\nfi\n\
                     exec \"$PREK\" hook-impl --hook-dir=\"$HERE\" -- \"$@\"\n";
