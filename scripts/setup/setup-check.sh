@@ -81,7 +81,7 @@ if [[ -f "${hooks_dir}/pre-push" ]] && grep -q prek "${hooks_dir}/pre-push"; the
 else
     row warn "pre-push hook" "just setup-hooks"
 fi
-cmd="$(basename "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")")"
+cmd="$(basename "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")")-dev"
 if command -v "${cmd}" >/dev/null 2>&1; then
     row ok "${cmd} command" "$(command -v "${cmd}")"
 else

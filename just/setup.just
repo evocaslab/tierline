@@ -19,7 +19,7 @@ setup-just:
 setup-hooks:
     scripts/setup/setup-hooks.sh
 
-# Add a ~/<repo> link and a command named after the repo that runs these recipes from anywhere; optional other command name
+# Add a ~/<repo> link and a <repo>-dev command that runs these recipes from anywhere; optional other command name
 [group('setup')]
 [positional-arguments]
 setup-shortcuts *cmd:

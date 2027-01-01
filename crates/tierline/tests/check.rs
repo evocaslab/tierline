@@ -1118,3 +1118,15 @@ fn a_release_is_not_checked_by_what_only_looks_like_a_check() {
     );
     script.fails_with(NEVER);
 }
+
+#[test]
+fn a_missing_or_invalid_required_file_is_a_usage_error() {
+    let repo = Fixture::empty();
+    repo.write("broken.json", "{");
+    for name in ["absent.json", "broken.json"] {
+        let done = repo.run(&["check", "--required-file", name]);
+        assert_eq!(done.status.code(), Some(2), "{done:?}");
+        let err = String::from_utf8_lossy(&done.stderr);
+        assert!(err.contains(name), "{err}");
+    }
+}
