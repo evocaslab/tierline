@@ -255,6 +255,19 @@ fn a_pass_is_not_recorded_over_changes() {
 }
 
 #[test]
+fn a_note_that_cannot_be_committed_names_the_missing_identity() {
+    let repo = Fixture::empty();
+    // never a name guessed from the machine
+    repo.git(&["config", "user.useConfigOnly", "true"]);
+    repo.write("a.txt", "a\n");
+    repo.commit("base", "2030-01-01T00:00:00Z");
+    let done = run(&repo, &[&["record", "add"], &PASS[..]].concat());
+    assert_eq!(done.status.code(), Some(2), "{done:?}");
+    let err = String::from_utf8_lossy(&done.stderr);
+    assert!(err.contains("user.name and user.email"), "{err}");
+}
+
+#[test]
 fn wrong_usage_is_refused() {
     let repo = repo();
     for args in [

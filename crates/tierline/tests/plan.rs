@@ -187,6 +187,19 @@ fn full_without_a_full_command_is_an_error() {
 }
 
 #[test]
+fn a_base_with_no_merge_base_is_refused() {
+    let repo = repo(FLOW_WITH_SCOPES);
+    repo.git(&["switch", "-q", "--orphan", "alone"]);
+    repo.write("dev-flow.toml", FLOW_WITH_SCOPES);
+    commit(&repo);
+
+    let done = repo.run(&["plan", "--base", "main", "--json"]);
+    assert_eq!(done.status.code(), Some(2), "{done:?}");
+    let err = String::from_utf8_lossy(&done.stderr);
+    assert!(err.contains("no merge base of main and HEAD"), "{err}");
+}
+
+#[test]
 fn unknown_base_or_invalid_flow_fails_cleanly() {
     let repo = repo(FLOW_WITH_SCOPES);
     let bad_base = repo.run(&["plan", "--base", "does-not-exist", "--json"]);
