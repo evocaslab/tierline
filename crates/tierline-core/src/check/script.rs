@@ -38,6 +38,9 @@ static CHANGE_FOLDER: Pattern = Pattern::new(|| {
 /// An `exit` that ends the script as a success, in a function too.
 static EXIT_ZERO: Pattern =
     Pattern::new(|| compile(r"(?:^|[;&|{(]|\b(?:then|do|else)\b) *exit(?: +0)? *(?:$|[;&|})#])"));
+/// A bare `exit` after `||`: it ends the script with the failed status, not as a success.
+static FAILURE_EXIT: Pattern =
+    Pattern::new(|| compile(r#"\|\| *exit(?: +"?\$\?"?)? *($|[;&|})#])"#));
 /// A `return` that ends the script as a success when it is in no function.
 static RETURN_ZERO: Pattern =
     Pattern::new(|| compile(r"(?:^|[;&|{(]|\b(?:then|do|else)\b) *return(?: +0)? *(?:$|[;&|})#])"));
@@ -90,15 +93,22 @@ fn commands<'a>(lines: impl Iterator<Item = &'a str>) -> Vec<String> {
 fn errexit(line: &str, before: bool) -> bool {
     let mut stops = before;
     let mut on = true;
+    // whether the flags before ask for an option by name
+    let mut named = false;
     for word in line.split_whitespace().skip(1) {
         if let Some(flags) = word.strip_prefix('-') {
             on = true;
             stops |= flags.contains('e');
+            named = flags.contains('o');
         } else if let Some(flags) = word.strip_prefix('+') {
             on = false;
             stops &= !flags.contains('e');
-        } else if word == "errexit" {
-            stops = on;
+            named = flags.contains('o');
+        } else {
+            if named && word == "errexit" {
+                stops = on;
+            }
+            named = false;
         }
     }
     stops
@@ -150,7 +160,7 @@ fn ends_early(commands: &[String]) -> bool {
     // a function whose `{` is on a later line
     let mut pending = false;
     for line in commands {
-        if EXIT_ZERO.is_match(line) {
+        if EXIT_ZERO.is_match(&FAILURE_EXIT.replace_all(line, "|| false$1")) {
             return true;
         }
         let defines = FUNCTION.is_match(line);
@@ -197,7 +207,10 @@ pub(super) fn shim(text: &str) -> Shim {
         && has(r#"exec pre-commit "${ARGS[@]}""#);
     let ends = HOOK_CALL.is_match(last)
         && !text.contains("<<")
-        && !before.iter().any(|line| line.starts_with("exec "));
+        && !before.iter().any(|line| {
+            line.split([' ', '\t', ';', '&', '|', '(', ')', '{', '}'])
+                .any(|word| word == "exec")
+        });
     if template || ends {
         Shim::Runs
     } else {
@@ -237,6 +250,7 @@ mod tests {
             "set -e\njust q-checks",
             "just q-check\nset -e\nrelease",
             "set -e\nset +e\njust q-check\nrelease",
+            "set -u errexit\njust q-check",
             "set -e\nv=\"$(release)\"\njust q-check",
             "set -e\njust q-check \"$(release)\"",
         ] {
@@ -270,6 +284,8 @@ mod tests {
             "ok() {\nreturn 0\n}\nexec prek hook-impl",
             "ok() { return 0; }\nexec prek hook-impl",
             "function ok {\nif true; then\nreturn\nfi\n}\nexec prek hook-impl",
+            "cd x || exit\nexec prek hook-impl",
+            "cd x || exit $?\nexec prek hook-impl",
         ] {
             assert_eq!(shim(helper), Shim::Runs, "{helper}");
         }
@@ -279,6 +295,7 @@ mod tests {
             "exit 0\nexec prek hook-impl -- \"$@\"",
             "true && exit\nexec prek hook-impl",
             "# exec prek hook-impl",
+            "true || exit 0\nexec prek hook-impl",
         ] {
             assert_eq!(shim(never), Shim::Never, "{never}");
         }
@@ -287,6 +304,7 @@ mod tests {
             "echo prek hook-impl",
             "exec prek hook-impl || true",
             "exec true\nexec prek hook-impl",
+            "x && exec true\nexec prek hook-impl",
             "cat <<X\nexec prek hook-impl",
             "if false; then\nexec prek hook-impl\nfi",
         ] {

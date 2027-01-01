@@ -195,19 +195,24 @@ pub fn lanes(
     Ok(split
         .shards
         .into_iter()
-        .map(|shard| Lane {
-            steps: plan
-                .steps
-                .iter()
-                .filter(|step| {
-                    step.hook
-                        .as_ref()
-                        .is_some_and(|id| shard.hooks.contains(id))
-                })
-                .cloned()
-                .collect(),
-            hooks: shard.hooks,
-            predicted_s: shard.predicted_s,
+        .map(|shard| {
+            let mut hooks = shard.hooks;
+            // listed as they run: by the first step of each
+            hooks.sort_by_key(|id| {
+                plan.steps
+                    .iter()
+                    .position(|step| step.hook.as_ref() == Some(id))
+            });
+            Lane {
+                steps: plan
+                    .steps
+                    .iter()
+                    .filter(|step| step.hook.as_ref().is_some_and(|id| hooks.contains(id)))
+                    .cloned()
+                    .collect(),
+                hooks,
+                predicted_s: shard.predicted_s,
+            }
         })
         .collect())
 }

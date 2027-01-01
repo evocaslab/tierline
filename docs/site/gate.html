@@ -172,6 +172,8 @@ is not inside a member (the root <code>Cargo.toml</code> and <code>Cargo.lock</c
 workspace cannot be read (<code>[patch]</code>, <code>[replace]</code>, <code>**</code> in <code>members</code>). A path that a zone of the hook calls <code>safe</code> is
 left out. A crate that reads another crate's files without depending on it (<code>include_str!</code>) is not seen: keep a full
 run in a periodic tier.</p>
+<p>A zone with <code>requires-periodic</code> counts only a record that names this host: run that tier with
+<code>tierline run --record-host</code>. The name goes into the note, which is as public as the remote it is pushed to.</p>
 <p>A <strong>periodic tier</strong> runs on a clock instead of on each change:</p>
 <div class="code"><div class="code-bar"><span>TOML</span><ui-copy data-target="#code-11"><button type="button" aria-label="Copy the TOML code"><span data-when="idle">Copy</span><span data-when="copied" role="status">Copied</span><span data-when="failed" role="status">Not copied: select the text</span></button></ui-copy></div><pre tabindex="0"><code id="code-11"><span class="k">[periodic.weekly]</span>
 <span class="n">command</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"just q-weekly"</span>

@@ -75,6 +75,10 @@ pub(crate) struct RunArgs {
     /// paths are listed. Hooks run one after another, so no shards.
     #[arg(long, conflicts_with_all = ["shards", "budget"])]
     fix: bool,
+    /// Name this machine in the record, as a zone with `requires-periodic` asks for. A pushed note is as public
+    /// as the remote.
+    #[arg(long)]
+    record_host: bool,
     /// Print the plan as one JSON object and run nothing.
     #[arg(long)]
     dry_run: bool,
@@ -533,12 +537,13 @@ fn recheck(
             tier: &gate.args.tier,
             hook: step.hook.as_deref(),
         };
-        let Some(_held) = gate
+        let Some(held) = gate
             .locks
             .hold(&holder, &gate.checkout, || gate.interrupts.caught())?
         else {
             return Err(interrupted());
         };
+        ran.waited_s += held.waited_s;
         let before = fix::snapshot(gate.disk)?;
         let done = call_once(gate, 0, step, spent, waits)?;
         spent += done.counted;
@@ -934,7 +939,7 @@ fn keep(
             tier: canonical_tier(&args.tier),
             result: if passed { "pass" } else { "fail" },
             run_s: Some(run_s),
-            machine: None,
+            machine: args.record_host.then(crate::select::host).flatten(),
             deferred,
             ran: Some(ran.count),
             hooks: (!ran.hooks.is_empty()).then(|| ran.hooks.clone()),

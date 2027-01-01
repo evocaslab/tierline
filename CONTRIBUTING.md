@@ -35,8 +35,8 @@ just release-check   # on a clean main: the tag equals the `version` in Cargo.to
 - PyPI and crates.io show `README.registry.md`, a generated copy of the README with absolute links. After editing the
   README or the version, rewrite it (the command is in `.pre-commit-config.yaml`, at the `dossier` hook).
 - The docs site is `docs/site/` (published by the `Pages` workflow on a merge to `main`; open it locally with
-  `python -m http.server -d docs/site`). Its pages are written from `docs/site-src/`, the README and
-  `docs/methodology/`: after changing one of those run `just docs-site`, and after changing the model in
+  `python -m http.server -d docs/site`). Its pages are written from `docs/site-src/`, `docs/usage.md`,
+  `docs/reference/` and `docs/methodology/`: after changing one of those run `just docs-site`, and after changing the model in
   `docs/architecture/dev-flow/` run `just docs-site-diagrams` (needs
   [atlas](https://github.com/evocaslab/atlas)). `just docs-site-check` runs what the gate and CI run: the files are
   current and axe finds no WCAG 2.2 AA fault (needs Node and Chrome or Chromium).

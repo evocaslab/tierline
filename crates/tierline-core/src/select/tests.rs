@@ -191,6 +191,16 @@ fn a_changed_submodule_asks_for_everything() {
 }
 
 #[test]
+fn a_path_that_is_not_utf8_asks_for_everything() {
+    let found = of(CONFIG, &["docs/a\u{fffd}.md"]);
+    assert_eq!(
+        found.reason.as_deref(),
+        Some("a path is not UTF-8: docs/a\u{fffd}.md")
+    );
+    assert_eq!(found.mode, Mode::Full);
+}
+
+#[test]
 fn a_nested_config_asks_for_everything() {
     let found = select(&Request {
         config: Some(CONFIG),
@@ -747,4 +757,31 @@ fn a_deferred_hook_has_no_periodic_pass() {
         let state = periodic_state(&[record], "nightly", 129_600.0, Some("h"), now, |_| true);
         assert!(state.passed_hooks.is_empty(), "{state:?}");
     }
+}
+
+#[test]
+fn a_periodic_hook_id_passes_only_when_every_run_of_it_passed() {
+    let hook = |result| crate::record::HookRun {
+        id: "web".to_owned(),
+        result,
+        s: None,
+    };
+    let state = periodic_state(
+        &[periodic_record(
+            "2030-01-02T00:00:00Z",
+            "pass",
+            Some("host-a"),
+            Some(vec![
+                hook(crate::record::HookResult::Pass),
+                hook(crate::record::HookResult::Fail),
+            ]),
+        )],
+        "nightly",
+        129_600.0,
+        Some("host-a"),
+        crate::time::timestamp("2030-01-02T01:00:00Z").unwrap_or_default(),
+        |_| true,
+    );
+    assert!(state.ok, "{state:?}");
+    assert_eq!(state.passed_hooks, Vec::<String>::new());
 }

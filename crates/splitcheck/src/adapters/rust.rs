@@ -1,6 +1,7 @@
 //! Rust: per Cargo package its source lines, its integration-test binaries, what it depends on and the uses between
 //! its top-level modules.
 
+use std::cmp::Reverse;
 use std::collections::BTreeSet;
 
 use toml::{Table, Value};
@@ -60,7 +61,7 @@ impl Language for Rust {
 /// The files of each package, relative to its folder: the deepest package folder that holds a file owns it.
 fn owned<'a>(tree: &'a Tree, packages: &[Package]) -> Vec<Vec<&'a str>> {
     let mut owners: Vec<usize> = (0..packages.len()).collect();
-    owners.sort_by_key(|&index| std::cmp::Reverse(depth(&packages[index].dir)));
+    owners.sort_by_key(|&index| Reverse(depth(&packages[index].dir)));
     let mut owned: Vec<Vec<&str>> = vec![Vec::new(); packages.len()];
     for file in tree.files() {
         if let Some((index, rest)) = owners
@@ -118,8 +119,8 @@ fn manifests(tree: &Tree) -> Result<Vec<(String, Table)>, ScanError> {
             },
             None => continue,
         };
-        // A tracked file that is deleted in the tree.
-        let Some(text) = tree.read(path) else {
+        // A tracked file that is deleted in the tree, or a copied or generated one.
+        let Some(text) = written(tree, path) else {
             continue;
         };
         let manifest: Table = text.parse().map_err(|error: toml::de::Error| {
@@ -131,7 +132,7 @@ fn manifests(tree: &Tree) -> Result<Vec<(String, Table)>, ScanError> {
 }
 
 /// The integration-test binaries: what cargo discovers in `tests/`, and the other `[[test]]` paths.
-fn test_binaries(package: &Package, files: &[&str]) -> u64 {
+fn test_binaries(tree: &Tree, package: &Package, files: &[&str]) -> u64 {
     let auto = package
         .manifest
         .get("package")
@@ -149,6 +150,7 @@ fn test_binaries(package: &Package, files: &[&str]) -> u64 {
                         .is_none_or(|(_, inner)| inner == "main.rs")
             })
         })
+        .filter(|file| written(tree, &format!("{}{file}", package.folder())).is_some())
         .collect();
     let declared = package
         .manifest
@@ -186,7 +188,7 @@ fn one(tree: &Tree, config: &Config, package: &Package, files: &[&str]) -> Vec<F
     if lines > limit {
         found.push(finding("package", lines, limit));
     }
-    let binaries = test_binaries(package, files);
+    let binaries = test_binaries(tree, package, files);
     let limit = config.test_binaries(&package.name);
     if binaries > limit {
         found.push(finding("test-binaries", binaries, limit));
@@ -200,11 +202,16 @@ fn sources<'a>(tree: &Tree, package: &Package, files: &[&'a str]) -> Vec<(&'a st
         .iter()
         .filter(|file| file.starts_with("src/") && super::has_extension(file, &["rs"]))
         .filter_map(|&file| {
-            let path = format!("{}{file}", package.folder());
-            let text = tree.read(&path)?;
-            tree.hand_written(&path, &text).then_some((file, text))
+            let text = written(tree, &format!("{}{file}", package.folder()))?;
+            Some((file, text))
         })
         .collect()
+}
+
+/// The text of a file that is there and written by hand.
+fn written(tree: &Tree, path: &str) -> Option<String> {
+    let text = tree.read(path)?;
+    tree.hand_written(path, &text).then_some(text)
 }
 
 /// The tables of a manifest that name dependencies, those of each target too.
@@ -262,11 +269,17 @@ fn crate_graph(tree: &Tree, packages: &[Package]) -> Result<Graph, ScanError> {
             .map(|(_, table)| table);
         for (key, value) in dependency_tables(&package.manifest).flatten() {
             let name = package_name(key, value, workspace);
-            // Of packages with one name (fixtures), the nearest.
+            // Of packages with one name (samples), the nearest, then the shallowest.
             let own = packages
                 .iter()
                 .filter(|other| other.name == name)
-                .max_by_key(|other| shared_folders(&package.dir, &other.dir));
+                .min_by_key(|other| {
+                    let folders = match other.dir.as_str() {
+                        "." => 0,
+                        dir => dir.split('/').count(),
+                    };
+                    (Reverse(shared_folders(&package.dir, &other.dir)), folders)
+                });
             graph.deps.push(Dep {
                 from: package.dir.clone(),
                 to: own.map_or_else(|| name.to_owned(), |other| other.dir.clone()),

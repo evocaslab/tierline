@@ -45,6 +45,19 @@ churn)
     echo again >>code.txt
     exit 1
     ;;
+held-format)
+    # rewrites only once the test holds the lock that the run will ask for again
+    : >"$CALLS.up"
+    until [ -e "$CALLS.held" ]; do sleep 0.1; done
+    if ! grep -q formatted code.txt; then
+        echo formatted >code.txt
+        exit 1
+    fi
+    ;;
+restless)
+    echo again >>code.txt
+    [ "$(grep -c . code.txt)" -gt 1 ]
+    ;;
 here) test -f here/x || exit 1 ;;
 parting)
     # INT is what a stopped run gets first
@@ -538,14 +551,17 @@ fn a_fixer_fails_without_fix_and_when_it_never_settles() {
     repo.repo.commit("code", "2030-01-02T00:00:00Z");
     assert_eq!(code(&repo.run(&[])), 1);
     assert_eq!(repo.calls(), ["format"]);
-    let repo = Repo::new(&["churn"], "");
-    let done = repo.run(&["--fix"]);
-    assert_eq!(code(&done), 1, "{done:?}");
-    assert_eq!(repo.calls(), ["churn", "churn"]);
-    assert!(
-        String::from_utf8_lossy(&done.stdout).contains("fixed: code.txt"),
-        "{done:?}"
-    );
+    // `restless` exits 0 the second time, `churn` never does
+    for id in ["churn", "restless"] {
+        let repo = Repo::new(&[id], "");
+        let done = repo.run(&["--fix"]);
+        assert_eq!(code(&done), 1, "{done:?}");
+        assert_eq!(repo.calls(), [id, id]);
+        assert!(
+            String::from_utf8_lossy(&done.stdout).contains("fixed: code.txt"),
+            "{done:?}"
+        );
+    }
 }
 
 #[test]
@@ -796,4 +812,70 @@ fn a_hook_whose_only_file_is_deleted_but_not_staged_ran_nothing() {
     let repo = Repo::new(&["a"], "");
     std::fs::remove_file(repo.repo.root().join("a/x")).unwrap();
     ran_nothing(&repo, &repo.run(&[]));
+}
+
+#[test]
+fn a_wait_for_a_lock_before_a_recheck_is_not_counted() {
+    let repo = Repo::new(&["a", "held-format"], "[run.locks]\ne2e = [\"a\"]\n");
+    repo.repo.write("code.txt", "raw\n");
+    repo.repo.commit("code", "2030-01-02T00:00:00Z");
+    let result = repo.outside().join("result.json");
+    let done = std::thread::scope(|scope| {
+        let run = scope.spawn(|| {
+            repo.run(&[
+                "--fix",
+                "--order",
+                "config",
+                "--result",
+                result.to_str().unwrap(),
+            ])
+        });
+        let started = Instant::now();
+        while !repo.outside().join("calls.up").exists() {
+            assert!(started.elapsed().as_secs() < 30, "the fixer never ran");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let lock = std::fs::File::options()
+            .write(true)
+            .open(repo.repo.root().join(".git/tierline/locks/e2e.lock"))
+            .unwrap();
+        lock.lock().unwrap();
+        std::fs::write(repo.outside().join("calls.held"), "").unwrap();
+        std::thread::sleep(Duration::from_secs(6));
+        drop(lock);
+        run.join().unwrap()
+    });
+    assert_eq!(code(&done), 0, "{done:?}");
+    let result = std::fs::read_to_string(&result).unwrap();
+    let result: Value = serde_json::from_str(&result).unwrap();
+    assert!(result["run_s"].as_f64().unwrap() < 5.0, "{result}");
+}
+
+#[test]
+fn a_record_names_the_host_only_when_asked() {
+    for (more, named) in [(&[][..], false), (&["--record-host"][..], true)] {
+        let repo = Repo::new(&["a"], "");
+        let done = repo
+            .command("landing", more)
+            .env("HOSTNAME", "host-a")
+            .output()
+            .unwrap();
+        assert_eq!(code(&done), 0, "{done:?}");
+        let note = repo
+            .repo
+            .git_out(&["notes", "--ref=refs/notes/tierline", "show", "HEAD"]);
+        assert_eq!(note.contains(r#""machine":"host-a""#), named, "{note}");
+        assert_eq!(note.contains("machine"), named, "{note}");
+    }
+}
+
+#[test]
+fn a_dry_run_lists_the_hooks_of_a_shard_in_the_order_they_run() {
+    let repo = Repo::new(&["a", "b"], "");
+    seed(&repo, &[("a", "pass", 9.0), ("b", "fail", 1.0)]);
+    let plan = repo.run(&["--no-carry", "--shards", "1", "--dry-run"]);
+    assert_eq!(code(&plan), 0, "{plan:?}");
+    let plan: Value = serde_json::from_slice(&plan.stdout).unwrap();
+    // fail-first runs `b`, which failed before, ahead of the longer `a`
+    assert_eq!(plan["shards"][0]["hooks"], json!(["b", "a"]), "{plan}");
 }

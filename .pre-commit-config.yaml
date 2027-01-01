@@ -217,12 +217,12 @@ repos:
       files: ^(needs\.yaml|\.github/workflows/)
       pass_filenames: false
     - id: needs-render
-      # The README Needs table is generated from needs.yaml.
+      # The table in docs/needs.md is generated from needs.yaml.
       name: needs.yaml render is current
       entry: needs render --check
       language: python
       additional_dependencies: ["evocaslab-needs==0.2.0"]
-      files: ^(needs\.yaml|README\.md)$
+      files: ^(needs\.yaml|README\.md|docs/needs\.md)$
       pass_filenames: false
 
 -   repo: local

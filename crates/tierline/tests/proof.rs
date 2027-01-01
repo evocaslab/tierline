@@ -665,3 +665,10 @@ fn a_nightly_dated_in_the_future_proves_nothing() {
         "proof t4: unknown: a nightly.yml run is dated in the future",
     );
 }
+
+#[test]
+fn a_flow_file_that_cannot_be_read_is_not_proven() {
+    let fixture = proven();
+    fixture.write("dev-flow.toml", "kind = [\n");
+    says(&fixture, "proof time: unknown:");
+}

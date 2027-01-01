@@ -24,34 +24,22 @@
 A command-line check of a repository's development flow: tiers from the commit to the periodic run, their time
 budgets and the gate wiring.
 
-In practice: you have decided which checks run at commit, before a merge and on a schedule, and you want to be told
-when the repository no longer does that, for example when the pre-merge recipe was emptied or the hook removed.
-`tierline check` reads the repository's files and names what is broken. It does not lint or test your code. It is for
-people who keep that flow in git, with `AGENTS.md`, `dev-flow.toml`, `just` and pre-commit style hooks
-([when not to use it](#do-not-use-it-if)).
+Status: alpha. Before 1.0 a minor release can break the command line or the config format.
 
-Status: alpha. Before 1.0 a minor release can break the command line or the config format
-([versioning](docs/RELEASING.md#which-number-to-bump)). Why it works this way: [decision records](docs/decisions/README.md).
-[Contributing](CONTRIBUTING.md) ·
-[Security policy](https://github.com/evocaslab/tierline/security/policy).
+## Install 📦
 
-New to the idea? [tierline in plain words](docs/in-plain-words.md).
-
-Deciding whether to use it? [Why tierline exists and what else to use](WHY.md).
-
-## Install
-
-You need `git`, and [uv](https://docs.astral.sh/uv/). The
-[PyPI package](https://pypi.org/project/evocaslab-tierline/) `evocaslab-tierline` holds the compiled binary, for Linux
-(x86-64 and arm64), macOS (Intel and Apple silicon) and Windows (x86-64):
+You need `git` and [uv](https://docs.astral.sh/uv/); Linux, macOS and Windows.
 
 ```bash
 uv tool install evocaslab-tierline
 tierline --version    # proves it works: prints the version
 ```
 
-To see what it reports, run it in the root folder of any git repository (a subfolder is judged as if it were the whole
-repository). It writes nothing:
+Without uv: `cargo install --locked evocaslab-tierline` (Rust 1.100 or newer).
+
+## Use 🚀
+
+In the root folder of a git repository. It writes nothing:
 
 ```bash
 tierline check        # one line per broken rule, exit 1
@@ -66,225 +54,37 @@ dev-flow changelog: AGENTS.md has no changelog rule
 dev-flow wiring: no hook in .pre-commit-config.yaml runs `tierline check`
 ```
 
-The word before the colon is the rule: `tierline explain wiring` says why it exists and how to fix it. Next:
-[start a repository](#start-a-repository), or [add it to one that has a setup](#add-it-to-a-repository-that-has-a-setup).
+`tierline explain wiring` says why a rule exists and how to fix it. `tierline init` writes a setup that passes:
+[start a repository](docs/usage.md#start-a-repository).
 
-Or build it from crates.io with `cargo install --locked evocaslab-tierline`; that needs Rust 1.100 or newer.
-The setup under [Start a repository](#start-a-repository) also needs [just](https://just.systems/) and
-[prek](https://prek.j178.dev/) (or [pre-commit](https://pre-commit.com/)). With uv:
+## Docs 📚
 
-```bash
-uv tool install rust-just
-uv tool install prek
-```
+- [tierline in plain words](docs/in-plain-words.md): the idea, if it is new to you
+- [Get started](docs/usage.md): install, set up a repository, adopt existing hooks, every command
+- [Setup and rules](docs/reference/setup.md): hook forms, the rules of `check`, the CI workflow
+- [Running the gate](docs/reference/gate.md): only the hooks a change needs, side by side and in shards
+- [Tier records and verdicts](docs/reference/records.md): what counts as proof of a pass
+- [Time limits](docs/reference/time-limits.md): a loaded machine, waits that do not count
+- [Rule shape and splitcheck](docs/commands.md): what `check` lacks, and the second program here
+- [Why tierline](WHY.md): when not to use it, and what else does the job
+- [Needs](docs/needs.md): what to install to work on it
+- [Contributing](CONTRIBUTING.md), [architecture](ARCHITECTURE.md): how to work on the code
+- [Decision records](docs/decisions/README.md): why it works this way
+- [Versioning](docs/RELEASING.md#which-number-to-bump) and [changelog](CHANGELOG.md): what each release changes
+- [Security policy](https://github.com/evocaslab/tierline/security/policy): how to report a vulnerability
+- [All docs](docs/README.md): the method, chores, incidents, landed changes
 
-Each [release](https://github.com/evocaslab/tierline/releases) also carries the wheels, the sdist, `SHA256SUMS` and
-build-provenance attestations.
+## Use with AI agents 🤖
 
-To run the check as a commit hook: [hook setup](docs/reference/setup.md#as-a-hook).
+`tierline agent-help` prints the commands, exit codes and JSON shapes. The skill
+[`skills/tierline`](skills/tierline/SKILL.md): `npx skills add evocaslab/tierline`.
 
-## Start a repository
+## How this is built
 
-`tierline init` writes a setup that passes `tierline check` into a git repository. `--profile standard` is the smaller
-one and the easier start:
+Most of this code and documentation is written by AI coding agents under the maintainer's direction. Changes pass the
+repository's automated checks before they land. Not every line is reviewed by a person.
 
-```bash
-git init -b main demo && cd demo
-tierline init --profile standard   # --kind tool (default), library, desktop-app or notes
-prek install                       # or: pre-commit install
-git add -A && git commit -m "chore: set up the development flow"
-tierline check                     # names no broken rule, exit 0
-just q-check                       # runs tierline run --tier landing
-```
-
-The generated `q-check` needs `tierline` and `prek` on PATH, even if you use `pre-commit` for commits.
-`check` also prints `skipped` lines for the two rules this profile turns off, and `unknown` and `not run` lines for what
-it could not read or was not given, such as the names of the required checks. Those do not change the exit code, except
-that `--strict` exits 2 on an `unknown` one.
-
-To see it catch something, replace the line `tierline run --tier landing` in the generated `justfile` with `true` and
-run `tierline check` again. It exits 1 and prints:
-
-```text
-dev-flow tiers: T2: `just q-check` does nothing (only true, `:`, echo), so it gates nothing
-```
-
-Put the line back. So far the gate runs one hook, `tierline check` itself. Put your own checks beside it, under `hooks:` in
-`.pre-commit-config.yaml`; `just q-check` then runs them too and stops at the first that fails:
-
-```yaml
-      - id: tests
-        name: tests
-        language: system
-        entry: just test        # your own command
-        pass_filenames: false
-        always_run: true
-        stages: [pre-push]      # not at every commit; the gate runs it all the same
-```
-
-Keep any project-specific fixers before the [gate](docs/reference/gate.md#run-the-gate) and coverage reports after it in the recipe.
-
-`tierline init` writes `AGENTS.md`, `dev-flow.toml`, `.pre-commit-config.yaml` (the `dev-flow` hook), a `justfile` with
-the landing gate `q-check` and a `release` recipe, and `.github/workflows/dev-flow.yml`. Without `--profile standard` it
-also writes `docs/dev-flow.md` and a small model of the flow in `docs/architecture/dev-flow/`. The check then refuses a
-commit that changes the hooks but not that model, so describe a new hook there, for example in `elements/t0.yaml`, in
-the same commit.
-
-`init` needs `git`; `check` reads the `justfile` with `just`. `init` changes no file: when one of these (or a
-`Justfile`, `.justfile` or `.pre-commit-config.yml`) is there, it lists them and writes nothing. The hook and the workflow pin the
-version of the binary that wrote them, so that version has to be on PyPI for them to install. The deployed kinds
-(`web-app`, `bot`, `client-app`, `static-site`) need a smoke recipe and a `deploy-*` tag, and are set up by hand.
-
-### Adopt existing hooks
-
-Run `tierline adopt` in a git repository with a pre-commit config and a justfile to preview the changes.
-`tierline adopt --write` creates `dev-flow.toml` and refuses to overwrite an existing one. It uses the kind
-from `AGENTS.md` or defaults to `tool`. T0 is `git commit` when existing hooks run at commit time. T2 uses the
-first available recipe in order of preference, `q-check`, `check`, `gate`, then `ci`. If none exists, the
-command reports the gap and leaves T2 for you to set.
-
-The command appends the pinned `dev-flow` hook only when `repos:` is the last top-level key and its list
-can safely be extended. Otherwise it prints the item to insert by hand. It leaves existing hooks, comments,
-recipes, instructions and workflows intact. Run `tierline check` afterwards to verify the tier descriptions
-and changelog rule in `AGENTS.md`, the release recipe and the [gate wiring](docs/reference/setup.md).
-
-### Add it to a repository that has a setup
-
-`init` refuses when a `justfile`, an `AGENTS.md` or a hook config is already there. Where `adopt` does not do enough,
-let `init` write into an empty repository beside yours, and copy from that:
-
-```bash
-git init ../tierline-setup
-tierline init ../tierline-setup --profile standard   # five files, no flow page and no model
-```
-
-1. Copy `dev-flow.toml` (unless `adopt` wrote one) and `.github/workflows/dev-flow.yml`.
-2. Add the `dev-flow` hook to your `.pre-commit-config.yaml`, the `q-check` and `release` recipes to your `justfile`,
-   and the lines of `AGENTS.md` to yours. If your gate or release recipe has another name, keep it and name the gate as
-   `T2` in `dev-flow.toml` and `AGENTS.md`.
-3. Run `tierline check` until it names no broken rule, then commit.
-
-## Do not use it if
-
-- You want something that runs or writes your checks. That is what pre-commit, prek and your CI do, and they are enough
-  for most projects. `tierline` comes on top of them and checks that they are still wired as you said.
-- A required status check on the main branch already covers you: one CI workflow, no local tiers, nobody who is likely
-  to empty it unnoticed.
-- You do not want its conventions: `AGENTS.md` and `dev-flow.toml` naming the kind of repository and the tiers, and a
-  `justfile`. `init --profile standard` writes less, and single rules can be skipped with a reason
-  ([setup and rules](docs/reference/setup.md)).
-- You need a stable format: before 1.0 a minor release can change the command line or the config.
-
-## Use
-
-```bash
-tierline init [DIR] [--kind K] [--profile standard]   # a setup that passes check, into a repository without one
-tierline adopt [DIR] [--dry-run | --write]  # preview or apply a setup from existing hooks and just recipes
-tierline ci [DIR]                      # write .github/workflows/tierline.yml from dev-flow.toml
-tierline ci --check                    # write nothing, exit 1 when that workflow is not current
-tierline check [DIR]                   # one line per broken rule, exit 1; --warn, --strict, --json, --skip RULE=REASON
-tierline rules [DIR]                   # every rule of check, on or off
-tierline explain tiers                 # one rule: what, why, bad and good example, fix, basis
-tierline check --base origin/main --required-file rules.json   # also judge the changelog and the required checks
-tierline check --format ommascore      # one check-result/1 record per rule, for `ommascore verdict`
-tierline check --latest 0.7.0          # also fail a tierline pin that is behind this release, which you look up
-tierline select --base origin/main     # the hooks the changes need, and the commands that run them (JSON)
-tierline shard --times times.jsonl --budget 420 --cores 16   # split the hooks into shards by their measured time
-tierline run --tier landing                            # run the gate hook by hook, record the result
-tierline run --tier push --fix                         # a fixer's changes are no failure; lists the changed files
-TIERLINE_HOOK_CACHE=1 tierline run --tier landing      # skip a hook that passed on this content, index and commit
-tierline record add --tier landing --result pass       # a tier record as a git note on HEAD
-tierline record check HEAD --tier landing              # exit 0 when the records prove a pass of the tree
-tierline record merge refs/notes/remotes/origin/tierline   # join the fetched records with the local ones
-tierline shadow                        # may the zones that only report be enforced; exit 1 until all may
-tierline budget landing                # the tier's time limit in seconds (dev-flow.toml over the defaults)
-tierline placement [--dir D] [--json]  # the [placement."<action>"] rows of dev-flow.toml, one line per action
-tierline offline                       # true or false: dev-flow.toml's offline
-tierline prepare                       # the prepare command lines of dev-flow.toml
-tierline version release [DIR]         # the version of the `release` part of versions.yaml, at --ref (origin/main)
-tierline time --tier commit -- CMD     # run CMD; warn over the limit, stop it and all it started past twice the limit
-tierline backlog-files --staged        # refuse backlog item files in a repository that keeps them elsewhere
-tierline proof [DIR] --nightly-runs nightly.json --runs runs.jsonl   # is the flow really followed here; exit 1
-tierline proof [DIR] --nightly-runs nightly.json --records           # the same, timed by the tier records
-tierline stats [DIR] --log ships.jsonl --since 2026-12-01            # releases, deploys and landing speed
-tierline flaky --since 2026-12-01 --json                            # hook failures followed by a same-tree pass
-tierline agent-help                    # one page for agents: commands, exit codes, JSON shapes
-```
-
-The rules of `check`, the generated CI workflow, a smaller `init` profile and the hook forms are in
-[setup and rules](docs/reference/setup.md).
-
-The longer reference:
-
-- [Running the gate](docs/reference/gate.md): run only the hooks a change needs (`select`, zones, narrowed cargo
-  hooks, periodic tiers), `run`, fail-first order, locks and shards.
-- [Tier records and verdicts](docs/reference/records.md): records as git notes, what counts as proof, and
-  `check --format ommascore`.
-- [Time limits](docs/reference/time-limits.md): a loaded machine, waits that do not count, a caller with its own
-  limits.
-
-## Rule shape: what is missing
-
-`check` follows the [rule shape](https://github.com/evocaslab/ommascore/blob/main/docs/rule-shape.md) of the checkers
-except for these, each with its reason:
-
-- A config cannot turn a rule off other than by a skip, limit it to paths or set options per rule: the rules judge the
-  repository as a whole. There are no skip comments or per-path skips for the same reason.
-- An `unknown` answer is printed and counted and exits 0, because changing the default would turn passing repositories
-  red. `check --strict` exits 2 for it, the code that otherwise means wrong usage or unreadable input.
-- A rule that does not apply or has no input is recorded as `n-a`, not `info`. `changelog` without `--base` records a
-  `pass` whose evidence says that no change was judged; the count line lists that part as not run.
-- `rules` and `explain` cover `check`, not the conditions of `proof`.
-
-## Units to split
-
-[`crates/splitcheck`](crates/splitcheck/README.md) is a second program of this workspace, not released yet: it names
-large source files and packages, dependency cycles and forbidden uses, and fails when one is new or grows. A gate runs
-it as one more hook; it shares no code with `tierline`.
-
-## Use with AI agents
-
-A coding agent can check a repository with `tierline check --json` (each object carries `schema_version`);
-`tierline agent-help` prints the commands, the exit codes and the JSON shapes. The skill [`skills/tierline/SKILL.md`](skills/tierline/SKILL.md) (it needs `tierline` 0.1.0 or newer on `PATH`):
-
-```bash
-npx skills add evocaslab/tierline
-```
-
-Agents read `AGENTS.md` for the rules of this repo.
-
-## Develop
-
-`just setup-all`, then `just q-check`. Running from source, the other recipes and the docs site:
-[CONTRIBUTING.md](CONTRIBUTING.md). Layout: [ARCHITECTURE.md](ARCHITECTURE.md).
-
-## Needs
-
-Tools and network, generated from [needs.yaml](needs.yaml).
-
-<!-- needs:begin (generated by needs render; do not edit) -->
-| Need | Contexts | Level | Why |
-| --- | --- | --- | --- |
-| `git` (tool) | develop, release | required | version control and worktrees |
-| `uv` (tool) | develop, test | required | runs the Python tools, helper scripts and the hooks |
-| `python` (tool) | develop, test | required | the interpreter uv installs for the packages and scripts |
-| `just` (tool) | develop, test, release | required | every command is a recipe |
-| `prek` (tool) | develop | required | runs the gate hooks (.pre-commit-config.yaml) |
-| `gh` (tool) | develop, release, ci | required | pull requests and issues; the ci workflow reads the branch's required checks |
-| `node` (tool) | develop, test, ci | required | the markdownlint hook and the accessibility check of the docs site run on Node |
-| `chromium` (tool) | develop, test, ci | required | the accessibility check of the docs site runs in Google Chrome or Chromium (CHROME_BIN names another) |
-| `evocaslab-atlas` (tool) | develop | optional | renders the diagrams of the docs site (just docs-site-diagrams) |
-| `claude` (tool) | develop | optional | Claude Code is the agent that works in this repo |
-| `cargo` (tool) | develop, test, release | required | builds and checks the Rust workspace |
-| `cc` (tool) | develop, test, release | required | compiles the tree-sitter grammars of splitcheck |
-| `cargo-nextest` (tool) | develop, test | required | runs the Rust tests (just q-test) |
-| `cargo-deny` (tool) | develop, release | required | advisories, licenses, bans and sources of the Rust dependencies (just q-deny) |
-| `ommascore` (tool) | ci | required | gives the verdict on the flow and dossier check records in the ci workflow |
-| `cargo-llvm-cov` (tool) | ci | required | the Pages workflow measures the coverage the README badge shows |
-| `pypi.org,files.pythonhosted.org,github.com,index.crates.io,static.crates.io` (network) | develop, test, release | required | uv sync, cargo fetch, the hook repos and the cargo-deny advisory database are fetched on first use |
-<!-- needs:end -->
-
-## License
+## License 📄
 
 Code, schemas and templates: MIT or Apache-2.0, at your option: [LICENSE](LICENSE). Documentation: CC BY 4.0. The name
 and logo are not licensed: [TRADEMARKS.md](TRADEMARKS.md). Third-party files keep their own licence
