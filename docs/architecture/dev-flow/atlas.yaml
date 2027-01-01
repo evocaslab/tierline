@@ -1,5 +1,6 @@
 # This repo's path from commit to release as an Atlas model. Hand-written; change it with the hooks, recipes or
 # workflows it describes.
+# 2027-01-01: the needs hooks moved to evocaslab-needs 0.2.0 (the table is docs/needs.md); no tier or step changed.
 # Checked against the hooks on 2026-12-19 (docs-layout added;
 # on 2026-12-20 it also checks ui.css, ui.js and code.css; on 2026-12-23 the backlog hook went, the backlog is in
 # HQ; no tier or step changed; CI's clippy job also runs cargo doc; on 2026-12-26 only the ui.js pin moved).

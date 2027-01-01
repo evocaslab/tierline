@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Written by scripts/docs/site.py from README.md; change that file and run `just docs-site`. -->
+<!-- Written by scripts/docs/site.py from docs/usage.md; change that file and run `just docs-site`. -->
 <html lang="en">
   <head>
     <meta charset="utf-8">
@@ -70,6 +70,12 @@
     </nav>
     <main id="main" tabindex="-1">
 <h1>Get started</h1>
+<p>Install <code>tierline</code>, set up a repository and read its commands. Overview: <a href="https://github.com/evocaslab/tierline/blob/main/README.md">README</a>.</p>
+<p>In practice: you have decided which checks run at commit, before a merge and on a schedule, and you want to be told
+when the repository no longer does that, for example when the pre-merge recipe was emptied or the hook removed.
+<code>tierline check</code> reads the repository's files and names what is broken. It does not lint or test your code. It is for
+people who keep that flow in git, with <code>AGENTS.md</code>, <code>dev-flow.toml</code>, <code>just</code> and pre-commit style hooks
+(<a href="https://github.com/evocaslab/tierline/blob/main/WHY.md#when-not-to-use-it">when not to use it</a>).</p>
 <h2 id="install"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-download"/></svg>Install <a class="anchor" href="#install" aria-label="Link to Install">#</a></h2>
 <p>You need <code>git</code>, and <a href="https://docs.astral.sh/uv/">uv</a>. The
 <a href="https://pypi.org/project/evocaslab-tierline/">PyPI package</a> <code>evocaslab-tierline</code> holds the compiled binary, for Linux
