@@ -66,7 +66,11 @@ pub fn co_change(tree: &Tree) -> Result<Vec<Pair>, ScanError> {
                 .iter()
                 .any(|language| adapters::has_extension(path, language.extensions()))
                 && !is_test(path)
-                && !Tree::foreign(path, "")
+        })
+        // read last: of source files only, for their first lines and attributes
+        .filter(|path| {
+            tree.read(path)
+                .is_some_and(|text| tree.hand_written(path, &text))
         })
         .collect();
     let mut changes: BTreeMap<&str, u32> = BTreeMap::new();

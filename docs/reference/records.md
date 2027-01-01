@@ -21,7 +21,7 @@ A pass with `ran: 0` (no hook ran) proves nothing, with or without `--allow-defe
 ```
 
 Give `--deferred` the `skipped` hooks of a `select` run; without it the record claims that the whole gate ran. No
-machine name is written unless `--machine` gives one. tierline runs no network command, so fetch and push are yours:
+machine name is written unless `--machine` gives one, or `run --record-host` asks for this host's. tierline runs no network command, so fetch and push are yours:
 
 ```bash
 git fetch origin +refs/notes/tierline:refs/notes/remotes/origin/tierline

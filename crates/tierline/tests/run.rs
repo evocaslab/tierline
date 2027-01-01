@@ -868,3 +868,14 @@ fn a_record_names_the_host_only_when_asked() {
         assert_eq!(note.contains("machine"), named, "{note}");
     }
 }
+
+#[test]
+fn a_dry_run_lists_the_hooks_of_a_shard_in_the_order_they_run() {
+    let repo = Repo::new(&["a", "b"], "");
+    seed(&repo, &[("a", "pass", 9.0), ("b", "fail", 1.0)]);
+    let plan = repo.run(&["--no-carry", "--shards", "1", "--dry-run"]);
+    assert_eq!(code(&plan), 0, "{plan:?}");
+    let plan: Value = serde_json::from_slice(&plan.stdout).unwrap();
+    // fail-first runs `b`, which failed before, ahead of the longer `a`
+    assert_eq!(plan["shards"][0]["hooks"], json!(["b", "a"]), "{plan}");
+}

@@ -146,6 +146,9 @@ workspace cannot be read (`[patch]`, `[replace]`, `**` in `members`). A path tha
 left out. A crate that reads another crate's files without depending on it (`include_str!`) is not seen: keep a full
 run in a periodic tier.
 
+A zone with `requires-periodic` counts only a record that names this host: run that tier with
+`tierline run --record-host`. The name goes into the note, which is as public as the remote it is pushed to.
+
 A **periodic tier** runs on a clock instead of on each change:
 
 ```toml

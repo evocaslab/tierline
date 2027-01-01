@@ -73,7 +73,7 @@ fn imports_of(
         let Some(text) = tree.read(path) else {
             continue;
         };
-        if Tree::foreign(path, &text) {
+        if !tree.hand_written(path, &text) {
             continue;
         }
         deps.extend(targets(path, &text).into_iter().map(|to| Dep {
