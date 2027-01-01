@@ -472,7 +472,7 @@ Exit codes
 JSON (--json on check, budget, placement, offline, prepare, proof and stats; backlog-files has none)
   check, proof: one object per rule or condition and line:
          {"schema_version":1,"rule":"tiers","state":"ok","message":"..."}
-         state is ok, fail or unknown; unknown is not a pass.
+         state is ok, fail, unknown or, for check, n.a. (the rule does not apply); unknown is not a pass.
   select: {"schema_version":1,"base":"<sha>","head":"<sha>","mode":"selective","reason":null,
          "selected":[{"id":"ruff","why":"files: src/app.py"}],"unknown":[{"id":"x","why":"types: bin/tool"}],
          "skipped":["docs"],"command":[["prek","run","--all-files","ruff","x"]]}

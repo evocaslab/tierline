@@ -168,6 +168,26 @@ fn a_build_script_in_another_package_leaves_the_hook_whole() {
 }
 
 #[test]
+fn an_extra_input_outside_every_package_leaves_the_hook_whole() {
+    let zone = Zone {
+        needs: vec!["^crates/".to_owned()],
+        safe: vec!["^shared/".to_owned()],
+        extra_inputs: vec!["^shared/schema\\.json$".to_owned()],
+        ..Zone::default()
+    };
+    let zones = Zones {
+        enforce: false,
+        source: None,
+        zones: [("cargo-test".to_owned(), zone)].into(),
+    };
+    let changes = [
+        Change::file("shared/schema.json"),
+        Change::file("crates/leaf/src/lib.rs"),
+    ];
+    assert_eq!(run(&manifests(&[]), &changes, &zones), []);
+}
+
+#[test]
 fn a_path_a_zone_of_the_hook_calls_safe_does_not_widen() {
     let zone = Zone {
         hooks: Vec::new(),

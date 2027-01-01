@@ -10,10 +10,11 @@ mod common;
 
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::PathBuf;
-use std::process::Output;
-use std::time::Instant;
+use std::process::{Command, Output, Stdio};
+use std::time::{Duration, Instant};
 
 use common::Fixture;
+use rustix::process::{Pid, Signal, kill_process};
 use serde_json::{Value, json};
 
 /// The last word of a call is the hook id: a `red*` fails, `slow` outlasts every limit, a `nap*` takes 4 s,
@@ -112,6 +113,10 @@ impl Repo {
     }
 
     fn run_tier(&self, tier: &str, more: &[&str]) -> Output {
+        self.command(tier, more).output().unwrap()
+    }
+
+    fn command(&self, tier: &str, more: &[&str]) -> Command {
         let outside = self.outside();
         let home = outside.display().to_string();
         let path = format!(
@@ -121,18 +126,23 @@ impl Repo {
         );
         let calls = outside.join("calls").display().to_string();
         let args = [&["run", "--tier", tier], more].concat();
-        self.repo.run_with(
-            &args,
-            &[
-                ("HOME", &home),
-                ("XDG_CONFIG_HOME", &home),
-                ("PATH", &path),
-                ("CALLS", &calls),
-                ("TIERLINE_GRACE", "0.2"),
-                ("SKIP", ""),
-                ("PREK_SKIP", ""),
-            ],
-        )
+        let mut command = self.repo.command(&args);
+        command.envs([
+            ("HOME", home.as_str()),
+            ("XDG_CONFIG_HOME", &home),
+            ("PATH", &path),
+            ("CALLS", &calls),
+            ("TIERLINE_GRACE", "0.2"),
+            ("SKIP", ""),
+            ("PREK_SKIP", ""),
+        ]);
+        command
+    }
+
+    /// The commits that have a note.
+    fn noted(&self) -> String {
+        self.repo
+            .git_out(&["notes", "--ref=refs/notes/tierline", "list"])
     }
 
     /// The hook ids the fake `prek` was called with, since the last look.
@@ -735,4 +745,48 @@ fn a_run_of_the_manual_stage_is_not_carried_by_a_gate_pass() {
     assert_eq!(code(&done), 0, "{done:?}");
     // the calls of both runs: the second one ran the manual hook instead of being carried
     assert_eq!(repo.calls(), ["a", "hand"], "{done:?}");
+}
+
+#[test]
+fn an_interrupted_run_stops_and_records_nothing() {
+    let repo = Repo::new(&["slow"], "");
+    let child = repo
+        .command("landing", &[])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let started = Instant::now();
+    while !repo.outside().join("calls").is_file() {
+        assert!(started.elapsed() < Duration::from_secs(30), "no hook ran");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    kill_process(Pid::from_child(&child), Signal::TERM).unwrap();
+    let done = child.wait_with_output().unwrap();
+    assert_eq!(code(&done), 1, "{done:?}");
+    let err = String::from_utf8_lossy(&done.stderr);
+    assert!(err.contains("interrupted: nothing is recorded"), "{err}");
+    assert_eq!(repo.noted(), "");
+}
+
+#[test]
+fn a_missing_runner_exits_two_and_records_nothing() {
+    let repo = Repo::new(&["a"], "");
+    // a PATH with git and no prek, whatever this machine has installed
+    let tools = repo.outside().join("tools");
+    std::fs::create_dir_all(&tools).unwrap();
+    let git = std::env::split_paths(&std::env::var_os("PATH").unwrap())
+        .map(|folder| folder.join("git"))
+        .find(|file| file.is_file())
+        .unwrap();
+    std::os::unix::fs::symlink(git, tools.join("git")).unwrap();
+    let done = repo
+        .command("landing", &[])
+        .env("PATH", &tools)
+        .output()
+        .unwrap();
+    assert_eq!(code(&done), 2, "{done:?}");
+    let err = String::from_utf8_lossy(&done.stderr);
+    assert!(err.contains("on PATH"), "{err}");
+    assert_eq!(repo.noted(), "");
 }

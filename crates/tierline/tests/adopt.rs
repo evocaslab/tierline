@@ -122,3 +122,21 @@ fn existing_checker_is_not_duplicated() {
         assert!(flow.contains(&format!("T2 = \"just {recipe}\"")));
     }
 }
+
+#[test]
+fn adopt_refuses_missing_or_broken_hooks() {
+    for (hooks, message) in [
+        (None, "no pre-commit configuration found"),
+        (Some("repos: ["), "cannot parse hooks"),
+    ] {
+        let repo = Fixture::empty();
+        if let Some(text) = hooks {
+            repo.write(CONFIG_PATH, text);
+        }
+        let done = repo.run(&["adopt", "--write"]);
+        assert_eq!(done.status.code(), Some(1), "{done:?}");
+        let err = String::from_utf8_lossy(&done.stderr);
+        assert!(err.contains(message), "{err}");
+        assert!(!repo.root().join("dev-flow.toml").exists());
+    }
+}
