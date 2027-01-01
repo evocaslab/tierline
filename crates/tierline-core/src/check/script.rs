@@ -225,7 +225,17 @@ mod tests {
                           else\nexit 1\nfi\n";
         assert_eq!(shim(prek), Shim::Runs);
         assert_eq!(shim(pre_commit), Shim::Runs);
+        // a `return` in a function leaves the function, not the hook
+        for helper in [
+            "ok() {\nreturn 0\n}\nexec prek hook-impl",
+            "ok() { return 0; }\nexec prek hook-impl",
+            "function ok {\nif true; then\nreturn\nfi\n}\nexec prek hook-impl",
+        ] {
+            assert_eq!(shim(helper), Shim::Runs, "{helper}");
+        }
         for never in [
+            "ok() {\n:\n}\nreturn 0\nexec prek hook-impl",
+            "ok() {\nexit 0\n}\nok\nexec prek hook-impl",
             "exit 0\nexec prek hook-impl -- \"$@\"",
             "true && exit\nexec prek hook-impl",
             "# exec prek hook-impl",

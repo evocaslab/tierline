@@ -112,6 +112,23 @@ fn rust_packages_name_lines_test_binaries_and_cycles() {
     assert_eq!(rows[0]["detail"], "-> x/src/b (x/src/a.rs)");
 }
 
+/// `README.md`: generated files are not counted.
+#[test]
+fn a_generated_file_counts_in_no_package_total_and_no_import_graph() {
+    let dir = repo(&[
+        (
+            "splitcheck.toml",
+            "[limits]\npackage-lines = 2\ncycle-modules = 1\n",
+        ),
+        ("x/Cargo.toml", "[package]\nname = \"app\"\n"),
+        ("x/src/a.rs", "use crate::b::B;\n"),
+        ("x/src/b.rs", "// @generated\nuse super::a::A;\n"),
+        ("x/src/c.gen.rs", "\n\n\n"),
+    ]);
+    let done = run(&dir, &[]);
+    assert_eq!(done.status.code(), Some(0), "{done:?}");
+}
+
 fn fails(dir: &TempDir) -> Vec<String> {
     out(&run(dir, &[]))
         .into_iter()

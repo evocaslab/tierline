@@ -273,6 +273,8 @@ mod tests {
             "gh release create v1",
             "cargo release patch",
             "uses: softprops/action-gh-release@x",
+            "git tag v1 | cat",
+            "git tag \"$v\"",
         ] {
             assert!(tags_version(text), "{text}");
         }
@@ -282,6 +284,16 @@ mod tests {
             "git tag  --points-at HEAD",
             "git tags",
             "echo",
+            "git tag",
+            "git tag | tail -n 1",
+            "latest=$(git tag)",
+            "git tag; echo",
+            "git tag > tags.txt",
+            "git tag -n5",
+            "git tag -d v1",
+            "git tag --delete v1",
+            "git tag -v v1",
+            "git tag --verify v1",
         ] {
             assert!(!tags_version(text), "{text}");
         }
