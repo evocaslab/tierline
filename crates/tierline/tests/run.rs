@@ -34,6 +34,7 @@ format)
 check-formatted)
     grep -q formatted code.txt || { echo "not formatted"; exit 1; }
     ;;
+raw) ! grep -qs formatted code.txt || exit 1 ;;
 lint)
     echo formatted >code.txt
     echo "boom lint"
@@ -462,6 +463,21 @@ fn a_fixed_pass_reruns_what_saw_older_files_and_is_recorded_for_the_new_tree() {
     let done = repo.run(&[]);
     assert_eq!(code(&done), 0, "{done:?}");
     assert_eq!(repo.calls(), Vec::<String>::new(), "{done:?}");
+}
+
+#[test]
+fn a_hook_that_fails_on_the_rewritten_files_fails_the_run() {
+    let repo = Repo::new(&["raw", "format"], "");
+    repo.repo.write("code.txt", "raw\n");
+    repo.repo.commit("code", "2030-01-02T00:00:00Z");
+    let result = repo.outside().join("result.json");
+    let file = result.to_str().unwrap();
+    let done = repo.run(&["--fix", "--order", "config", "--result", file]);
+    assert_eq!(code(&done), 1, "{done:?}");
+    assert_eq!(repo.calls(), ["raw", "format", "format", "raw"]);
+    let summary: Value = serde_json::from_str(&std::fs::read_to_string(result).unwrap()).unwrap();
+    assert_eq!(results(&summary), ["raw:fail", "format:pass"]);
+    assert_eq!(summary["result"], "fail");
 }
 
 #[test]
