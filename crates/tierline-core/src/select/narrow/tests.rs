@@ -372,6 +372,6 @@ fn a_redefined_hook_is_not_narrowed() {
         stages: &["pre-commit"],
         runner: Runner::Prek,
     });
-    assert!(!found.full, "{found:?}");
+    assert_eq!(found.mode, Mode::Selective, "{found:?}");
     assert_eq!(found.narrowed, []);
 }
