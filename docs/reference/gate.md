@@ -122,8 +122,25 @@ whole run), so its entry has to read it:
 entry: sh -c 'cargo test --locked ${TIERLINE_PACKAGES:---workspace}'
 ```
 
-A narrowed hook counts as deferred in the record, so its pass is never carried as a full one. `command` of `select`
-runs the whole hook. A hook is not listed in `narrowed`, and stays whole, when a changed path
+What `command` of `select` holds for a narrowed hook depends on `mode`, which is separate from `[select] mode` of
+the zones:
+
+```toml
+[select.narrow]
+cargo = ["cargo-test"]
+mode = "enforce"       # the default is "shadow"
+```
+
+- `"shadow"`: `command` runs the whole hook; `narrowed` only reports what could be left out.
+- `"enforce"`: `command` runs only the narrowed packages. Each narrowed hook gets a call of its own that starts with
+  `env`, `TIERLINE_PACKAGES=--package app --package core` (one argument), followed by the runner call. The other picked
+  hooks stay whole. `select --shadow` gives the `"shadow"` commands.
+
+`run --base` hands over the packages in both modes, and records a narrowed hook as deferred, so its pass is never
+carried as a full one. A caller that runs the `"enforce"` commands itself and records them has to name each narrowed
+hook with `record add --deferred ID`: `--selection` does not do it.
+
+A hook is not listed in `narrowed`, and stays whole, when a changed path
 is not inside a member (the root `Cargo.toml` and `Cargo.lock` included), is a build script or a symlink, or when the
 workspace cannot be read (`[patch]`, `[replace]`, `**` in `members`). A path that a zone of the hook calls `safe` is
 left out. A crate that reads another crate's files without depending on it (`include_str!`) is not seen: keep a full
@@ -143,7 +160,7 @@ covers = "all"         # or a list of hook ids
 `record add --tier weekly` records its runs, and `proof --records` fails when a tier that blocks something has no pass
 on the default branch within `max-age`, or its newest record there is a failure.
 
-Version 0.3.3 and older refuse a `dev-flow.toml` with `[select]`; 0.4.0 takes only `full-on` (`narrow` and zones need 0.5.0 or newer). The manifest of a remote hook is not read (no
+Version 0.3.3 and older refuse a `dev-flow.toml` with `[select]`; 0.4.0 takes only `full-on` (`narrow` and zones need 0.5.0 or newer, `narrow.mode` needs 0.7.0 or newer). The manifest of a remote hook is not read (no
 network): set `stages` in the config for a hook that does not belong to every stage. A hook that reads files outside
 its `files` needs a `full-on` entry or a wider pattern, and a periodic full run catches what slips through.
 
