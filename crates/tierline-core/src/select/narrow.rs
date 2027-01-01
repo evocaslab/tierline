@@ -256,7 +256,11 @@ impl Workspace {
         let mut found: BTreeSet<&str> = BTreeSet::new();
         for change in changes {
             let owner = self.owner(&change.path)?;
-            let built = self.packages.get(owner)?.build.as_deref() == Some(&change.path);
+            // a package may name a build script in another folder
+            let built = self
+                .packages
+                .values()
+                .any(|package| package.build.as_deref() == Some(&change.path));
             if change.symlink || built || change.path.rsplit('/').next() == Some("build.rs") {
                 return None;
             }

@@ -35,10 +35,14 @@ static CHANGE_FOLDER: Pattern = Pattern::new(|| {
     ))
 });
 
-/// An `exit` or `return` that ends the script as a success.
-static EXIT_ZERO: Pattern = Pattern::new(|| {
-    compile(r"(?:^|[;&|{(]|\b(?:then|do|else)\b) *(?:exit|return)(?: +0)? *(?:$|[;&|})#])")
-});
+/// An `exit` that ends the script as a success, in a function too.
+static EXIT_ZERO: Pattern =
+    Pattern::new(|| compile(r"(?:^|[;&|{(]|\b(?:then|do|else)\b) *exit(?: +0)? *(?:$|[;&|})#])"));
+/// A `return` that ends the script as a success when it is in no function.
+static RETURN_ZERO: Pattern =
+    Pattern::new(|| compile(r"(?:^|[;&|{(]|\b(?:then|do|else)\b) *return(?: +0)? *(?:$|[;&|})#])"));
+/// The start of a function definition.
+static FUNCTION: Pattern = Pattern::new(|| compile(r"^(?:function +[\w:.-]+|[\w:.-]+ *\(\))"));
 /// A command that is `hook-impl` of `prek` or `pre-commit`.
 static HOOK_CALL: Pattern = Pattern::new(|| {
     let tool = r#"(?:"\$\{?PREK\}?"|"[^"]*/(?:prek|pre-commit)"|(?:[^\s"']*/)?(?:prek|pre-commit)|(?:[^\s"']*/)?python[\d.]* +-m ?pre_commit)"#;
@@ -140,13 +144,45 @@ pub(super) enum Shim {
     Unclear,
 }
 
+/// Whether a command can end the script as a success: an `exit`, or a `return` outside every function.
+fn ends_early(commands: &[String]) -> bool {
+    let mut depth = 0_usize;
+    // a function whose `{` is on a later line
+    let mut pending = false;
+    for line in commands {
+        if EXIT_ZERO.is_match(line) {
+            return true;
+        }
+        let defines = FUNCTION.is_match(line);
+        if depth == 0 && !pending && !defines {
+            if RETURN_ZERO.is_match(line) {
+                return true;
+            }
+            continue;
+        }
+        pending |= defines;
+        for word in line.split([' ', '\t', ';']) {
+            if word.ends_with('{') && !word.contains('$') {
+                depth += 1;
+                pending = false;
+            } else if word.starts_with('}') {
+                depth = depth.saturating_sub(1);
+            }
+        }
+        // what follows the closing brace on its line is outside the function
+        let after = line.rsplit_once('}').map(|(_, after)| after);
+        if depth == 0 && after.is_some_and(|after| RETURN_ZERO.is_match(after)) {
+            return true;
+        }
+    }
+    false
+}
+
 /// Whether the hook runs the configured hooks: its last command is `hook-impl`, as the shim of `prek`, or it
 /// is the template of `pre-commit`.
 pub(super) fn shim(text: &str) -> Shim {
     let commands = commands(text.lines());
-    if !commands.iter().any(|line| line.contains("hook-impl"))
-        || commands.iter().any(|line| EXIT_ZERO.is_match(line))
-    {
+    if !commands.iter().any(|line| line.contains("hook-impl")) || ends_early(&commands) {
         return Shim::Never;
     }
     let Some((last, before)) = commands.split_last() else {

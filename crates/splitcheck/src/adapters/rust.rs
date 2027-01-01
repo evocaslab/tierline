@@ -194,14 +194,15 @@ fn one(tree: &Tree, config: &Config, package: &Package, files: &[&str]) -> Vec<F
     found
 }
 
-/// The `.rs` files under `src/` of a package, with their text.
+/// The hand-written `.rs` files under `src/` of a package, with their text.
 fn sources<'a>(tree: &Tree, package: &Package, files: &[&'a str]) -> Vec<(&'a str, String)> {
     files
         .iter()
         .filter(|file| file.starts_with("src/") && super::has_extension(file, &["rs"]))
         .filter_map(|&file| {
-            tree.read(&format!("{}{file}", package.folder()))
-                .map(|text| (file, text))
+            let path = format!("{}{file}", package.folder());
+            let text = tree.read(&path)?;
+            tree.hand_written(&path, &text).then_some((file, text))
         })
         .collect()
 }
