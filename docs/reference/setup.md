@@ -75,7 +75,7 @@ when an entry is not a path the rule looks for.
 | --- | --- |
 | `agents` | `AGENTS.md` or `dev-flow.toml` does not name the repo kind, or `AGENTS.md` does not link the flow |
 | `tiers` | a tier names no recipe, hook or workflow that exists, a gate recipe does nothing, an e2e run (`e2e`, `playwright test`, a `playwright-hook.sh`-style script) is in the landing tier without selecting its files, or an enforced zone has no periodic run behind it |
-| `release` | a shipping repo has no release recipe that tags after a check; a deployed one has no release or smoke recipe or no `deploy-*` tag |
+| `release` | a shipping repo has no recipe that tags a version, or one that tags with no check before it; a deployed one has no release or smoke recipe or no `deploy-*` tag |
 | `changelog` | `AGENTS.md` has no changelog rule, or with `--base` a user-visible change has no entry |
 | `diagram` | the Atlas model of the flow is missing, is not current (by commit dates, commits that only move pins or leave the workflow structure alone aside, or by the hook of `[diagram] current-by`) or fails `atlas check` (unknown without the binary) |
 | `ci` | the workflows folder of a shipping repo is empty, or a required check is no job of a landing-tier workflow |

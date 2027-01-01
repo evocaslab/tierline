@@ -159,6 +159,15 @@ fn a_doubt_leaves_the_hook_whole() {
 }
 
 #[test]
+fn a_build_script_in_another_package_leaves_the_hook_whole() {
+    let found = manifests(&[(
+        "crates/app/Cargo.toml",
+        "[package]\nname = \"app\"\nbuild = \"../leaf/gen.rs\"\n",
+    )]);
+    assert_eq!(packages(&found, &["crates/leaf/gen.rs"]), None);
+}
+
+#[test]
 fn a_path_a_zone_of_the_hook_calls_safe_does_not_widen() {
     let zone = Zone {
         hooks: Vec::new(),

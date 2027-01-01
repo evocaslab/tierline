@@ -17,9 +17,17 @@ static RELEASE_NAME: Pattern =
 static SMOKE_NAME: Pattern = Pattern::new(|| compile(r"(?:^|-|::)smoke(?:-|$)"));
 static SCRIPT_FILE: Pattern = Pattern::new(|| compile(r"\.(?:sh|py)$"));
 static GIT_TAG: Pattern = Pattern::new(|| compile(r"\bgit(?: -C \S+)? tag\b"));
-/// A `git tag` followed by one of these only reads tags.
-static TAG_QUERY: Pattern =
-    Pattern::new(|| compile(r"^ +(?:-l\b|--list|--points-at|--contains|--sort|--merged)"));
+/// A `git tag` that creates nothing: it is followed by no argument (a listing), or by an option that only reads
+/// or deletes tags.
+static TAG_QUERY: Pattern = Pattern::new(|| {
+    compile(concat!(
+        // a quote right after `tag` closes a quoted command; after a space it opens an argument
+        r#"^(?:["']|[ \t]*(?:$|[|;&)`#\r\n]|\d?[<>])"#,
+        r"|[ \t]+(?:-[ldv]\b|-n\d*\b|--(?:delete|verify|list|points-at|contains|no-contains|sort|merged|no-merged|column|format)\b))",
+    ))
+});
+/// A recipe that a line starts.
+static JUST_CALL: Pattern = Pattern::new(|| compile(r"\bjust\s+([\w:-]+)"));
 static SEPARATOR: Pattern = Pattern::new(|| compile(r"&&|;"));
 /// A command that checks something: a gate or check recipe or script, a hook run, a test run.
 static CHECKS: Pattern = Pattern::new(|| {
@@ -131,9 +139,17 @@ fn run_order(
             .filter(|word| SCRIPT_FILE.is_match(word))
             .filter_map(|word| repo.checkout.script(word))
             .collect();
+        let started = started_by(&line);
         out.push(line);
         for text in scripts {
             out.extend(script_lines(&text));
+        }
+        // a check counts as the line that calls it, whose failure may be ignored there
+        for name in started
+            .iter()
+            .filter(|name| !DEPENDENCY_CHECK.is_match(name))
+        {
+            run_order(repo, recipes, name, seen, out);
         }
     }
     for name in dependencies.iter().skip(priors) {
@@ -148,10 +164,44 @@ fn is_comment(line: &str) -> bool {
         .starts_with('#')
 }
 
-/// The release recipes that tag with no check before the tag.
+/// The recipes a line starts with `just`, none for a line that only says something.
+fn started_by(line: &str) -> Vec<String> {
+    if is_comment(line) || SAYS.is_match(line) {
+        return Vec::new();
+    }
+    JUST_CALL
+        .captures_iter(line)
+        .filter_map(|found| found.get(1))
+        .map(|name| name.as_str().to_owned())
+        .collect()
+}
+
+/// The names of the recipes that another one depends on or starts.
+fn helpers(recipes: &BTreeMap<String, &Value>) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    for recipe in recipes.values() {
+        out.extend(
+            recipe["dependencies"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|d| d["recipe"].as_str())
+                .map(str::to_owned),
+        );
+        out.extend(body_lines(recipe).iter().flat_map(|line| started_by(line)));
+    }
+    out
+}
+
+/// The recipes that tag with no check before the tag. A release recipe is judged, and any other that none
+/// depends on or starts: a helper is judged inside the recipe that runs it.
 fn unchecked_tags(repo: &Repo<'_>, recipes: &BTreeMap<String, &Value>) -> Vec<Finding> {
     let mut out = Vec::new();
-    for name in recipes.keys().filter(|name| RELEASE_NAME.is_match(name)) {
+    let helpers = helpers(recipes);
+    for name in recipes
+        .keys()
+        .filter(|name| RELEASE_NAME.is_match(name) || !helpers.contains(*name))
+    {
         let mut lines = Vec::new();
         run_order(repo, recipes, name, &mut BTreeSet::new(), &mut lines);
         // each command with whether its failure can stop the release
@@ -273,6 +323,8 @@ mod tests {
             "gh release create v1",
             "cargo release patch",
             "uses: softprops/action-gh-release@x",
+            "git tag v1 | cat",
+            "git tag \"$v\"",
         ] {
             assert!(tags_version(text), "{text}");
         }
@@ -282,6 +334,16 @@ mod tests {
             "git tag  --points-at HEAD",
             "git tags",
             "echo",
+            "git tag",
+            "git tag | tail -n 1",
+            "latest=$(git tag)",
+            "git tag; echo",
+            "git tag > tags.txt",
+            "git tag -n5",
+            "git tag -d v1",
+            "git tag --delete v1",
+            "git tag -v v1",
+            "git tag --verify v1",
         ] {
             assert!(!tags_version(text), "{text}");
         }

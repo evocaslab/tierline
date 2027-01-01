@@ -1077,6 +1077,16 @@ fn a_release_that_tags_before_or_without_its_check_fails() {
 }
 
 #[test]
+fn a_recipe_of_any_name_that_tags_is_judged_where_it_is_started() {
+    library("publish:\n    git tag -a v1.0.0 -m x\n")
+        .fails_with("dev-flow release: recipe `publish` tags with no check before it");
+    // a helper is judged inside the recipe that runs it, not alone
+    library("release version: q-check bump\nbump:\n    git tag -a v1.0.0 -m x\n").passes();
+    library("release version:\n    just q-check\n    just bump\nbump:\n    git tag -a v1 -m x\n")
+        .passes();
+}
+
+#[test]
 fn a_release_is_not_checked_by_what_only_looks_like_a_check() {
     const NEVER: &str = "dev-flow release: recipe `release` tags with no check before it";
     let tag = "git tag -a v{{ version }} -m x";

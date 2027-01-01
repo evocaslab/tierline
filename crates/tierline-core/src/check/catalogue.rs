@@ -182,8 +182,8 @@ pub const CATALOGUE: [Rule; 11] = [
     Rule {
         id: "dev-flow-release",
         name: "release recipe",
-        what: "a shipping repo has no release recipe that tags after a check; a deployed one has no release or smoke \
-               recipe or no `deploy-*` tag",
+        what: "a shipping repo has no recipe that tags a version, or one that tags with no check before it; a \
+               deployed one has no release or smoke recipe or no `deploy-*` tag",
         why: "a release by hand can ship a tree that no check saw",
         bad: example(&[
             ("AGENTS.md", LIBRARY),
