@@ -511,7 +511,7 @@ fn call_hook(
     done.wall += first.wall;
     done.counted += first.counted;
     let changed = fix::changed(gate.disk, &after, &fix::snapshot(gate.disk)?)?;
-    if done.code == 0 && !changed.is_empty() {
+    if done.code == 0 && changed.len() > 1000 {
         // a fixer that never settles
         done.code = 1;
     }

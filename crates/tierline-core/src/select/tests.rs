@@ -191,6 +191,16 @@ fn a_changed_submodule_asks_for_everything() {
 }
 
 #[test]
+fn a_path_that_is_not_utf8_asks_for_everything() {
+    let found = of(CONFIG, &["docs/a\u{fffd}.md"]);
+    assert_eq!(
+        found.reason.as_deref(),
+        Some("a path is not UTF-8: docs/a\u{fffd}.md")
+    );
+    assert_eq!(found.mode, Mode::Full);
+}
+
+#[test]
 fn a_nested_config_asks_for_everything() {
     let found = select(&Request {
         config: Some(CONFIG),

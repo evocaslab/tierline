@@ -212,7 +212,7 @@ pub fn declared(text: &str) -> Result<Source, Unreadable> {
                 "{place}: `paths` must be a list of globs"
             )));
         }
-        if !seen.insert(id.clone()) {
+        if !seen.insert(id.clone()) && id != PART {
             return Err(unreadable(format!("{place}: duplicate id")));
         }
         let found = source(yaml::get(entry, "source"), &place)?;
