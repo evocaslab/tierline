@@ -307,7 +307,6 @@ pub(crate) fn run(
         {
             let grace = seconds_from_env("TIERLINE_GRACE", GRACE);
             platform::stop(&mut child, grace).map_err(cannot_wait)?;
-            show_rest(tail.as_mut());
             return Ok(clock.done(STOPPED_CODE, End::Cancelled, started.elapsed()));
         }
         let over = !warned && clock.counted > clock.kill_after();
@@ -326,17 +325,9 @@ pub(crate) fn run(
             }
             let grace = seconds_from_env("TIERLINE_GRACE", GRACE);
             platform::stop(&mut child, grace).map_err(cannot_wait)?;
-            show_rest(tail.as_mut());
             return Ok(clock.done(STOPPED_CODE, End::Limit, started.elapsed()));
         }
         std::thread::sleep(POLL);
-    }
-}
-
-/// Show what a stopped command wrote after the last look, its unfinished last line too.
-fn show_rest(tail: Option<&mut Tail>) {
-    if let Some(tail) = tail {
-        tail.show(true);
     }
 }
 
