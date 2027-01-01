@@ -96,7 +96,9 @@ fn without_comment(line: &str) -> &str {
 
 /// A script's lines without the text of its here-documents, which only a shell script has.
 fn script_lines(path: &str, text: &str) -> Vec<String> {
-    let shell = !path.ends_with(".py");
+    let shell = !std::path::Path::new(path)
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("py"));
     let mut end: Option<String> = None;
     let mut out = Vec::new();
     for line in text.lines() {
