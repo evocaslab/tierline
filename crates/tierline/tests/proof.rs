@@ -655,3 +655,13 @@ fn a_periodic_pass_that_deferred_a_hook_it_covers_is_no_pass() {
         );
     }
 }
+
+#[test]
+fn a_nightly_dated_in_the_future_proves_nothing() {
+    let fixture = proven();
+    fixture.write(".git/nightly.json", &nightly("success", -3600));
+    says(
+        &fixture,
+        "proof t4: unknown: a nightly.yml run is dated in the future",
+    );
+}

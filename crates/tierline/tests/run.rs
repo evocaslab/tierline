@@ -790,3 +790,10 @@ fn a_missing_runner_exits_two_and_records_nothing() {
     assert!(err.contains("on PATH"), "{err}");
     assert_eq!(repo.noted(), "");
 }
+
+#[test]
+fn a_hook_whose_only_file_is_deleted_but_not_staged_ran_nothing() {
+    let repo = Repo::new(&["a"], "");
+    std::fs::remove_file(repo.repo.root().join("a/x")).unwrap();
+    ran_nothing(&repo, &repo.run(&[]));
+}

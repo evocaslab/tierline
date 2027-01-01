@@ -371,7 +371,7 @@ fn current(repo: &Repo<'_>) -> Option<Finding> {
         Some(Ok(file)) => file.diagram_current_by.as_str(),
         _ => "",
     };
-    if named.is_empty() {
+    if named.is_empty() || has_hook(repo, named) {
         return model_age(repo);
     }
     (!has_hook(repo, named)).then(|| {

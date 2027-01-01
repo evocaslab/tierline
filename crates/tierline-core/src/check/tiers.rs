@@ -481,7 +481,7 @@ fn check_zone_file(repo: &Repo<'_>, flow: &crate::flow::FlowFile) -> Vec<Finding
         Err(error) => {
             return vec![Finding::fail(
                 RULE,
-                format!("[select] zone file `{path}` is invalid: {error}"),
+                format!("[select] zone file `{path}` is broken: {error}"),
             )];
         }
     };
